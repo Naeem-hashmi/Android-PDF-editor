@@ -1,0 +1,83 @@
+package com.naeemhashmi.pdfeditor.ui.theme
+
+import android.os.Build
+import androidx.compose.foundation.isSystemInDarkTheme
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Typography
+import androidx.compose.material3.darkColorScheme
+import androidx.compose.material3.dynamicDarkColorScheme
+import androidx.compose.material3.dynamicLightColorScheme
+import androidx.compose.material3.lightColorScheme
+import androidx.compose.runtime.Composable
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.text.font.FontWeight
+
+// Brand palette: every text/background pair meets WCAG AA (4.5:1) contrast.
+private val Light = lightColorScheme(
+    primary = Color(0xFFB3261E),
+    onPrimary = Color.White,
+    primaryContainer = Color(0xFFFFDAD6),
+    onPrimaryContainer = Color(0xFF410002),
+    secondary = Color(0xFF775652),
+    onSecondary = Color.White,
+    secondaryContainer = Color(0xFFFFDAD6),
+    onSecondaryContainer = Color(0xFF2C1512),
+    tertiary = Color(0xFF6F5C2E),
+    onTertiary = Color.White,
+    tertiaryContainer = Color(0xFFFAE0A6),
+    onTertiaryContainer = Color(0xFF241A00),
+    background = Color(0xFFFFFBFF),
+    onBackground = Color(0xFF201A19),
+    surface = Color(0xFFFFFBFF),
+    onSurface = Color(0xFF201A19),
+    surfaceVariant = Color(0xFFF5DDDA),
+    onSurfaceVariant = Color(0xFF534341),
+    outline = Color(0xFF857371),
+)
+
+private val Dark = darkColorScheme(
+    primary = Color(0xFFFFB4AB),
+    onPrimary = Color(0xFF690005),
+    primaryContainer = Color(0xFF93000A),
+    onPrimaryContainer = Color(0xFFFFDAD6),
+    secondary = Color(0xFFE7BDB7),
+    onSecondary = Color(0xFF442926),
+    secondaryContainer = Color(0xFF5D3F3B),
+    onSecondaryContainer = Color(0xFFFFDAD6),
+    tertiary = Color(0xFFDDC48C),
+    onTertiary = Color(0xFF3D2E04),
+    tertiaryContainer = Color(0xFF554419),
+    onTertiaryContainer = Color(0xFFFAE0A6),
+    background = Color(0xFF131218),
+    onBackground = Color(0xFFEDE0DE),
+    surface = Color(0xFF131218),
+    onSurface = Color(0xFFEDE0DE),
+    surfaceVariant = Color(0xFF534341),
+    onSurfaceVariant = Color(0xFFD8C2BF),
+    outline = Color(0xFFA08C8A),
+)
+
+private val AppTypography = Typography().let { t ->
+    t.copy(
+        titleLarge = t.titleLarge.copy(fontWeight = FontWeight.SemiBold),
+        titleMedium = t.titleMedium.copy(fontWeight = FontWeight.SemiBold),
+    )
+}
+
+@Composable
+fun PdfEditorTheme(
+    darkTheme: Boolean = isSystemInDarkTheme(),
+    dynamicColor: Boolean = true,
+    content: @Composable () -> Unit,
+) {
+    val colors = when {
+        dynamicColor && Build.VERSION.SDK_INT >= Build.VERSION_CODES.S -> {
+            val context = LocalContext.current
+            if (darkTheme) dynamicDarkColorScheme(context) else dynamicLightColorScheme(context)
+        }
+        darkTheme -> Dark
+        else -> Light
+    }
+    MaterialTheme(colorScheme = colors, typography = AppTypography, content = content)
+}

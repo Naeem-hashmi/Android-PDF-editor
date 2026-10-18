@@ -1,0 +1,38 @@
+package com.naeemhashmi.pdfeditor.core.text
+
+/** Reading-order content pulled out of a PDF, ready to be written as Word, text, etc. */
+sealed interface TextBlock {
+    val text: String
+
+    data class Heading(override val text: String, val level: Int) : TextBlock
+    data class Paragraph(override val text: String, val bold: Boolean = false) : TextBlock
+}
+
+enum class TextSource {
+    /** Real text stored in the PDF: exact. */
+    DIGITAL,
+    /** Read from the page image with OCR: may contain recognition errors. */
+    OCR,
+    /** Nothing readable on this page. */
+    EMPTY,
+}
+
+data class ExtractedPage(val index: Int, val blocks: List<TextBlock>, val source: TextSource)
+
+data class ExtractedDocument(val pages: List<ExtractedPage>) {
+    val ocrPageCount: Int get() = pages.count { it.source == TextSource.OCR }
+    val emptyPageCount: Int get() = pages.count { it.source == TextSource.EMPTY }
+}
+
+private fun Char.isArabicScript(): Boolean = this in '\u0600'..'\u06FF' || this in '\u0750'..'\u077F' ||
+    this in '\u08A0'..'\u08FF' || this in '\uFB50'..'\uFDFF' || this in '\uFE70'..'\uFEFF'
+
+/** True when most letters are Arabic-script (Urdu, Arabic, Persian), so text runs right-to-left. */
+fun String.isRightToLeft(): Boolean {
+    var rtl = 0
+    var letters = 0
+    for (c in this) {
+        if (c.isArabicScript()) { rtl++; letters++ } else if (c.isLetter()) letters++
+    }
+    return letters > 0 && rtl * 2 >= letters
+}

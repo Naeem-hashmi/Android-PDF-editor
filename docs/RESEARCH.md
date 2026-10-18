@@ -148,7 +148,7 @@ A PDF page can hold text in two very different ways. The app checks every page a
 
 ### Path B: scanned page (OCR on device)
 1. Render the page with `PdfRenderer` at about 300 DPI.
-2. Pre-process it: grayscale, deskew (straighten tilt), denoise, contrast/binarize.
+2. Pre-process it: grayscale, deskew (straighten tilt), denoise, contrast/binarize. *(v0.1 relies on the OCR engines' built-in binarization; explicit deskew/denoise is on the roadmap.)*
 3. Run OCR:
    - **ML Kit Text Recognition v2** (bundled model, fully offline, about 38 MB per script) covers **Latin, Chinese, Devanagari, Japanese and Korean**. It returns blocks, then lines, then words, each with a bounding box and confidence. It is very fast.
    - **ML Kit does not support Arabic script (Arabic/Urdu/Persian).** For those languages the app uses **Tesseract (Tesseract4Android, Apache 2.0)** with `ara`/`urd`/`fas` trained data. Language packs are bundled, or delivered via Play Asset Delivery, so the app still needs no INTERNET permission. The user picks the document language, or it is auto-detected.

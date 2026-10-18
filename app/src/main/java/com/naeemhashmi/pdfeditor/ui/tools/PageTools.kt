@@ -44,6 +44,12 @@ import com.naeemhashmi.pdfeditor.core.storage.FileStore
 import com.naeemhashmi.pdfeditor.core.tasks.AssembleSpec
 import com.naeemhashmi.pdfeditor.core.tasks.Folders
 import com.naeemhashmi.pdfeditor.ui.Tool
+import com.naeemhashmi.pdfeditor.ui.common.AddPagesAction
+import com.naeemhashmi.pdfeditor.ui.common.AddPagesMenuItems
+import com.naeemhashmi.pdfeditor.ui.scan.rememberScanLauncher
+import com.naeemhashmi.pdfeditor.core.image.ImageFilter
+import androidx.compose.runtime.LaunchedEffect
+import com.naeemhashmi.pdfeditor.ui.help
 import com.naeemhashmi.pdfeditor.ui.components.ActionBar
 import com.naeemhashmi.pdfeditor.ui.components.ChoiceChips
 import com.naeemhashmi.pdfeditor.ui.components.InfoNote
@@ -58,10 +64,21 @@ fun OrganizeScreen(host: ToolHost, vm: ToolViewModel) {
     val pickFirst = rememberPdfPicker(multiple = false) { vm.importPdfs(it) }
     val pickMore = rememberPdfPicker(multiple = true) { vm.importPdfs(it, append = true) }
     val pickPhotos = rememberPhotoPicker { vm.importImagesAsPages(it) }
+    val scanPages = rememberScanLauncher { vm.importImagesAsPages(it, ImageFilter.WHITEN) }
     var menuOpen by remember { mutableStateOf(false) }
+    fun add(action: AddPagesAction) = when (action) {
+        AddPagesAction.SCAN -> scanPages()
+        AddPagesAction.PHOTOS -> pickPhotos()
+        AddPagesAction.PDF -> pickMore()
+        AddPagesAction.BLANK -> vm.addBlankPage()
+    }
+    // Opened from "+ Add pages" in the viewer or a task: run the chosen action once the PDF is loaded.
+    LaunchedEffect(vm.pdf?.id) {
+        if (vm.pdf != null) host.app.pendingAddPages?.let { host.app.pendingAddPages = null; add(it) }
+    }
 
     ToolScaffold(
-        title = Tool.ORGANIZE.title,
+        title = Tool.ORGANIZE.title, help = Tool.ORGANIZE.help,
         onBack = host.onBack,
         message = vm.message,
         onMessageShown = { vm.message = null },
@@ -71,18 +88,7 @@ fun OrganizeScreen(host: ToolHost, vm: ToolViewModel) {
                 Box {
                     IconButton(onClick = { menuOpen = true }) { Icon(Icons.Outlined.Add, contentDescription = "Add pages") }
                     DropdownMenu(expanded = menuOpen, onDismissRequest = { menuOpen = false }) {
-                        DropdownMenuItem(
-                            text = { Text("Blank page") }, leadingIcon = { Icon(Icons.AutoMirrored.Outlined.NoteAdd, null) },
-                            onClick = { menuOpen = false; vm.addBlankPage() },
-                        )
-                        DropdownMenuItem(
-                            text = { Text("Pages from another PDF") }, leadingIcon = { Icon(Icons.Outlined.PictureAsPdf, null) },
-                            onClick = { menuOpen = false; pickMore() },
-                        )
-                        DropdownMenuItem(
-                            text = { Text("Photos as pages") }, leadingIcon = { Icon(Icons.Outlined.AddPhotoAlternate, null) },
-                            onClick = { menuOpen = false; pickPhotos() },
-                        )
+                        AddPagesMenuItems { menuOpen = false; add(it) }
                     }
                 }
             }
@@ -166,7 +172,7 @@ fun PageSelectScreen(host: ToolHost, vm: ToolViewModel, tool: Tool) {
     }
 
     ToolScaffold(
-        title = tool.title,
+        title = tool.title, help = tool.help,
         onBack = host.onBack,
         message = vm.message,
         onMessageShown = { vm.message = null },

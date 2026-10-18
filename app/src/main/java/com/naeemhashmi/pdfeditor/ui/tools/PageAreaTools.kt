@@ -62,6 +62,7 @@ import com.naeemhashmi.pdfeditor.core.tasks.CropSpec
 import com.naeemhashmi.pdfeditor.core.tasks.FillFormSpec
 import com.naeemhashmi.pdfeditor.core.tasks.RedactSpec
 import com.naeemhashmi.pdfeditor.ui.Tool
+import com.naeemhashmi.pdfeditor.ui.help
 import com.naeemhashmi.pdfeditor.ui.components.ActionBar
 import com.naeemhashmi.pdfeditor.ui.components.ChoiceChips
 import com.naeemhashmi.pdfeditor.ui.components.InfoNote
@@ -96,7 +97,7 @@ fun CropScreen(host: ToolHost, vm: ToolViewModel) {
     val bitmap = rememberPageBitmap(vm.renderer(0), page, 1200)
 
     ToolScaffold(
-        title = Tool.CROP.title, onBack = host.onBack, message = vm.message, onMessageShown = { vm.message = null }, confirmDiscard = vm.hasWork,
+        title = Tool.CROP.title, help = Tool.CROP.help, onBack = host.onBack, message = vm.message, onMessageShown = { vm.message = null }, confirmDiscard = vm.hasWork,
         bottomBar = {
             val pdf = vm.pdf ?: return@ToolScaffold
             ActionBar {
@@ -151,7 +152,7 @@ fun RedactScreen(host: ToolHost, vm: ToolViewModel) {
     val bitmap = rememberPageBitmap(vm.renderer(0), page, 1600)
 
     ToolScaffold(
-        title = Tool.REDACT.title, onBack = host.onBack, message = vm.message, onMessageShown = { vm.message = null },
+        title = Tool.REDACT.title, help = Tool.REDACT.help, onBack = host.onBack, message = vm.message, onMessageShown = { vm.message = null },
         confirmDiscard = vm.hasWork || vm.redactBoxes.isNotEmpty(),
         bottomBar = {
             val pdf = vm.pdf ?: return@ToolScaffold
@@ -227,7 +228,7 @@ fun FillFormScreen(host: ToolHost, vm: ToolViewModel) {
         fields = read
     }
     ToolScaffold(
-        title = Tool.FILL_FORM.title, onBack = host.onBack, message = vm.message, onMessageShown = { vm.message = null }, confirmDiscard = vm.hasWork,
+        title = Tool.FILL_FORM.title, help = Tool.FILL_FORM.help, onBack = host.onBack, message = vm.message, onMessageShown = { vm.message = null }, confirmDiscard = vm.hasWork,
         bottomBar = {
             val p = pdf ?: return@ToolScaffold
             if (fields.isNullOrEmpty()) return@ToolScaffold

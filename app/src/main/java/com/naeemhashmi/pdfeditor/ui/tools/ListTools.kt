@@ -54,6 +54,7 @@ import androidx.compose.ui.semantics.CustomAccessibilityAction
 import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.customActions
+import androidx.compose.ui.semantics.onClick
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.semantics.stateDescription
 import androidx.compose.ui.unit.dp
@@ -66,6 +67,7 @@ import com.naeemhashmi.pdfeditor.core.tasks.ImageDto
 import com.naeemhashmi.pdfeditor.core.tasks.ImagesToPdfSpec
 import com.naeemhashmi.pdfeditor.core.tasks.MergeSpec
 import com.naeemhashmi.pdfeditor.ui.Tool
+import com.naeemhashmi.pdfeditor.ui.help
 import com.naeemhashmi.pdfeditor.ui.components.ActionBar
 import com.naeemhashmi.pdfeditor.ui.components.ChoiceChips
 import com.naeemhashmi.pdfeditor.ui.components.EmptyPicker
@@ -75,6 +77,7 @@ import com.naeemhashmi.pdfeditor.ui.components.PrimaryButton
 import com.naeemhashmi.pdfeditor.ui.components.SecondaryButton
 import com.naeemhashmi.pdfeditor.ui.components.ToolScaffold
 import com.naeemhashmi.pdfeditor.ui.components.rememberAnnouncer
+import com.naeemhashmi.pdfeditor.ui.components.rememberDragReadyVibration
 import sh.calvin.reorderable.ReorderableCollectionItemScope
 import sh.calvin.reorderable.ReorderableItem
 import sh.calvin.reorderable.rememberReorderableLazyListState
@@ -97,6 +100,7 @@ fun <T> ReorderableFileList(
 ) {
     val listState = rememberLazyListState()
     val haptics = LocalHapticFeedback.current
+    val dragReady = rememberDragReadyVibration()
     val reorderState = rememberReorderableLazyListState(listState) { from, to ->
         val f = items.indexOfFirst { key(it) == from.key }
         val t = items.indexOfFirst { key(it) == to.key }
@@ -133,9 +137,11 @@ fun ReorderableCollectionItemScope.OrderedRow(
     onRemove: () -> Unit,
     leading: @Composable () -> Unit,
     moreActions: List<RowAction> = emptyList(),
+    onPreview: (() -> Unit)? = null,
 ) {
     val announce = rememberAnnouncer()
     val haptics = LocalHapticFeedback.current
+    val dragReady = rememberDragReadyVibration()
     var menu by remember { mutableStateOf(false) }
     fun moveTo(to: Int): Boolean {
         onMove(to)
@@ -143,11 +149,14 @@ fun ReorderableCollectionItemScope.OrderedRow(
         return true
     }
     Card(
-        Modifier.fillMaxWidth()
-            .longPressDraggableHandle(onDragStarted = { haptics.performHapticFeedback(HapticFeedbackType.LongPress) })
+        onClick = { onPreview?.invoke() },
+        enabled = true,
+        modifier = Modifier.fillMaxWidth()
+            .longPressDraggableHandle(onDragStarted = { dragReady() })
             .graphicsLayer { if (isDragging) { scaleX = 1.03f; scaleY = 1.03f } }
             .semantics(mergeDescendants = true) {
                 contentDescription = "${index + 1} of $count. $title. $subtitle"
+                if (onPreview != null) onClick(label = "Preview") { onPreview(); true }
                 customActions = buildList {
                     if (index > 0) add(CustomAccessibilityAction("Move up") { moveTo(index - 1) })
                     if (index < count - 1) add(CustomAccessibilityAction("Move down") { moveTo(index + 1) })
@@ -190,8 +199,10 @@ fun ReorderableCollectionItemScope.OrderedRow(
 @Composable
 fun MergeScreen(host: ToolHost, vm: ToolViewModel) {
     val pick = rememberPdfPicker(multiple = true) { vm.importPdfs(it, append = true) }
+    var preview by remember { mutableStateOf<PdfItem?>(null) }
+    preview?.let { item -> PdfFilePreview(item) { preview = null } }
     ToolScaffold(
-        title = Tool.MERGE.title,
+        title = Tool.MERGE.title, help = Tool.MERGE.help,
         onBack = host.onBack,
         message = vm.message,
         onMessageShown = { vm.message = null },
@@ -236,6 +247,8 @@ fun MergeScreen(host: ToolHost, vm: ToolViewModel) {
                         onMove = { to -> vm.move(vm.pdfs, index, to.coerceIn(0, vm.pdfs.lastIndex)) },
                         onRemove = { vm.removePdf(item.id) },
                         leading = { Icon(Icons.Outlined.PictureAsPdf, null, tint = MaterialTheme.colorScheme.primary, modifier = Modifier.size(40.dp)) },
+                        moreActions = listOf(RowAction("Preview", Icons.Outlined.ZoomIn) { preview = item }),
+                        onPreview = { preview = item },
                     )
                 }
             }
@@ -253,7 +266,7 @@ fun ImagesToPdfScreen(host: ToolHost, vm: ToolViewModel) {
     var preview by remember { mutableStateOf<ImageItem?>(null) }
 
     ToolScaffold(
-        title = Tool.IMAGES_TO_PDF.title,
+        title = Tool.IMAGES_TO_PDF.title, help = Tool.IMAGES_TO_PDF.help,
         onBack = host.onBack,
         message = vm.message,
         onMessageShown = { vm.message = null },
@@ -348,10 +361,25 @@ fun ImagesToPdfScreen(host: ToolHost, vm: ToolViewModel) {
                             RowAction("Preview", Icons.Outlined.ZoomIn) { preview = item },
                             RowAction("Rotate right", Icons.Outlined.RotateRight) { vm.rotateImage(item.id, 90) },
                         ),
+                        onPreview = { preview = item },
                     )
                 }
             }
         }
     }
     preview?.let { item -> ImagePreviewDialog(item.picked.file, item.rotation, item.filter) { preview = null } }
+}
+
+/** Full-screen preview of every page of a PDF in a list (Merge). */
+@Composable
+fun PdfFilePreview(item: PdfItem, onDismiss: () -> Unit) {
+    val renderer = remember(item.id) { runCatching { com.naeemhashmi.pdfeditor.core.render.PdfPageRenderer(item.picked.file) }.getOrNull() }
+    androidx.compose.runtime.DisposableEffect(renderer) { onDispose { renderer?.close() } }
+    if (renderer == null) { onDismiss(); return }
+    com.naeemhashmi.pdfeditor.ui.components.PagePreviewDialog(
+        pages = (0 until renderer.pageCount).map {
+            com.naeemhashmi.pdfeditor.ui.components.PreviewPage(renderer, it, 0, "${item.picked.displayName}, page ${it + 1} of ${renderer.pageCount}")
+        },
+        startIndex = 0, onDismiss = onDismiss,
+    )
 }

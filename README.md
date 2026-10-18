@@ -1,7 +1,7 @@
-# Kaghaz – PDF tools for Android
+# Pagewell – PDF tools for Android
 
-*Kaghaz (کاغذ) means "paper". It is a working name, set in one place (`app/src/main/res/values/strings.xml`),
-and the output folder follows it.*
+*A special edition made by Naeem Hashmi for Arzo Hashmi. The name is set in one place
+(`app/src/main/res/values/strings.xml`) and the output folder follows it.*
 
 An iLovePDF-style PDF toolkit as a **fully native Android app** (Kotlin, Jetpack Compose, Material 3).
 Every tool runs **on the phone**: the app has **no internet permission**. It is designed to be
@@ -11,13 +11,13 @@ Every tool runs **on the phone**: the app has **no internet permission**. It is 
 
 **Bottom navigation:** Tools · Files · **Scan** (centre button) · Tasks · Settings
 
-* **Tools**: 31 tools in six groups, with search, plus the tasks currently running.
+* **Tools**: 31 tools in six groups, three per row, with search inside the header, plus the tasks currently running. Every tool header has a **?** button with friendly step-by-step help.
 * **Files**: a small file manager. It has three sources:
   * files this app saved;
   * recently opened files;
   * every document on the phone (needs optional *All files access*, Android 11+).
   You can filter by type and folder, sort, search, open, share, rename, delete, or send a file to a tool.
-* **Scan**: Google's on-device document scanner, with automatic edges, crop and stain/finger removal. It is followed by a review screen with clean-up filters (Original, Auto enhance, Clean paper, Grayscale, Black & white), rotate, reorder and delete. You save as a PDF, a searchable PDF (OCR) or JPG images. Without Google Play services the app falls back to the plain camera.
+* **Scan**: Google's on-device document scanner, with automatic edges, crop and stain/finger removal. Then you choose a look once for the whole document (Original, Auto enhance, Clean paper (suggested), Grayscale, Black & white). After that a finishing screen offers name, format, rotate, reorder and delete, with no repeated filter choices. Extra scans get the same look. You save as a PDF, a searchable PDF (OCR) or JPG images. Without Google Play services the app falls back to the plain camera.
 * **Tasks**: every job runs in the background (WorkManager + a progress notification) and keeps going if you leave the app.
   * Filter tasks by status or tool, and search them.
   * Retry failed tasks, cancel running ones.
@@ -29,7 +29,10 @@ Every tool runs **on the phone**: the app has **no internet permission**. It is 
   * clearing the task history;
   * privacy policy and licences.
 
-Results are saved automatically to **`Documents/Kaghaz/<tool folder>`**, for example `Documents/Kaghaz/Compressed`. They stay there if the app is uninstalled. Temporary working copies live in app-private storage and are cleaned up automatically.
+* **Add pages**: a **+** button in the PDF viewer, in Organize and on finished tasks adds pages to a saved PDF by scanning, from photos, from another PDF or as a blank page.
+* **Welcome and encouragement**: a first-launch welcome for Arzo, a greeting on the Tools screen, and a warm line on every finished task and notification.
+
+Results are saved automatically to **`Documents/Pagewell/<tool folder>`**, for example `Documents/Pagewell/Compressed`. They stay there if the app is uninstalled. Temporary working copies live in app-private storage and are cleaned up automatically.
 
 ## Tools
 
@@ -62,6 +65,7 @@ Results are saved automatically to **`Documents/Kaghaz/<tool folder>`**, for exa
 * Urdu accuracy is measured in [`docs/URDU_OCR.md`](docs/URDU_OCR.md): Naskh is under 1% character error, but Nastaliq is about 20%. That document includes the plan to fine-tune a Nastaliq model.
 
 ## Accessibility
+* The phone vibrates when a long-pressed page or row is ready to drag.
 * Every drag has a TalkBack action: pages offer move, select, rotate, duplicate and delete; list rows offer move up/down/top/bottom, preview, rotate and remove. Moves are announced.
 * Double-tapping a page with TalkBack opens its preview. Pages describe themselves ("Page 2 of 8, originally page 5, rotated 90 degrees, Selected").
 * The editor lets you add, move and resize items with buttons, not only by drawing. Signatures can be typed.
@@ -74,8 +78,9 @@ Requirements: JDK 17+ and the Android SDK (platform 36). minSdk 29 (Android 10),
 
 ```bash
 ./gradlew assembleDebug            # per-ABI APKs in app/build/outputs/apk/debug/
-./gradlew assembleRelease          # minified (signed with the debug key for testing)
-./gradlew testDebugUnitTest        # 69 Robolectric tests
+./gradlew assembleRelease          # minified; signed with your key from keystore.properties, else the debug key
+./gradlew bundleRelease            # .aab for Google Play
+./gradlew testDebugUnitTest        # 74 Robolectric tests
 ./gradlew lintDebug
 ```
 
@@ -83,7 +88,7 @@ Requirements: JDK 17+ and the Android SDK (platform 36). minSdk 29 (Android 10),
 * Office files and page renders from the tests are written to `app/build/test-office-output/`.
 * `tools/ocr-benchmark/` reproduces the Urdu OCR measurements.
 
-Before publishing, see [`docs/PLAY_STORE.md`](docs/PLAY_STORE.md) (signing, Data safety, foreground service and All files access declarations) and [`docs/PRIVACY_POLICY.md`](docs/PRIVACY_POLICY.md).
+To avoid install warnings, see [`docs/INSTALL_WARNINGS.md`](docs/INSTALL_WARNINGS.md). Before publishing, see [`docs/PLAY_STORE.md`](docs/PLAY_STORE.md) (signing, Data safety, foreground service and All files access declarations) and [`docs/PRIVACY_POLICY.md`](docs/PRIVACY_POLICY.md).
 
 ## Project layout
 
@@ -96,7 +101,7 @@ app/src/main/java/com/naeemhashmi/pdfeditor/
   core/text      Text extraction with layout, table detection
   core/convert   PDF → text / Word / PowerPoint / Excel / images / searchable PDF
   core/tasks     Task specs, persistent task list, WorkManager worker, notifications, runner
-  core/storage   MediaStore output (Documents/Kaghaz), file import, recent files, settings
+  core/storage   MediaStore output (Documents/Pagewell), file import, recent files, settings
   core/reader    Page-by-page text store for the reader
   ui/            Compose screens: tools, files, viewer, reader, scan, tasks, settings, editor…
 ```

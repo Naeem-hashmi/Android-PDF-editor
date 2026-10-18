@@ -1,9 +1,20 @@
+import java.util.Properties
+
 plugins {
     alias(libs.plugins.android.application)
     alias(libs.plugins.kotlin.android)
     alias(libs.plugins.kotlin.compose)
     alias(libs.plugins.kotlin.serialization)
 }
+
+// Your release key stays outside git: put it in keystore.properties (see docs/INSTALL_WARNINGS.md)
+// or in PAGEWELL_STORE_FILE / _STORE_PASSWORD / _KEY_ALIAS / _KEY_PASSWORD environment variables.
+val keystoreProps = Properties().apply {
+    val f = rootProject.file("keystore.properties")
+    if (f.exists()) f.inputStream().use { load(it) }
+}
+fun signingValue(key: String, env: String): String? = keystoreProps.getProperty(key) ?: System.getenv(env)
+val releaseStoreFile = signingValue("storeFile", "PAGEWELL_STORE_FILE")
 
 android {
     namespace = "com.naeemhashmi.pdfeditor"
@@ -13,8 +24,19 @@ android {
         applicationId = "com.naeemhashmi.pdfeditor"
         minSdk = 29
         targetSdk = 36
-        versionCode = 2
-        versionName = "0.2.0"
+        versionCode = 3
+        versionName = "0.3.0"
+    }
+
+    signingConfigs {
+        if (releaseStoreFile != null) {
+            create("release") {
+                storeFile = rootProject.file(releaseStoreFile)
+                storePassword = signingValue("storePassword", "PAGEWELL_STORE_PASSWORD")
+                keyAlias = signingValue("keyAlias", "PAGEWELL_KEY_ALIAS")
+                keyPassword = signingValue("keyPassword", "PAGEWELL_KEY_PASSWORD")
+            }
+        }
     }
 
     buildTypes {
@@ -22,16 +44,17 @@ android {
             isMinifyEnabled = true
             isShrinkResources = true
             proguardFiles(getDefaultProguardFile("proguard-android-optimize.txt"), "proguard-rules.pro")
-            // Signed with the debug key so test builds can be installed directly.
-            // Replace with your own upload key before publishing on Google Play.
-            signingConfig = signingConfigs.getByName("debug")
+            // Uses your release key when one is configured; otherwise the debug key, so test
+            // builds still install directly (but Play and Play Protect will not trust them).
+            signingConfig = signingConfigs.findByName("release") ?: signingConfigs.getByName("debug")
         }
     }
 
     // One APK per processor type keeps downloads small (the OCR engines are native code).
     splits {
         abi {
-            isEnable = true
+            // Per-ABI APKs for direct installs; Play builds the split itself from the bundle.
+            isEnable = gradle.startParameter.taskNames.none { it.contains("bundle", ignoreCase = true) }
             reset()
             include("arm64-v8a", "armeabi-v7a", "x86_64")
             isUniversalApk = true

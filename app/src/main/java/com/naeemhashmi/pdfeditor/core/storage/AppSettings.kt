@@ -26,6 +26,10 @@ class AppSettings(context: Context) {
     /** Renders pages at a higher resolution for OCR: slower, but better on small or Nastaliq text. */
     val accurateOcr: StateFlow<Boolean> = _accurateOcr.asStateFlow()
 
+    private val _welcomeSeen = MutableStateFlow(prefs.getBoolean("welcome_seen", false))
+    val welcomeSeen: StateFlow<Boolean> = _welcomeSeen.asStateFlow()
+    fun setWelcomeSeen(value: Boolean) { _welcomeSeen.value = value; prefs.edit { putBoolean("welcome_seen", value) } }
+
     fun setTheme(value: ThemeMode) { _theme.value = value; prefs.edit { putString("theme", value.name) } }
     fun setDynamicColor(value: Boolean) { _dynamicColor.value = value; prefs.edit { putBoolean("dynamic_color", value) } }
     fun setOcrLanguage(value: OcrLanguage) { _ocrLanguage.value = value; prefs.edit { putString("ocr_language", value.name) } }

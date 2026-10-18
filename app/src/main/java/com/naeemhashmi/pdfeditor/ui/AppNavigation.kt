@@ -5,6 +5,8 @@ import android.net.Uri
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.consumeWindowInsets
+import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
@@ -157,7 +159,10 @@ fun AppNavigation(app: AppViewModel, nav: NavHostController = rememberNavControl
         Tab(Routes.SETTINGS, "Settings", Icons.Outlined.Settings, Icons.Filled.Settings),
     )
 
+    // The outer scaffold only reserves room for the bottom bar. Inner screens handle the status
+    // bar themselves, so no insets may be consumed here (that pushed headers under the status bar).
     Scaffold(
+        contentWindowInsets = WindowInsets(0, 0, 0, 0),
         bottomBar = {
             if (route in Routes.tabs) {
                 NavigationBar {
@@ -192,7 +197,11 @@ fun AppNavigation(app: AppViewModel, nav: NavHostController = rememberNavControl
             }
         },
     ) { outer ->
-        NavHost(nav, startDestination = Routes.TOOLS, modifier = Modifier.padding(bottom = outer.calculateBottomPadding()).consumeWindowInsets(outer)) {
+        NavHost(
+            nav, startDestination = Routes.TOOLS,
+            modifier = Modifier.padding(bottom = outer.calculateBottomPadding())
+                .consumeWindowInsets(PaddingValues(bottom = outer.calculateBottomPadding())),
+        ) {
             composable(Routes.TOOLS) { HomeScreen(tasks, onOpenTool = { openTool(it) }, onOpenTask = { nav.navigate(Routes.task(it)) }) }
             composable(Routes.FILES) {
                 FilesScreen(app, onOpenPdf = { uri, name -> nav.navigate(Routes.viewer(uri, name)) }, onUseTool = { tool, uri -> openTool(tool, listOf(uri)) })
@@ -216,6 +225,7 @@ fun AppNavigation(app: AppViewModel, nav: NavHostController = rememberNavControl
                     app, id, onBack = { nav.popBackStack() },
                     onOpenPdf = { nav.navigate(Routes.viewer(Uri.parse(it.uri), it.name)) },
                     onRead = { nav.navigate(Routes.reader(it)) },
+                    onAddPages = { saved, action -> app.pendingAddPages = action; openTool(Tool.ORGANIZE, listOf(Uri.parse(saved.uri))) },
                 )
             }
             composable("reader/{id}") { entry -> ReaderScreen(app, entry.arguments?.getString("id") ?: return@composable) { nav.popBackStack() } }
@@ -229,6 +239,7 @@ fun AppNavigation(app: AppViewModel, nav: NavHostController = rememberNavControl
                     onBack = { nav.popBackStack() },
                     onUseTool = { tool, file -> openTool(tool, listOf(Uri.fromFile(file))) },
                     onReadText = { file, name -> readText(file, name) },
+                    onAddPages = { action, file -> app.pendingAddPages = action; openTool(Tool.ORGANIZE, listOf(Uri.fromFile(file))) },
                 )
             }
         }

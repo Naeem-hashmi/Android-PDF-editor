@@ -82,6 +82,7 @@ import com.naeemhashmi.pdfeditor.core.tasks.EditItem
 import com.naeemhashmi.pdfeditor.core.tasks.EditPdfSpec
 import com.naeemhashmi.pdfeditor.core.tasks.Folders
 import com.naeemhashmi.pdfeditor.ui.Tool
+import com.naeemhashmi.pdfeditor.ui.help
 import com.naeemhashmi.pdfeditor.ui.components.ActionBar
 import com.naeemhashmi.pdfeditor.ui.components.ChoiceChips
 import com.naeemhashmi.pdfeditor.ui.components.InfoNote
@@ -189,7 +190,7 @@ fun EditorScreen(host: ToolHost, vm: ToolViewModel, tool: Tool) {
     }
 
     ToolScaffold(
-        title = tool.title, onBack = host.onBack, message = vm.message, onMessageShown = { vm.message = null }, confirmDiscard = vm.hasWork,
+        title = tool.title, help = tool.help, onBack = host.onBack, message = vm.message, onMessageShown = { vm.message = null }, confirmDiscard = vm.hasWork,
         actions = {
             if (vm.pdf != null) {
                 IconButton(onClick = { vm.undo(); selected = null }, enabled = vm.editItems.isNotEmpty()) { Icon(Icons.AutoMirrored.Filled.Undo, "Undo") }

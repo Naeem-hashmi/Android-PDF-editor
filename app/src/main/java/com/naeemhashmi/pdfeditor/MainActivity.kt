@@ -25,6 +25,7 @@ import com.naeemhashmi.pdfeditor.ui.AppNavigation
 import com.naeemhashmi.pdfeditor.ui.AppViewModel
 import com.naeemhashmi.pdfeditor.ui.FileKind
 import com.naeemhashmi.pdfeditor.ui.IncomingFiles
+import com.naeemhashmi.pdfeditor.ui.WelcomeScreen
 import com.naeemhashmi.pdfeditor.ui.theme.PdfEditorTheme
 
 class MainActivity : ComponentActivity() {
@@ -41,8 +42,9 @@ class MainActivity : ComponentActivity() {
             val theme by appViewModel.settings.theme.collectAsStateWithLifecycle()
             val dynamic by appViewModel.settings.dynamicColor.collectAsStateWithLifecycle()
             val dark = when (theme) { ThemeMode.SYSTEM -> isSystemInDarkTheme(); ThemeMode.LIGHT -> false; ThemeMode.DARK -> true }
+            val welcomeSeen by appViewModel.settings.welcomeSeen.collectAsStateWithLifecycle()
             PdfEditorTheme(darkTheme = dark, dynamicColor = dynamic) {
-                AppNavigation(appViewModel)
+                if (welcomeSeen) AppNavigation(appViewModel) else WelcomeScreen { appViewModel.settings.setWelcomeSeen(true) }
             }
         }
     }

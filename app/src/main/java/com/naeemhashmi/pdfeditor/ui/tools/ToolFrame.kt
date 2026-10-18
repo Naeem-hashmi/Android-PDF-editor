@@ -37,6 +37,7 @@ import com.naeemhashmi.pdfeditor.core.tasks.InputStager
 import com.naeemhashmi.pdfeditor.core.tasks.TaskSpec
 import com.naeemhashmi.pdfeditor.ui.AppViewModel
 import com.naeemhashmi.pdfeditor.ui.Tool
+import com.naeemhashmi.pdfeditor.ui.help
 import com.naeemhashmi.pdfeditor.ui.ToolInput
 import com.naeemhashmi.pdfeditor.ui.components.ActionBar
 import com.naeemhashmi.pdfeditor.ui.components.EmptyPicker
@@ -111,7 +112,7 @@ fun SinglePdfTool(
     val pick = rememberPdfPicker(multiple = false) { vm.importPdfs(it) }
     val pdf = vm.pdf
     ToolScaffold(
-        title = tool.title,
+        title = tool.title, help = tool.help,
         onBack = host.onBack,
         message = vm.message,
         onMessageShown = { vm.message = null },

@@ -110,7 +110,7 @@ class ScreenshotTest {
     }
 
     @Test fun taskDone() {
-        val saved = SavedFile(Uri.fromFile(File(app.cacheDir, "o.pdf")).toString(), "Scan 2026-10-18_compressed.pdf", "application/pdf", 1_150_000, "Documents/Kaghaz/Compressed/")
+        val saved = SavedFile(Uri.fromFile(File(app.cacheDir, "o.pdf")).toString(), "Scan 2026-10-18_compressed.pdf", "application/pdf", 1_150_000, "Documents/Pagewell/Compressed/")
         app.tasks.repo.add(TaskRecord("d", CompressSpec("COMPRESS", "Compress Scan 2026-10-18.pdf", "", "RECOMMENDED", ""), TaskStatus.DONE, 1f, "Done", "Reduced from 8.4 MB to 1.1 MB, 87% smaller.", outputs = listOf(saved)))
         shoot("07_task_done") { TaskDetailScreen(viewModel(), "d", {}, {}, {}) }
     }
@@ -138,4 +138,14 @@ class ScreenshotTest {
         appVm.pendingScan = listOf(Uri.fromFile(image("scan1.jpg", 900, 1200)), Uri.fromFile(image("scan2.jpg", 900, 1200)))
         shoot("10_scan_review", waitMs = 3000) { ScanReviewScreen(appVm, {}, {}) }
     }
+
+    @Test fun scanFinish() {
+        val provider = androidx.lifecycle.ViewModelProvider(compose.activity)
+        val appVm = provider[AppViewModel::class.java]
+        provider[com.naeemhashmi.pdfeditor.ui.scan.ScanViewModel::class.java].choosingLook = false
+        appVm.pendingScan = listOf(Uri.fromFile(image("scan3.jpg", 900, 1200)), Uri.fromFile(image("scan4.jpg", 900, 1200)))
+        shoot("11_scan_finish", waitMs = 3000) { ScanReviewScreen(appVm, {}, {}) }
+    }
+
+    @Test fun welcome() = shoot("12_welcome") { WelcomeScreen {} }
 }

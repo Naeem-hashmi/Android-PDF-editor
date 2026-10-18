@@ -100,7 +100,7 @@ class TaskManager(private val context: Context, val repo: TaskRepository) {
 
     companion object {
         const val KEY_ID = "task_id"
-        const val TAG = "kaghaz-task"
+        const val TAG = "pagewell-task"
         const val EXTRA_OPEN_TASK = "open_task"
         fun workName(id: String) = "task-$id"
     }
@@ -210,7 +210,11 @@ object TaskNotifications {
             .setSmallIcon(R.drawable.ic_notification)
             .setContentTitle(if (ok) "Ready: ${record.spec.title}" else "Failed: ${record.spec.title}")
             .setContentText(if (ok) record.summary.ifEmpty { "Saved to Documents" } else record.error)
-            .setStyle(NotificationCompat.BigTextStyle().bigText(if (ok) record.summary else record.error))
+            .setStyle(
+                NotificationCompat.BigTextStyle().bigText(
+                    if (ok) record.summary + "\n\n" + com.naeemhashmi.pdfeditor.ui.Dedication.successLine(record.id) else record.error,
+                ),
+            )
             .setAutoCancel(true)
             .setContentIntent(openTaskIntent(context, record.id))
             .build()

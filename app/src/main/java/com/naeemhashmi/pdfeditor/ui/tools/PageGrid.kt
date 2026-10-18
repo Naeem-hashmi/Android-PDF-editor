@@ -61,6 +61,7 @@ import com.naeemhashmi.pdfeditor.ui.components.PagePreviewDialog
 import com.naeemhashmi.pdfeditor.ui.components.PdfThumbnail
 import com.naeemhashmi.pdfeditor.ui.components.PreviewPage
 import com.naeemhashmi.pdfeditor.ui.components.rememberAnnouncer
+import com.naeemhashmi.pdfeditor.ui.components.rememberDragReadyVibration
 import sh.calvin.reorderable.ReorderableItem
 import sh.calvin.reorderable.rememberReorderableLazyGridState
 
@@ -79,6 +80,7 @@ fun PageGrid(
     val gridState = rememberLazyGridState()
     val announce = rememberAnnouncer()
     val haptics = LocalHapticFeedback.current
+    val dragReady = rememberDragReadyVibration()
     var previewIndex by remember { mutableStateOf<Int?>(null) }
     val reorderState = rememberReorderableLazyGridState(gridState) { from, to ->
         val fromIndex = vm.pages.indexOfFirst { it.id == from.key }
@@ -140,7 +142,7 @@ fun PageGrid(
                 val description = describe(index)
                 val dragModifier = if (reorderable) {
                     Modifier.longPressDraggableHandle(
-                        onDragStarted = { haptics.performHapticFeedback(HapticFeedbackType.LongPress) },
+                        onDragStarted = { dragReady() },
                         onDragStopped = {
                             val pos = vm.pages.indexOfFirst { it.id == item.id }
                             announce("Dropped at position ${pos + 1}")

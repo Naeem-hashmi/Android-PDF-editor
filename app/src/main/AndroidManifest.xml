@@ -17,6 +17,8 @@
     <uses-permission android:name="android.permission.FOREGROUND_SERVICE" />
     <uses-permission android:name="android.permission.FOREGROUND_SERVICE_DATA_SYNC" />
     <uses-permission android:name="android.permission.POST_NOTIFICATIONS" />
+    <!-- A short vibration tells the user a page or file is ready to drag. -->
+    <uses-permission android:name="android.permission.VIBRATE" />
     <!-- Optional, granted by the user in settings: lets the Files tab list documents anywhere on the phone. -->
     <uses-permission android:name="android.permission.MANAGE_EXTERNAL_STORAGE" tools:ignore="ScopedStorage" />
 

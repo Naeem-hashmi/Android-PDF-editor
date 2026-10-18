@@ -18,7 +18,7 @@ data class SavedFile(
     val name: String,
     val mimeType: String,
     val sizeBytes: Long,
-    /** e.g. "Documents/Kaghaz/Compressed/" */
+    /** e.g. "Documents/Pagewell/Compressed/" */
     val relativePath: String,
     val modifiedMillis: Long = System.currentTimeMillis(),
 ) {

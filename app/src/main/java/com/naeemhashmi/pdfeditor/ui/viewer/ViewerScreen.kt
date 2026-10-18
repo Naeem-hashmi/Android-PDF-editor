@@ -30,6 +30,9 @@ import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.outlined.MoreVert
+import androidx.compose.material.icons.outlined.Add
+import com.naeemhashmi.pdfeditor.ui.common.AddPagesAction
+import com.naeemhashmi.pdfeditor.ui.common.AddPagesMenuItems
 import androidx.compose.material.icons.outlined.Search
 import androidx.compose.material.icons.outlined.Share
 import androidx.compose.material3.AlertDialog
@@ -184,13 +187,17 @@ class ViewerViewModel(application: Application) : AndroidViewModel(application) 
  * jump to a page, rename, share, read the text, or open the file in any tool.
  */
 @Composable
-fun ViewerScreen(uri: Uri, displayName: String, onBack: () -> Unit, onUseTool: (Tool, File) -> Unit, onReadText: (File, String) -> Unit) {
+fun ViewerScreen(
+    uri: Uri, displayName: String, onBack: () -> Unit, onUseTool: (Tool, File) -> Unit, onReadText: (File, String) -> Unit,
+    onAddPages: (AddPagesAction, File) -> Unit,
+) {
     val vm: ViewerViewModel = viewModel()
     vm.open(uri, displayName)
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
     val listState = rememberLazyListState()
     var menu by remember { mutableStateOf(false) }
+    var addMenu by remember { mutableStateOf(false) }
     var showSearch by remember { mutableStateOf(false) }
     var goTo by remember { mutableStateOf(false) }
     var renaming by remember { mutableStateOf(false) }
@@ -206,6 +213,12 @@ fun ViewerScreen(uri: Uri, displayName: String, onBack: () -> Unit, onUseTool: (
         onMessageShown = { vm.message = null },
         actions = {
             if (renderer != null) {
+                Box {
+                    IconButton(onClick = { addMenu = true }) { Icon(Icons.Outlined.Add, "Add pages") }
+                    DropdownMenu(addMenu, { addMenu = false }) {
+                        AddPagesMenuItems { action -> addMenu = false; vm.workingFile?.let { onAddPages(action, it) } }
+                    }
+                }
                 IconButton(onClick = { showSearch = true }) { Icon(Icons.Outlined.Search, "Search in document") }
                 IconButton(onClick = { vm.uriValue?.let { shareFiles(context, listOf(it), listOf("application/pdf")) } }) { Icon(Icons.Outlined.Share, "Share") }
                 Box {

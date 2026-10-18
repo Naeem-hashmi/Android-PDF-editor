@@ -19,6 +19,10 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.outlined.MenuBook
 import androidx.compose.material.icons.outlined.Cancel
+import androidx.compose.material.icons.outlined.Add
+import androidx.compose.material3.DropdownMenu
+import com.naeemhashmi.pdfeditor.ui.common.AddPagesAction
+import com.naeemhashmi.pdfeditor.ui.common.AddPagesMenuItems
 import androidx.compose.material.icons.outlined.CheckCircle
 import androidx.compose.material.icons.outlined.Delete
 import androidx.compose.material.icons.outlined.ErrorOutline
@@ -75,6 +79,7 @@ import com.naeemhashmi.pdfeditor.core.tasks.TaskRecord
 import com.naeemhashmi.pdfeditor.core.tasks.TaskStatus
 import com.naeemhashmi.pdfeditor.ui.AppViewModel
 import com.naeemhashmi.pdfeditor.ui.Tool
+import com.naeemhashmi.pdfeditor.ui.SuccessNote
 import com.naeemhashmi.pdfeditor.ui.common.formatDate
 import com.naeemhashmi.pdfeditor.ui.common.iconFor
 import com.naeemhashmi.pdfeditor.ui.common.openExternally
@@ -211,7 +216,10 @@ private fun TaskCard(task: TaskRecord, onClick: () -> Unit) {
 
 /** One task: live progress while running, then the saved files with Open / Share. */
 @Composable
-fun TaskDetailScreen(app: AppViewModel, taskId: String, onBack: () -> Unit, onOpenPdf: (SavedFile) -> Unit, onRead: (String) -> Unit) {
+fun TaskDetailScreen(
+    app: AppViewModel, taskId: String, onBack: () -> Unit, onOpenPdf: (SavedFile) -> Unit, onRead: (String) -> Unit,
+    onAddPages: (SavedFile, AddPagesAction) -> Unit = { _, _ -> },
+) {
     val tasks by app.taskList.collectAsStateWithLifecycle()
     val task = tasks.firstOrNull { it.id == taskId }
     val context = LocalContext.current
@@ -226,8 +234,16 @@ fun TaskDetailScreen(app: AppViewModel, taskId: String, onBack: () -> Unit, onOp
                     task.status == TaskStatus.FAILED || task.status == TaskStatus.CANCELLED ->
                         PrimaryButton("Try again", { app.tasks.retry(task.id) }, icon = Icons.Outlined.Refresh)
                     task.spec is ExtractTextSpec -> PrimaryButton("Read & edit text", { onRead(task.id) }, icon = Icons.AutoMirrored.Outlined.MenuBook)
-                    task.outputs.size == 1 && task.outputs[0].mimeType == "application/pdf" ->
+                    task.outputs.size == 1 && task.outputs[0].mimeType == "application/pdf" -> {
+                        var addMenu by remember { mutableStateOf(false) }
+                        Box(Modifier.fillMaxWidth()) {
+                            SecondaryButton("Add more pages", { addMenu = true }, Modifier.fillMaxWidth(), Icons.Outlined.Add)
+                            DropdownMenu(addMenu, { addMenu = false }) {
+                                AddPagesMenuItems { action -> addMenu = false; onAddPages(task.outputs[0], action) }
+                            }
+                        }
                         PrimaryButton("Open PDF", { onOpenPdf(task.outputs[0]) }, icon = Icons.AutoMirrored.Outlined.OpenInNew)
+                    }
                     else -> {}
                 }
             }
@@ -263,6 +279,7 @@ fun TaskDetailScreen(app: AppViewModel, taskId: String, onBack: () -> Unit, onOp
                         InfoNote("You can leave this screen or close the app; the task keeps running and a notification tells you when it is ready.")
                     }
                     if (task.summary.isNotBlank()) Text(task.summary, style = MaterialTheme.typography.bodyLarge, modifier = Modifier.padding(top = 8.dp))
+                    if (task.status == TaskStatus.DONE) Box(Modifier.padding(top = 12.dp)) { SuccessNote(task.id) }
                     task.error?.let { Text(it, color = MaterialTheme.colorScheme.error, style = MaterialTheme.typography.bodyLarge, modifier = Modifier.padding(top = 8.dp)) }
                 }
             }

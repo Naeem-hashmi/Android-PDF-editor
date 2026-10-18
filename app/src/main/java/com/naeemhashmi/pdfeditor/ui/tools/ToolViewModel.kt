@@ -111,16 +111,16 @@ class ToolViewModel(application: Application, val tool: Tool) : AndroidViewModel
     }
 
     /** Organize: images become A4 pages appended to the document. */
-    fun importImagesAsPages(uris: List<Uri>) {
+    fun importImagesAsPages(uris: List<Uri>, filter: ImageFilter = ImageFilter.ORIGINAL) {
         if (uris.isEmpty()) return
         viewModelScope.launch {
             importing = true
             try {
                 val item = withContext(Dispatchers.Default) {
-                    val images = uris.map { ImageInput(store.import(it).file) }
+                    val images = uris.map { ImageInput(store.import(it).file, filter = filter) }
                     val out = store.newTempFile(".pdf")
                     PdfEngine.imagesToPdf(images, out, ImagesToPdfOptions(pageSize = PageSize.A4, marginPt = 0f))
-                    PdfItem(ids.incrementAndGet(), PickedFile(out, "Added images", out.length()), images.size, locked = false)
+                    PdfItem(ids.incrementAndGet(), PickedFile(out, if (filter == ImageFilter.ORIGINAL) "Added photos" else "Scanned pages", out.length()), images.size, locked = false)
                 }
                 addSource(item, addPages = true)
             } catch (e: Throwable) {

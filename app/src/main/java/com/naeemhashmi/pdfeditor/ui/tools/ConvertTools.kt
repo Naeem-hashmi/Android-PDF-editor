@@ -32,6 +32,7 @@ import com.naeemhashmi.pdfeditor.core.tasks.PdfToImagesSpec
 import com.naeemhashmi.pdfeditor.core.tasks.PdfToPptSpec
 import com.naeemhashmi.pdfeditor.core.tasks.TextFormat
 import com.naeemhashmi.pdfeditor.ui.Tool
+import com.naeemhashmi.pdfeditor.ui.help
 import com.naeemhashmi.pdfeditor.ui.components.ActionBar
 import com.naeemhashmi.pdfeditor.ui.components.ChoiceChips
 import com.naeemhashmi.pdfeditor.ui.components.DescribedChoice
@@ -188,7 +189,7 @@ fun OfficeToPdfScreen(host: ToolHost, vm: ToolViewModel, tool: Tool) {
     val pick = rememberDocumentPicker(types) { vm.importOffice(it) }
     val file = vm.office
     ToolScaffold(
-        title = tool.title, onBack = host.onBack, message = vm.message, onMessageShown = { vm.message = null }, confirmDiscard = vm.hasWork,
+        title = tool.title, help = tool.help, onBack = host.onBack, message = vm.message, onMessageShown = { vm.message = null }, confirmDiscard = vm.hasWork,
         bottomBar = {
             if (file != null) ActionBar {
                 PrimaryButton("Convert to PDF", enabled = !vm.importing, onClick = {
@@ -221,7 +222,7 @@ fun CompareScreen(host: ToolHost, vm: ToolViewModel) {
     val first = vm.pdfs.getOrNull(0)
     val second = vm.pdfs.getOrNull(1)
     ToolScaffold(
-        title = Tool.COMPARE.title, onBack = host.onBack, message = vm.message, onMessageShown = { vm.message = null }, confirmDiscard = vm.hasWork,
+        title = Tool.COMPARE.title, help = Tool.COMPARE.help, onBack = host.onBack, message = vm.message, onMessageShown = { vm.message = null }, confirmDiscard = vm.hasWork,
         bottomBar = {
             ActionBar {
                 PrimaryButton("Compare", enabled = first != null && second != null && !vm.importing, onClick = {

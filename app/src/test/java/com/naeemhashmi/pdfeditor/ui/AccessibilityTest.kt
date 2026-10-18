@@ -16,6 +16,8 @@ import androidx.compose.ui.test.assertIsNotSelected
 import androidx.compose.ui.test.assertIsSelected
 import androidx.compose.ui.test.hasContentDescription
 import androidx.compose.ui.test.hasScrollAction
+import androidx.compose.ui.test.hasSetTextAction
+import androidx.compose.ui.test.performTextInput
 import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onNodeWithText
@@ -24,6 +26,7 @@ import androidx.compose.ui.test.performScrollToNode
 import androidx.compose.ui.test.performSemanticsAction
 import androidx.test.core.app.ApplicationProvider
 import com.naeemhashmi.pdfeditor.ui.components.ChoiceChips
+import com.naeemhashmi.pdfeditor.ui.components.ToolScaffold
 import com.naeemhashmi.pdfeditor.ui.home.HomeScreen
 import com.naeemhashmi.pdfeditor.ui.theme.PdfEditorTheme
 import com.naeemhashmi.pdfeditor.ui.tools.PageGrid
@@ -49,7 +52,7 @@ class AccessibilityTest {
         val opened = mutableListOf<Tool>()
         compose.setContent { PdfEditorTheme(dynamicColor = false) { HomeScreen(emptyList(), { opened += it }, {}) } }
 
-        compose.onNode(hasText("Kaghaz") and isHeading).assertExists()
+        compose.onNode(hasText("Pagewell") and isHeading).assertExists()
         for (tool in Tool.entries) {
             compose.onNode(hasScrollAction()).performScrollToNode(hasText(tool.title))
             compose.onNodeWithText(tool.title).assertHasClickAction()
@@ -109,5 +112,36 @@ class AccessibilityTest {
         compose.onNode(hasContentDescription("Close preview")).assertHasClickAction()
         compose.onNode(hasContentDescription("Rotate right")).performClick()
         assertEquals(90, vm.pages[1].rotation)
+    }
+
+    @Test fun searchOpensInsideTheHeaderAndFilters() {
+        compose.setContent { PdfEditorTheme(dynamicColor = false) { HomeScreen(emptyList(), {}, {}) } }
+        compose.onNode(hasContentDescription("Search tools")).performClick()
+        compose.onNode(hasSetTextAction()).performTextInput("compress")
+        compose.onNodeWithText(Tool.COMPRESS.title).assertExists()
+        compose.onNodeWithText(Tool.MERGE.title).assertDoesNotExist()
+        compose.onNode(hasContentDescription("Close search")).performClick()
+        compose.onNode(hasText("Pagewell") and isHeading).assertExists()
+    }
+
+    @Test fun everyToolHeaderHasAHelpDialogWithSteps() {
+        for (tool in Tool.entries) assertTrue("${tool.name} has no steps", tool.help.steps.isNotEmpty())
+        compose.setContent {
+            PdfEditorTheme(dynamicColor = false) {
+                ToolScaffold(title = Tool.MERGE.title, onBack = {}, help = Tool.MERGE.help) { PaddingValues() }
+            }
+        }
+        compose.onNode(hasContentDescription("How to use ${Tool.MERGE.title}")).performClick()
+        compose.onNodeWithText(Tool.MERGE.help.steps.first(), substring = true).assertExists()
+    }
+
+    @Test fun welcomeScreenGreetsArzoAndStarts() {
+        var started = false
+        compose.setContent { PdfEditorTheme(dynamicColor = false) { WelcomeScreen { started = true } } }
+        compose.onNode(hasText("Welcome, my dear Arzo") and isHeading).assertExists()
+        compose.onNodeWithText("This is for you. Only for you.").assertExists()
+        compose.onNode(hasScrollAction()).performScrollToNode(hasText("Let's begin"))
+        compose.onNodeWithText("Let's begin").performClick()
+        assertTrue(started)
     }
 }

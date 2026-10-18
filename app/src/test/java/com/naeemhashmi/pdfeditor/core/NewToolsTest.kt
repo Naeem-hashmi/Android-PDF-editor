@@ -345,13 +345,13 @@ class NewToolsTest {
     }
 
     /** Publishes into a temp folder instead of MediaStore. */
-    private inner class FakeOutputs : OutputStore(context, "Kaghaz") {
+    private inner class FakeOutputs : OutputStore(context, "Pagewell") {
         val published = mutableListOf<File>()
         override suspend fun publish(file: File, folder: String, displayName: String, mimeType: String): SavedFile {
             val target = File(tmp.root, "published/$folder/$displayName").apply { parentFile!!.mkdirs() }
             file.copyTo(target, overwrite = true)
             published += target
-            return SavedFile(target.toURI().toString(), displayName, mimeType, target.length(), "Documents/Kaghaz/$folder/")
+            return SavedFile(target.toURI().toString(), displayName, mimeType, target.length(), "Documents/Pagewell/$folder/")
         }
     }
 

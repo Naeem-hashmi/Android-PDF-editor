@@ -61,6 +61,9 @@ class AppViewModel(application: Application) : AndroidViewModel(application) {
     /** Images from the camera scanner (or shared photos) waiting for the scan review screen. */
     var pendingScan: List<Uri> = emptyList()
 
+    /** "+ Add pages" chosen in the viewer or a task; Organize runs it once the PDF has loaded. */
+    var pendingAddPages: com.naeemhashmi.pdfeditor.ui.common.AddPagesAction? = null
+
     fun receive(files: IncomingFiles?) { _incoming.value = files }
     fun dismissIncoming() { _incoming.value = null }
     fun requestOpenTask(id: String?) { _openTask.value = id }

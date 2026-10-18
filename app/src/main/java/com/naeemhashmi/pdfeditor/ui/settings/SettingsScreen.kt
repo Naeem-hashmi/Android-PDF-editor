@@ -39,6 +39,7 @@ import com.naeemhashmi.pdfeditor.core.ocr.OcrLanguage
 import com.naeemhashmi.pdfeditor.core.storage.DeviceFiles
 import com.naeemhashmi.pdfeditor.core.storage.ThemeMode
 import com.naeemhashmi.pdfeditor.ui.AppViewModel
+import com.naeemhashmi.pdfeditor.ui.Dedication
 import com.naeemhashmi.pdfeditor.ui.files.requestAllFilesAccess
 import com.naeemhashmi.pdfeditor.ui.components.ChoiceChips
 import com.naeemhashmi.pdfeditor.ui.components.SectionTitle
@@ -108,29 +109,34 @@ fun SettingsScreen(app: AppViewModel, onPrivacy: () -> Unit, onLicenses: () -> U
             )
 
             SectionTitle("About")
+            ListItem(
+                headlineContent = { Text("Special edition for ${Dedication.FOR}") },
+                supportingContent = { Text("Made with love by ${Dedication.BY}") },
+                trailingContent = { TextButton(onClick = { app.settings.setWelcomeSeen(false) }) { Text("Welcome note") } },
+            )
             ListItem(headlineContent = { Text("Privacy policy") }, supportingContent = { Text("No data collection. Everything stays on your phone.") }, trailingContent = { TextButton(onClick = onPrivacy) { Text("Read") } })
             ListItem(headlineContent = { Text("Open-source licenses") }, trailingContent = { TextButton(onClick = onLicenses) { Text("View") } })
             ListItem(headlineContent = { Text("Version") }, supportingContent = { Text(BuildConfig.VERSION_NAME) })
             HorizontalDivider()
             Text(
-                "Kaghaz works fully offline. It has no internet permission, so documents can never be uploaded.",
+                "Pagewell works fully offline. It has no internet permission, so documents can never be uploaded.",
                 style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.fillMaxWidth().padding(vertical = 16.dp),
             )
         }
     }
 }
 
-private const val PRIVACY = """Kaghaz – Privacy Policy
+private const val PRIVACY = """Pagewell – Privacy Policy
 
 Last updated: October 2026
 
-Summary: Kaghaz does not collect, store on any server, share or sell any personal data. All processing of your documents happens on your device.
+Summary: Pagewell does not collect, store on any server, share or sell any personal data. All processing of your documents happens on your device.
 
 1. Data we collect
-None. Kaghaz has no user accounts, no analytics, no advertising and no crash reporting service. The app does not request the INTERNET permission, so it is technically unable to send your documents or any other data off your device.
+None. Pagewell has no user accounts, no analytics, no advertising and no crash reporting service. The app does not request the INTERNET permission, so it is technically unable to send your documents or any other data off your device.
 
 2. Files you open
-When you choose a file, Android gives Kaghaz access to that file only. The app copies it into its private storage to process it. Temporary copies are deleted automatically within a day. Files that tools create are saved to Documents/Kaghaz on your device, where you control them.
+When you choose a file, Android gives Pagewell access to that file only. The app copies it into its private storage to process it. Temporary copies are deleted automatically within a day. Files that tools create are saved to Documents/Pagewell on your device, where you control them.
 
 3. Optional permissions
 • All files access (optional): lets the Files tab list documents stored anywhere on your phone. It is only used to show and open documents you choose. You can withdraw it in Android settings at any time.
@@ -138,16 +144,16 @@ When you choose a file, Android gives Kaghaz access to that file only. The app c
 • Camera: used only by Google's on-device document scanner (part of Google Play services) when you choose to scan. Images stay on your device.
 
 4. Text recognition (OCR)
-Text recognition uses Google ML Kit's on-device model and Tesseract, both running entirely on your phone. Google Play services' document scanner and ML Kit may collect anonymous usage statistics under Google's own policies; because Kaghaz has no internet permission, Kaghaz itself cannot transmit them.
+Text recognition uses Google ML Kit's on-device model and Tesseract, both running entirely on your phone. Google Play services' document scanner and ML Kit may collect anonymous usage statistics under Google's own policies; because Pagewell has no internet permission, Pagewell itself cannot transmit them.
 
 5. Passwords
 Passwords you enter to protect or unlock PDFs are kept in memory only while the task runs and are never written to storage.
 
 6. Backups
-Kaghaz excludes its private data from Android cloud backup and device transfer.
+Pagewell excludes its private data from Android cloud backup and device transfer.
 
 7. Children
-Kaghaz does not knowingly collect any information from anyone, including children.
+Pagewell does not knowingly collect any information from anyone, including children.
 
 8. Contact
 Questions about this policy: contact the developer through the app's store listing."""

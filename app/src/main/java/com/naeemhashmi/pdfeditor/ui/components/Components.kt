@@ -67,6 +67,7 @@ import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.input.nestedscroll.nestedScroll
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalView
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.semantics.LiveRegionMode
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.clearAndSetSemantics
@@ -83,6 +84,10 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.window.Dialog
 import androidx.compose.ui.window.DialogProperties
 import com.naeemhashmi.pdfeditor.core.pdf.ImageDecoder
+import com.naeemhashmi.pdfeditor.ui.ToolHelp
+import androidx.compose.material.icons.automirrored.outlined.HelpOutline
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
 import com.naeemhashmi.pdfeditor.core.render.PdfPageRenderer
 import com.naeemhashmi.pdfeditor.core.render.ThumbnailCache
 import kotlinx.coroutines.Dispatchers
@@ -110,12 +115,15 @@ fun ToolScaffold(
     message: String? = null,
     onMessageShown: () -> Unit = {},
     confirmDiscard: Boolean = false,
+    help: ToolHelp? = null,
     actions: @Composable RowScope.() -> Unit = {},
     bottomBar: @Composable () -> Unit = {},
     content: @Composable (PaddingValues) -> Unit,
 ) {
     val snackbar = remember { SnackbarHostState() }
     var askDiscard by remember { mutableStateOf(false) }
+    var showHelp by remember { mutableStateOf(false) }
+    if (showHelp && help != null) HelpDialog(title, help) { showHelp = false }
     val leave = { if (confirmDiscard) askDiscard = true else onBack() }
     BackHandler(enabled = confirmDiscard) { askDiscard = true }
     LaunchedEffect(message) {
@@ -142,13 +150,42 @@ fun ToolScaffold(
                 navigationIcon = {
                     IconButton(onClick = leave) { Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = "Back") }
                 },
-                actions = actions,
+                actions = {
+                    if (help != null) IconButton(onClick = { showHelp = true }) { Icon(Icons.AutoMirrored.Outlined.HelpOutline, contentDescription = "How to use $title") }
+                    actions()
+                },
                 scrollBehavior = scroll,
             )
         },
         snackbarHost = { SnackbarHost(snackbar) },
         bottomBar = bottomBar,
         content = content,
+    )
+}
+
+/** Step-by-step help for a tool, written warmly for Arzo. */
+@Composable
+fun HelpDialog(toolTitle: String, help: ToolHelp, onDismiss: () -> Unit) {
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        title = { Text("How to use $toolTitle") },
+        text = {
+            Column(Modifier.verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                Text(help.intro, style = MaterialTheme.typography.bodyLarge)
+                help.steps.forEachIndexed { i, step ->
+                    Row {
+                        Text("${i + 1}.", style = MaterialTheme.typography.bodyLarge, color = MaterialTheme.colorScheme.primary, modifier = Modifier.width(28.dp))
+                        Text(step, style = MaterialTheme.typography.bodyMedium, modifier = Modifier.weight(1f))
+                    }
+                }
+                help.tip?.let { InfoNote(it) }
+                Text(
+                    "Take your time, Arzo. Everything stays safely on your phone.",
+                    style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+            }
+        },
+        confirmButton = { TextButton(onClick = onDismiss) { Text("Got it") } },
     )
 }
 
@@ -327,5 +364,27 @@ fun SecondaryButton(text: String, onClick: () -> Unit, modifier: Modifier = Modi
             Spacer(Modifier.width(8.dp))
         }
         Text(text)
+    }
+}
+
+/**
+ * A short, firm vibration telling the user a drag is ready (also when "touch vibration" is off
+ * in system settings, which silences ordinary haptic feedback).
+ */
+@Composable
+fun rememberDragReadyVibration(): () -> Unit {
+    val context = LocalContext.current
+    return remember(context) {
+        {
+            val vibrator = if (android.os.Build.VERSION.SDK_INT >= android.os.Build.VERSION_CODES.S) {
+                context.getSystemService(android.os.VibratorManager::class.java)?.defaultVibrator
+            } else {
+                @Suppress("DEPRECATION") context.getSystemService(android.os.Vibrator::class.java)
+            }
+            if (vibrator?.hasVibrator() == true) {
+                runCatching { vibrator.vibrate(android.os.VibrationEffect.createPredefined(android.os.VibrationEffect.EFFECT_HEAVY_CLICK)) }
+                    .onFailure { vibrator.vibrate(android.os.VibrationEffect.createOneShot(40, android.os.VibrationEffect.DEFAULT_AMPLITUDE)) }
+            }
+        }
     }
 }

@@ -1,0 +1,180 @@
+package com.naeemhashmi.pdfeditor.ui.settings
+
+import android.Manifest
+import android.content.Intent
+import android.content.pm.PackageManager
+import android.net.Uri
+import android.os.Build
+import android.provider.Settings
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.HorizontalDivider
+import androidx.compose.material3.ListItem
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Scaffold
+import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
+import androidx.compose.material3.TopAppBar
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.semantics.heading
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.unit.dp
+import androidx.core.content.ContextCompat
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import com.naeemhashmi.pdfeditor.BuildConfig
+import com.naeemhashmi.pdfeditor.core.ocr.OcrLanguage
+import com.naeemhashmi.pdfeditor.core.storage.DeviceFiles
+import com.naeemhashmi.pdfeditor.core.storage.ThemeMode
+import com.naeemhashmi.pdfeditor.ui.AppViewModel
+import com.naeemhashmi.pdfeditor.ui.files.requestAllFilesAccess
+import com.naeemhashmi.pdfeditor.ui.components.ChoiceChips
+import com.naeemhashmi.pdfeditor.ui.components.SectionTitle
+import com.naeemhashmi.pdfeditor.ui.components.ToolScaffold
+import com.naeemhashmi.pdfeditor.ui.tools.LabeledSwitch
+
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+fun SettingsScreen(app: AppViewModel, onPrivacy: () -> Unit, onLicenses: () -> Unit) {
+    val context = LocalContext.current
+    val theme by app.settings.theme.collectAsStateWithLifecycle()
+    val dynamic by app.settings.dynamicColor.collectAsStateWithLifecycle()
+    val language by app.settings.ocrLanguage.collectAsStateWithLifecycle()
+    val accurate by app.settings.accurateOcr.collectAsStateWithLifecycle()
+    val tasks by app.taskList.collectAsStateWithLifecycle()
+    var refresh by remember { mutableIntStateOf(0) }
+    val notifications = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { refresh++ }
+    val notificationsAllowed = remember(refresh) {
+        Build.VERSION.SDK_INT < 33 || ContextCompat.checkSelfPermission(context, Manifest.permission.POST_NOTIFICATIONS) == PackageManager.PERMISSION_GRANTED
+    }
+
+    Scaffold(topBar = { TopAppBar(title = { Text("Settings", Modifier.semantics { heading() }) }) }) { padding ->
+        Column(Modifier.fillMaxSize().padding(padding).verticalScroll(rememberScrollState()).padding(horizontal = 16.dp)) {
+            SectionTitle("Appearance")
+            ChoiceChips("Theme", ThemeMode.entries, theme, app.settings::setTheme) {
+                when (it) { ThemeMode.SYSTEM -> "Follow phone"; ThemeMode.LIGHT -> "Light"; ThemeMode.DARK -> "Dark" }
+            }
+            if (Build.VERSION.SDK_INT >= 31) LabeledSwitch("Use wallpaper colors", dynamic, app.settings::setDynamicColor, "Material You colors from your wallpaper")
+
+            SectionTitle("Text recognition (OCR)")
+            ChoiceChips("Default document language", OcrLanguage.entries, language, app.settings::setOcrLanguage) { it.label }
+            LabeledSwitch(
+                "Accurate mode", accurate, app.settings::setAccurateOcr,
+                "Reads Urdu pages at higher resolution (400 DPI). Slower, but recognises Nastaliq dots and joins better.",
+            )
+
+            SectionTitle("Storage")
+            ListItem(
+                headlineContent = { Text("Saved files") },
+                supportingContent = { Text("Internal storage › ${app.outputStore.rootRelativePath.trimEnd('/')} (one folder per tool). Files stay if you uninstall the app.") },
+            )
+            if (DeviceFiles.canRequestAllFilesAccess) ListItem(
+                headlineContent = { Text("All files access") },
+                supportingContent = { Text(if (DeviceFiles.hasAllFilesAccess) "Allowed: the Files tab can list every document on your phone." else "Not allowed: the Files tab shows this app's files and files you open.") },
+                trailingContent = {
+                    TextButton(onClick = { requestAllFilesAccess(context) }) {
+                        Text(if (DeviceFiles.hasAllFilesAccess) "Change" else "Allow")
+                    }
+                },
+            )
+            val finished = tasks.count { !it.status.isActive }
+            ListItem(
+                headlineContent = { Text("Task history") },
+                supportingContent = { Text("$finished finished tasks. Clearing the list keeps the saved files.") },
+                trailingContent = {
+                    TextButton(enabled = finished > 0, onClick = { tasks.filter { !it.status.isActive }.forEach { app.tasks.delete(it.id) } }) { Text("Clear") }
+                },
+            )
+
+            SectionTitle("Notifications")
+            ListItem(
+                headlineContent = { Text("Task notifications") },
+                supportingContent = { Text(if (notificationsAllowed) "On: you are told when a background task finishes." else "Off: tasks still run, but you won't be told when they finish.") },
+                trailingContent = {
+                    if (!notificationsAllowed && Build.VERSION.SDK_INT >= 33) TextButton(onClick = { notifications.launch(Manifest.permission.POST_NOTIFICATIONS) }) { Text("Turn on") }
+                },
+            )
+
+            SectionTitle("About")
+            ListItem(headlineContent = { Text("Privacy policy") }, supportingContent = { Text("No data collection. Everything stays on your phone.") }, trailingContent = { TextButton(onClick = onPrivacy) { Text("Read") } })
+            ListItem(headlineContent = { Text("Open-source licenses") }, trailingContent = { TextButton(onClick = onLicenses) { Text("View") } })
+            ListItem(headlineContent = { Text("Version") }, supportingContent = { Text(BuildConfig.VERSION_NAME) })
+            HorizontalDivider()
+            Text(
+                "Kaghaz works fully offline. It has no internet permission, so documents can never be uploaded.",
+                style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.fillMaxWidth().padding(vertical = 16.dp),
+            )
+        }
+    }
+}
+
+private const val PRIVACY = """Kaghaz – Privacy Policy
+
+Last updated: October 2026
+
+Summary: Kaghaz does not collect, store on any server, share or sell any personal data. All processing of your documents happens on your device.
+
+1. Data we collect
+None. Kaghaz has no user accounts, no analytics, no advertising and no crash reporting service. The app does not request the INTERNET permission, so it is technically unable to send your documents or any other data off your device.
+
+2. Files you open
+When you choose a file, Android gives Kaghaz access to that file only. The app copies it into its private storage to process it. Temporary copies are deleted automatically within a day. Files that tools create are saved to Documents/Kaghaz on your device, where you control them.
+
+3. Optional permissions
+• All files access (optional): lets the Files tab list documents stored anywhere on your phone. It is only used to show and open documents you choose. You can withdraw it in Android settings at any time.
+• Notifications (optional): to tell you when a background task finishes.
+• Camera: used only by Google's on-device document scanner (part of Google Play services) when you choose to scan. Images stay on your device.
+
+4. Text recognition (OCR)
+Text recognition uses Google ML Kit's on-device model and Tesseract, both running entirely on your phone. Google Play services' document scanner and ML Kit may collect anonymous usage statistics under Google's own policies; because Kaghaz has no internet permission, Kaghaz itself cannot transmit them.
+
+5. Passwords
+Passwords you enter to protect or unlock PDFs are kept in memory only while the task runs and are never written to storage.
+
+6. Backups
+Kaghaz excludes its private data from Android cloud backup and device transfer.
+
+7. Children
+Kaghaz does not knowingly collect any information from anyone, including children.
+
+8. Contact
+Questions about this policy: contact the developer through the app's store listing."""
+
+@Composable
+fun PrivacyScreen(onBack: () -> Unit) {
+    ToolScaffold(title = "Privacy policy", onBack = onBack) { padding ->
+        Text(PRIVACY.trimIndent(), Modifier.padding(padding).verticalScroll(rememberScrollState()).padding(16.dp), style = MaterialTheme.typography.bodyLarge)
+    }
+}
+
+private val LICENSES = listOf(
+    "PdfBox-Android" to "Apache License 2.0 – PDF reading and writing",
+    "Tesseract OCR / Tesseract4Android" to "Apache License 2.0 – Urdu text recognition",
+    "Tesseract language data (urd, eng)" to "Apache License 2.0",
+    "Google ML Kit Text Recognition & Document Scanner" to "Google APIs Terms of Service – on-device OCR and scanning",
+    "Noto Sans, Noto Naskh Arabic fonts" to "SIL Open Font License 1.1 – invisible OCR text layer",
+    "Jetpack Compose, AndroidX, WorkManager" to "Apache License 2.0",
+    "sh.calvin.reorderable" to "Apache License 2.0 – drag and drop lists",
+    "Kotlin, kotlinx.coroutines, kotlinx.serialization" to "Apache License 2.0",
+)
+
+@Composable
+fun LicensesScreen(onBack: () -> Unit) {
+    ToolScaffold(title = "Open-source licenses", onBack = onBack) { padding ->
+        Column(Modifier.padding(padding).verticalScroll(rememberScrollState())) {
+            LICENSES.forEach { (name, license) -> ListItem(headlineContent = { Text(name) }, supportingContent = { Text(license) }) }
+        }
+    }
+}

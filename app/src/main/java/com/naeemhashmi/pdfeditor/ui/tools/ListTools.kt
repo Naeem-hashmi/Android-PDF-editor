@@ -3,6 +3,7 @@
 package com.naeemhashmi.pdfeditor.ui.tools
 
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
@@ -17,15 +18,21 @@ import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.outlined.Add
-import androidx.compose.material.icons.outlined.Close
-import androidx.compose.material.icons.outlined.DragHandle
+import androidx.compose.material.icons.outlined.Delete
 import androidx.compose.material.icons.outlined.FolderOpen
 import androidx.compose.material.icons.outlined.KeyboardArrowDown
 import androidx.compose.material.icons.outlined.KeyboardArrowUp
+import androidx.compose.material.icons.outlined.MoreVert
+import androidx.compose.material.icons.outlined.PhotoLibrary
 import androidx.compose.material.icons.outlined.PictureAsPdf
 import androidx.compose.material.icons.outlined.RotateRight
+import androidx.compose.material.icons.outlined.VerticalAlignBottom
+import androidx.compose.material.icons.outlined.VerticalAlignTop
+import androidx.compose.material.icons.outlined.ZoomIn
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
+import androidx.compose.material3.DropdownMenu
+import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.LinearProgressIndicator
@@ -34,10 +41,13 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.semantics.CustomAccessibilityAction
@@ -45,15 +55,16 @@ import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.customActions
 import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.semantics.stateDescription
 import androidx.compose.ui.unit.dp
-import com.naeemhashmi.pdfeditor.core.files.FileStore
-import com.naeemhashmi.pdfeditor.core.files.OutputFile
-import com.naeemhashmi.pdfeditor.core.pdf.ImagesToPdfOptions
+import com.naeemhashmi.pdfeditor.core.image.ImageFilter
 import com.naeemhashmi.pdfeditor.core.pdf.PageOrientation
 import com.naeemhashmi.pdfeditor.core.pdf.PageSize
-import com.naeemhashmi.pdfeditor.core.pdf.PdfEngine
-import com.naeemhashmi.pdfeditor.ui.AppViewModel
-import com.naeemhashmi.pdfeditor.ui.JobResult
+import com.naeemhashmi.pdfeditor.core.storage.FileStore
+import com.naeemhashmi.pdfeditor.core.tasks.Folders
+import com.naeemhashmi.pdfeditor.core.tasks.ImageDto
+import com.naeemhashmi.pdfeditor.core.tasks.ImagesToPdfSpec
+import com.naeemhashmi.pdfeditor.core.tasks.MergeSpec
 import com.naeemhashmi.pdfeditor.ui.Tool
 import com.naeemhashmi.pdfeditor.ui.components.ActionBar
 import com.naeemhashmi.pdfeditor.ui.components.ChoiceChips
@@ -64,22 +75,25 @@ import com.naeemhashmi.pdfeditor.ui.components.PrimaryButton
 import com.naeemhashmi.pdfeditor.ui.components.SecondaryButton
 import com.naeemhashmi.pdfeditor.ui.components.ToolScaffold
 import com.naeemhashmi.pdfeditor.ui.components.rememberAnnouncer
+import sh.calvin.reorderable.ReorderableCollectionItemScope
 import sh.calvin.reorderable.ReorderableItem
 import sh.calvin.reorderable.rememberReorderableLazyListState
-import java.io.File
+
+/** Extra action in a row's "More" menu. */
+data class RowAction(val label: String, val icon: ImageVector, val onClick: () -> Unit)
 
 /**
- * A vertical list the user can reorder by dragging the handle, or with the up/down buttons,
- * or through TalkBack actions. Used by Merge PDF and Images to PDF.
+ * A vertical list the user reorders by long-pressing a row and dragging, with the Up/Down
+ * buttons, or through TalkBack actions. Used by Merge PDF and Images to PDF.
  */
 @Composable
-private fun <T> ReorderableFileList(
+fun <T> ReorderableFileList(
     items: List<T>,
     key: (T) -> Any,
     move: (Int, Int) -> Unit,
     contentPadding: PaddingValues,
     header: @Composable () -> Unit,
-    row: @Composable (item: T, index: Int, handle: Modifier) -> Unit,
+    row: @Composable ReorderableCollectionItemScope.(item: T, index: Int, isDragging: Boolean) -> Unit,
 ) {
     val listState = rememberLazyListState()
     val haptics = LocalHapticFeedback.current
@@ -99,74 +113,89 @@ private fun <T> ReorderableFileList(
     ) {
         item(key = "header") { header() }
         itemsIndexed(items, key = { _, item -> key(item) }) { index, item ->
-            ReorderableItem(reorderState, key = key(item)) {
-                row(item, index, Modifier.draggableHandle(onDragStarted = { haptics.performHapticFeedback(HapticFeedbackType.LongPress) }))
-            }
+            ReorderableItem(reorderState, key = key(item)) { isDragging -> row(item, index, isDragging) }
         }
     }
 }
 
-@Suppress("ModifierParameter") // [handle] decorates the drag handle, not the row.
+/**
+ * One reorderable row: thumbnail, full file name, Up, Down and a More menu. Long-press anywhere
+ * on the row to drag it.
+ */
 @Composable
-private fun OrderedRow(
+fun ReorderableCollectionItemScope.OrderedRow(
     title: String,
     subtitle: String,
     index: Int,
     count: Int,
+    isDragging: Boolean,
     onMove: (Int) -> Unit,
     onRemove: () -> Unit,
-    handle: Modifier,
     leading: @Composable () -> Unit,
-    extraActions: List<CustomAccessibilityAction> = emptyList(),
-    trailing: @Composable () -> Unit = {},
+    moreActions: List<RowAction> = emptyList(),
 ) {
     val announce = rememberAnnouncer()
+    val haptics = LocalHapticFeedback.current
+    var menu by remember { mutableStateOf(false) }
     fun moveTo(to: Int): Boolean {
         onMove(to)
         announce("$title moved to position ${to + 1} of $count")
         return true
     }
     Card(
-        Modifier.fillMaxWidth().semantics(mergeDescendants = true) {
-            contentDescription = "${index + 1} of $count. $title. $subtitle"
-            customActions = buildList {
-                if (index > 0) add(CustomAccessibilityAction("Move up") { moveTo(index - 1) })
-                if (index < count - 1) add(CustomAccessibilityAction("Move down") { moveTo(index + 1) })
-                if (index > 0) add(CustomAccessibilityAction("Move to top") { moveTo(0) })
-                if (index < count - 1) add(CustomAccessibilityAction("Move to bottom") { moveTo(count - 1) })
-                addAll(extraActions)
-                add(CustomAccessibilityAction("Remove") { onRemove(); announce("$title removed"); true })
-            }
-        },
+        Modifier.fillMaxWidth()
+            .longPressDraggableHandle(onDragStarted = { haptics.performHapticFeedback(HapticFeedbackType.LongPress) })
+            .graphicsLayer { if (isDragging) { scaleX = 1.03f; scaleY = 1.03f } }
+            .semantics(mergeDescendants = true) {
+                contentDescription = "${index + 1} of $count. $title. $subtitle"
+                customActions = buildList {
+                    if (index > 0) add(CustomAccessibilityAction("Move up") { moveTo(index - 1) })
+                    if (index < count - 1) add(CustomAccessibilityAction("Move down") { moveTo(index + 1) })
+                    if (index > 0) add(CustomAccessibilityAction("Move to top") { moveTo(0) })
+                    if (index < count - 1) add(CustomAccessibilityAction("Move to bottom") { moveTo(count - 1) })
+                    moreActions.forEach { a -> add(CustomAccessibilityAction(a.label) { a.onClick(); true }) }
+                    add(CustomAccessibilityAction("Remove") { onRemove(); announce("$title removed"); true })
+                }
+            },
         colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceVariant),
+        elevation = CardDefaults.cardElevation(defaultElevation = if (isDragging) 8.dp else 0.dp),
     ) {
-        Row(Modifier.padding(8.dp), verticalAlignment = Alignment.CenterVertically) {
-            Icon(Icons.Outlined.DragHandle, contentDescription = null, modifier = handle.padding(8.dp))
+        Row(Modifier.padding(start = 12.dp, top = 8.dp, bottom = 8.dp, end = 4.dp), verticalAlignment = Alignment.CenterVertically) {
             leading()
             Spacer(Modifier.width(12.dp))
             Column(Modifier.weight(1f)) {
-                Text(title, style = MaterialTheme.typography.titleSmall, maxLines = 2)
+                Text(title, style = MaterialTheme.typography.titleSmall, maxLines = 3)
                 Text(subtitle, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
             }
             // Visual buttons; screen readers use the actions above instead.
-            Row(Modifier.clearAndSetSemantics { }) {
-                trailing()
-                IconButton(onClick = { onMove(index - 1) }, enabled = index > 0) { Icon(Icons.Outlined.KeyboardArrowUp, "Move up") }
-                IconButton(onClick = { onMove(index + 1) }, enabled = index < count - 1) { Icon(Icons.Outlined.KeyboardArrowDown, "Move down") }
-                IconButton(onClick = onRemove) { Icon(Icons.Outlined.Close, "Remove") }
+            Row(Modifier.clearAndSetSemantics { }, verticalAlignment = Alignment.CenterVertically) {
+                IconButton(onClick = { moveTo(index - 1) }, enabled = index > 0) { Icon(Icons.Outlined.KeyboardArrowUp, "Move up") }
+                IconButton(onClick = { moveTo(index + 1) }, enabled = index < count - 1) { Icon(Icons.Outlined.KeyboardArrowDown, "Move down") }
+                Box {
+                    IconButton(onClick = { menu = true }) { Icon(Icons.Outlined.MoreVert, "More actions") }
+                    DropdownMenu(expanded = menu, onDismissRequest = { menu = false }) {
+                        moreActions.forEach { a ->
+                            DropdownMenuItem(text = { Text(a.label) }, leadingIcon = { Icon(a.icon, null) }, onClick = { menu = false; a.onClick() })
+                        }
+                        if (index > 0) DropdownMenuItem(text = { Text("Move to top") }, leadingIcon = { Icon(Icons.Outlined.VerticalAlignTop, null) }, onClick = { menu = false; moveTo(0) })
+                        if (index < count - 1) DropdownMenuItem(text = { Text("Move to bottom") }, leadingIcon = { Icon(Icons.Outlined.VerticalAlignBottom, null) }, onClick = { menu = false; moveTo(count - 1) })
+                        DropdownMenuItem(text = { Text("Remove") }, leadingIcon = { Icon(Icons.Outlined.Delete, null) }, onClick = { menu = false; onRemove() })
+                    }
+                }
             }
         }
     }
 }
 
 @Composable
-fun MergeScreen(app: AppViewModel, vm: ToolViewModel, onBack: () -> Unit) {
+fun MergeScreen(host: ToolHost, vm: ToolViewModel) {
     val pick = rememberPdfPicker(multiple = true) { vm.importPdfs(it, append = true) }
     ToolScaffold(
         title = Tool.MERGE.title,
-        onBack = onBack,
+        onBack = host.onBack,
         message = vm.message,
         onMessageShown = { vm.message = null },
+        confirmDiscard = vm.hasWork,
         actions = { if (vm.pdfs.isNotEmpty()) IconButton(onClick = pick) { Icon(Icons.Outlined.Add, "Add more PDFs") } },
         bottomBar = {
             if (vm.pdfs.isNotEmpty()) ActionBar {
@@ -174,14 +203,10 @@ fun MergeScreen(app: AppViewModel, vm: ToolViewModel, onBack: () -> Unit) {
                     if (vm.pdfs.size < 2) "Add at least 2 PDFs" else "Merge ${vm.pdfs.size} PDFs",
                     enabled = vm.pdfs.size >= 2 && !vm.importing,
                     onClick = {
-                        val files = vm.pdfs.map { it.picked.file }
-                        val totalPages = vm.pdfs.sumOf { it.pageCount }
-                        val base = FileStore.baseName(vm.pdfs.first().picked.displayName)
-                        app.start(Tool.MERGE.title) {
-                            report(null, "Merging ${files.size} files")
-                            val out = File(app.fileStore.newJobDir(), "${base}_merged.pdf")
-                            PdfEngine.merge(files, out)
-                            JobResult("PDFs merged", "${files.size} files combined into one PDF with $totalPages pages.", listOf(OutputFile(out, "application/pdf")))
+                        val files = vm.pdfs.map { it.picked }
+                        val base = FileStore.baseName(files.first().displayName)
+                        host.start { stage ->
+                            MergeSpec(Tool.MERGE.name, "Merge ${files.size} PDFs", files.map { stage.stage(it.file, it.displayName) }, "${base}_merged.pdf")
                         }
                     },
                 )
@@ -200,17 +225,17 @@ fun MergeScreen(app: AppViewModel, vm: ToolViewModel, onBack: () -> Unit) {
                     key = { it.id },
                     move = { f, t -> vm.move(vm.pdfs, f, t) },
                     contentPadding = PaddingValues(top = 8.dp, bottom = padding.calculateBottomPadding() + 16.dp),
-                    header = { InfoNote("Files are merged from top to bottom. Drag the handle or use the arrows to change the order.") },
-                ) { item, index, handle ->
+                    header = { InfoNote("Files are merged from top to bottom. Long-press a file and drag it, or use the arrows, to change the order.") },
+                ) { item, index, dragging ->
                     OrderedRow(
                         title = item.picked.displayName,
                         subtitle = fileDetails(item),
                         index = index,
                         count = vm.pdfs.size,
+                        isDragging = dragging,
                         onMove = { to -> vm.move(vm.pdfs, index, to.coerceIn(0, vm.pdfs.lastIndex)) },
                         onRemove = { vm.removePdf(item.id) },
-                        handle = handle,
-                        leading = { Icon(Icons.Outlined.PictureAsPdf, null, tint = MaterialTheme.colorScheme.primary) },
+                        leading = { Icon(Icons.Outlined.PictureAsPdf, null, tint = MaterialTheme.colorScheme.primary, modifier = Modifier.size(40.dp)) },
                     )
                 }
             }
@@ -219,38 +244,43 @@ fun MergeScreen(app: AppViewModel, vm: ToolViewModel, onBack: () -> Unit) {
 }
 
 @Composable
-fun ImagesToPdfScreen(app: AppViewModel, vm: ToolViewModel, onBack: () -> Unit) {
-    val (pickPhotos, pickFiles) = rememberImagePickers { vm.importImages(it) }
+fun ImagesToPdfScreen(host: ToolHost, vm: ToolViewModel) {
+    val pickPhotos = rememberPhotoPicker { vm.importImages(it) }
     var pageSize by rememberSaveable { mutableStateOf(PageSize.A4) }
     var orientation by rememberSaveable { mutableStateOf(PageOrientation.AUTO) }
     var margin by rememberSaveable { mutableStateOf(0f) }
+    var filter by rememberSaveable { mutableStateOf(ImageFilter.ORIGINAL) }
+    var preview by remember { mutableStateOf<ImageItem?>(null) }
 
     ToolScaffold(
         title = Tool.IMAGES_TO_PDF.title,
-        onBack = onBack,
+        onBack = host.onBack,
         message = vm.message,
         onMessageShown = { vm.message = null },
-        actions = { if (vm.images.isNotEmpty()) IconButton(onClick = pickPhotos) { Icon(Icons.Outlined.Add, "Add more images") } },
+        confirmDiscard = vm.hasWork,
+        actions = { if (vm.images.isNotEmpty()) IconButton(onClick = pickPhotos) { Icon(Icons.Outlined.Add, "Add more photos") } },
         bottomBar = {
             if (vm.images.isNotEmpty()) ActionBar {
                 PrimaryButton("Create PDF · ${vm.images.size} page${if (vm.images.size == 1) "" else "s"}", enabled = !vm.importing, onClick = {
-                    val images = vm.images.map { it.picked.file to it.rotation }
-                    val options = ImagesToPdfOptions(pageSize = pageSize, orientation = orientation, marginPt = margin)
-                    val base = FileStore.baseName(vm.images.first().picked.displayName)
-                    app.start(Tool.IMAGES_TO_PDF.title) {
-                        val out = File(app.fileStore.newJobDir(), "${base}.pdf")
-                        PdfEngine.imagesToPdf(images, out, options) { d, t -> step(d, t, "Adding image $d of $t") }
-                        JobResult("PDF created", "${images.size} image${if (images.size == 1) "" else "s"} saved as one PDF.", listOf(OutputFile(out, "application/pdf")))
+                    val images = vm.images.toList()
+                    val base = FileStore.baseName(images.first().picked.displayName)
+                    val chosen = Triple(pageSize, orientation, margin)
+                    host.start { stage ->
+                        ImagesToPdfSpec(
+                            Tool.IMAGES_TO_PDF.name, "Images to PDF (${images.size})",
+                            images.map { ImageDto(stage.stage(it.picked.file, it.picked.displayName), it.rotation, it.filter.name) },
+                            chosen.first.name, chosen.second.name, chosen.third, "$base.pdf", Folders.IMAGES,
+                        )
                     }
                 })
             }
         },
     ) { padding ->
         Column(Modifier.fillMaxSize().padding(top = padding.calculateTopPadding())) {
-            if (vm.importing) LinearProgressIndicator(Modifier.fillMaxWidth().semantics { contentDescription = "Adding images" })
+            if (vm.importing) LinearProgressIndicator(Modifier.fillMaxWidth().semantics { contentDescription = "Adding photos" })
             if (vm.images.isEmpty()) {
                 EmptyPicker(Tool.IMAGES_TO_PDF.icon, Tool.IMAGES_TO_PDF.title, Tool.IMAGES_TO_PDF.description) {
-                    ImagePickButtons(pickPhotos, pickFiles)
+                    PrimaryButton("Choose photos", pickPhotos, icon = Icons.Outlined.PhotoLibrary)
                 }
             } else {
                 ReorderableFileList(
@@ -260,39 +290,68 @@ fun ImagesToPdfScreen(app: AppViewModel, vm: ToolViewModel, onBack: () -> Unit) 
                     contentPadding = PaddingValues(top = 8.dp, bottom = padding.calculateBottomPadding() + 16.dp),
                     header = {
                         Column {
-                            ChoiceChips("Page size", PageSize.entries, pageSize, { pageSize = it }) {
-                                when (it) { PageSize.A4 -> "A4"; PageSize.LETTER -> "US Letter"; PageSize.FIT -> "Same as image" }
-                            }
-                            if (pageSize != PageSize.FIT) {
-                                ChoiceChips("Orientation", PageOrientation.entries, orientation, { orientation = it }) {
-                                    when (it) { PageOrientation.AUTO -> "Automatic"; PageOrientation.PORTRAIT -> "Portrait"; PageOrientation.LANDSCAPE -> "Landscape" }
+                            var expanded by rememberSaveable { mutableStateOf(false) }
+                            val summary = listOf(
+                                when (pageSize) { PageSize.A4 -> "A4"; PageSize.LETTER -> "US Letter"; PageSize.FIT -> "Same as photo" },
+                                if (pageSize == PageSize.FIT) null else when (orientation) { PageOrientation.AUTO -> "Automatic"; PageOrientation.PORTRAIT -> "Portrait"; PageOrientation.LANDSCAPE -> "Landscape" },
+                                when (margin) { 0f -> "No margin"; 18f -> "Small margin"; else -> "Large margin" },
+                                filter.label,
+                            ).filterNotNull().joinToString(" · ")
+                            Card(
+                                onClick = { expanded = !expanded },
+                                modifier = Modifier.fillMaxWidth().semantics { stateDescription = if (expanded) "Expanded" else "Collapsed" },
+                                colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceContainerHigh),
+                            ) {
+                                Row(Modifier.padding(16.dp), verticalAlignment = Alignment.CenterVertically) {
+                                    Column(Modifier.weight(1f)) {
+                                        Text("Page settings", style = MaterialTheme.typography.titleMedium)
+                                        Text(summary, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                                    }
+                                    Icon(if (expanded) Icons.Outlined.KeyboardArrowUp else Icons.Outlined.KeyboardArrowDown, contentDescription = null)
                                 }
                             }
-                            ChoiceChips("Margin", listOf(0f, 18f, 36f), margin, { margin = it }) {
-                                when (it) { 0f -> "None"; 18f -> "Small"; else -> "Large" }
+                            if (expanded) {
+                                ChoiceChips("Page size", PageSize.entries, pageSize, { pageSize = it }) {
+                                    when (it) { PageSize.A4 -> "A4"; PageSize.LETTER -> "US Letter"; PageSize.FIT -> "Same as photo" }
+                                }
+                                if (pageSize != PageSize.FIT) {
+                                    ChoiceChips("Orientation", PageOrientation.entries, orientation, { orientation = it }) {
+                                        when (it) { PageOrientation.AUTO -> "Automatic"; PageOrientation.PORTRAIT -> "Portrait"; PageOrientation.LANDSCAPE -> "Landscape" }
+                                    }
+                                }
+                                ChoiceChips("Margin", listOf(0f, 18f, 36f), margin, { margin = it }) {
+                                    when (it) { 0f -> "None"; 18f -> "Small"; else -> "Large" }
+                                }
+                                ChoiceChips("Clean-up filter (all photos)", ImageFilter.entries, filter, { filter = it; vm.setFilterForAll(it) }) { it.label }
+                                Text(filter.description, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
                             }
-                            Row(Modifier.padding(vertical = 12.dp), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-                                SecondaryButton("Add photos", pickPhotos, modifier = Modifier.weight(1f))
-                                SecondaryButton("Add files", pickFiles, modifier = Modifier.weight(1f))
-                            }
+                            SecondaryButton("Add more photos", pickPhotos, Modifier.fillMaxWidth().padding(vertical = 12.dp), icon = Icons.Outlined.PhotoLibrary)
                             Text("Page order", style = MaterialTheme.typography.titleMedium, color = MaterialTheme.colorScheme.primary)
+                            Text(
+                                "Long-press a photo and drag it, or use the arrows. More options are in each photo's menu.",
+                                style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            )
                         }
                     },
-                ) { item, index, handle ->
+                ) { item, index, dragging ->
                     OrderedRow(
                         title = item.picked.displayName,
-                        subtitle = "Page ${index + 1}" + if (item.rotation != 0) " · rotated ${item.rotation}°" else "",
+                        subtitle = "Page ${index + 1}" + (if (item.rotation != 0) " · rotated ${item.rotation}°" else "") +
+                            (if (item.filter != ImageFilter.ORIGINAL) " · ${item.filter.label}" else ""),
                         index = index,
                         count = vm.images.size,
+                        isDragging = dragging,
                         onMove = { to -> vm.move(vm.images, index, to.coerceIn(0, vm.images.lastIndex)) },
                         onRemove = { vm.removeImage(item.id) },
-                        handle = handle,
-                        leading = { ImageThumbnail(item.picked.file, item.rotation, Modifier.size(64.dp)) },
-                        extraActions = listOf(CustomAccessibilityAction("Rotate right") { vm.rotateImage(item.id, 90); true }),
-                        trailing = { IconButton(onClick = { vm.rotateImage(item.id, 90) }) { Icon(Icons.Outlined.RotateRight, "Rotate") } },
+                        leading = { ImageThumbnail(item.picked.file, item.rotation, Modifier.size(56.dp)) },
+                        moreActions = listOf(
+                            RowAction("Preview", Icons.Outlined.ZoomIn) { preview = item },
+                            RowAction("Rotate right", Icons.Outlined.RotateRight) { vm.rotateImage(item.id, 90) },
+                        ),
                     )
                 }
             }
         }
     }
+    preview?.let { item -> ImagePreviewDialog(item.picked.file, item.rotation, item.filter) { preview = null } }
 }

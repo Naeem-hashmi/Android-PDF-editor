@@ -1,148 +1,247 @@
 package com.naeemhashmi.pdfeditor.ui.tools
 
-import android.content.Context
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.outlined.FolderOpen
+import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
-import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
-import androidx.compose.ui.platform.LocalContext
-import androidx.core.content.edit
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.unit.dp
 import com.naeemhashmi.pdfeditor.core.convert.ImageFormat
-import com.naeemhashmi.pdfeditor.core.convert.PdfConverter
-import com.naeemhashmi.pdfeditor.core.files.FileStore
-import com.naeemhashmi.pdfeditor.core.files.OutputFile
 import com.naeemhashmi.pdfeditor.core.ocr.OcrLanguage
 import com.naeemhashmi.pdfeditor.core.ocr.OcrMode
-import com.naeemhashmi.pdfeditor.core.office.DocxWriter
-import com.naeemhashmi.pdfeditor.core.office.TextWriter
-import com.naeemhashmi.pdfeditor.core.text.ExtractedDocument
-import com.naeemhashmi.pdfeditor.ui.AppViewModel
-import com.naeemhashmi.pdfeditor.ui.JobResult
+import com.naeemhashmi.pdfeditor.core.storage.FileStore
+import com.naeemhashmi.pdfeditor.core.tasks.CompareSpec
+import com.naeemhashmi.pdfeditor.core.tasks.ExtractTextSpec
+import com.naeemhashmi.pdfeditor.core.tasks.OcrPdfSpec
+import com.naeemhashmi.pdfeditor.core.tasks.OfficeToPdfSpec
+import com.naeemhashmi.pdfeditor.core.tasks.PdfToExcelSpec
+import com.naeemhashmi.pdfeditor.core.tasks.PdfToImagesSpec
+import com.naeemhashmi.pdfeditor.core.tasks.PdfToPptSpec
+import com.naeemhashmi.pdfeditor.core.tasks.TextFormat
 import com.naeemhashmi.pdfeditor.ui.Tool
+import com.naeemhashmi.pdfeditor.ui.components.ActionBar
 import com.naeemhashmi.pdfeditor.ui.components.ChoiceChips
+import com.naeemhashmi.pdfeditor.ui.components.DescribedChoice
+import com.naeemhashmi.pdfeditor.ui.components.EmptyPicker
 import com.naeemhashmi.pdfeditor.ui.components.InfoNote
-import java.io.File
+import com.naeemhashmi.pdfeditor.ui.components.PrimaryButton
+import com.naeemhashmi.pdfeditor.ui.components.SecondaryButton
+import com.naeemhashmi.pdfeditor.ui.components.SectionTitle
+import com.naeemhashmi.pdfeditor.ui.components.ToolScaffold
 
-private const val PREFS = "convert"
-private const val KEY_LANGUAGE = "ocr_language"
-
-private fun Context.savedLanguage(): OcrLanguage =
-    getSharedPreferences(PREFS, Context.MODE_PRIVATE).getString(KEY_LANGUAGE, null)
-        ?.let { runCatching { OcrLanguage.valueOf(it) }.getOrNull() } ?: OcrLanguage.ENGLISH
-
-private fun Context.saveLanguage(language: OcrLanguage) =
-    getSharedPreferences(PREFS, Context.MODE_PRIVATE).edit { putString(KEY_LANGUAGE, language.name) }
-
-private fun extractionSummary(doc: ExtractedDocument): String = buildString {
-    val total = doc.pages.size
-    append("Converted $total page${if (total == 1) "" else "s"}.")
-    if (doc.ocrPageCount > 0) {
-        append(" ${doc.ocrPageCount} scanned page${if (doc.ocrPageCount == 1) " was" else "s were"} read with OCR; please check that text for mistakes.")
-    }
-    if (doc.emptyPageCount > 0) append(" ${doc.emptyPageCount} page${if (doc.emptyPageCount == 1) " had" else "s had"} no readable text.")
-}
-
-/** PDF to Word and PDF to Text: shared OCR settings. */
+/** OCR settings shared by every tool that may read scanned pages. */
 @Composable
-fun ExtractTextScreen(app: AppViewModel, vm: ToolViewModel, tool: Tool, onBack: () -> Unit) {
-    val context = LocalContext.current
-    var mode by rememberSaveable { mutableStateOf(OcrMode.AUTO) }
-    var language by rememberSaveable { mutableStateOf(context.savedLanguage()) }
-    var markdown by rememberSaveable { mutableStateOf(false) }
-    val converter = remember { PdfConverter(context.applicationContext) }
-    val word = tool == Tool.PDF_TO_WORD
-
-    SinglePdfTool(
-        tool, vm, onBack,
-        actionLabel = if (word) "Convert to Word" else "Convert to text",
-        onAction = {
-            val p = vm.pdf ?: return@SinglePdfTool
-            val chosenMode = mode
-            val chosenLanguage = language
-            val asMarkdown = markdown
-            context.saveLanguage(chosenLanguage)
-            app.start(tool.title) {
-                val doc = converter.extract(p.picked.file, chosenMode, chosenLanguage) { d, t, m -> step(d, t, m) }
-                report(1f, "Writing file")
-                val base = FileStore.baseName(p.picked.displayName)
-                val dir = app.fileStore.newJobDir()
-                val output = when {
-                    word -> File(dir, "$base.docx").also { DocxWriter.write(doc, it) }
-                        .let { OutputFile(it, "application/vnd.openxmlformats-officedocument.wordprocessingml.document") }
-                    asMarkdown -> File(dir, "$base.md").also { TextWriter.write(doc, it, markdown = true) }.let { OutputFile(it, "text/markdown") }
-                    else -> File(dir, "$base.txt").also { TextWriter.write(doc, it) }.let { OutputFile(it, "text/plain") }
-                }
-                JobResult(if (word) "Word document ready" else "Text ready", extractionSummary(doc), listOf(output))
-            }
-        },
-    ) {
-        if (!word) {
-            ChoiceChips("Format", listOf(false, true), markdown, { markdown = it }) { if (it) "Markdown (.md)" else "Plain text (.txt)" }
-        }
-        ChoiceChips("Scanned pages (OCR)", OcrMode.entries, mode, { mode = it }) {
+fun OcrOptions(host: ToolHost, mode: OcrMode?, onMode: ((OcrMode) -> Unit)?, language: OcrLanguage, onLanguage: (OcrLanguage) -> Unit) {
+    if (mode != null && onMode != null) {
+        ChoiceChips("Scanned pages (OCR)", OcrMode.entries, mode, onMode) {
             when (it) { OcrMode.AUTO -> "Detect automatically"; OcrMode.ALWAYS -> "OCR every page"; OcrMode.NEVER -> "Don't use OCR" }
         }
-        if (mode != OcrMode.NEVER) {
-            ChoiceChips("Document language", OcrLanguage.entries, language, { language = it }) { it.label }
-        }
-        InfoNote(
-            "Pages with real text are copied exactly. Scanned pages are read with on-device OCR " +
-                "(Google ML Kit for English, Tesseract for Urdu). OCR can make mistakes on blurry scans or handwriting.",
-        )
+    }
+    if (mode != OcrMode.NEVER) {
+        ChoiceChips("Document language", OcrLanguage.entries, language, { onLanguage(it); host.app.settings.setOcrLanguage(it) }) { it.label }
     }
 }
 
 @Composable
-fun PdfToPowerPointScreen(app: AppViewModel, vm: ToolViewModel, onBack: () -> Unit) {
-    val context = LocalContext.current
-    val converter = remember { PdfConverter(context.applicationContext) }
+fun ExtractTextScreen(host: ToolHost, vm: ToolViewModel, tool: Tool) {
+    val savedLanguage by host.app.settings.ocrLanguage.collectAsState()
+    var mode by rememberSaveable { mutableStateOf(OcrMode.AUTO) }
+    var language by rememberSaveable { mutableStateOf(savedLanguage) }
+    val word = tool == Tool.PDF_TO_WORD
+    var format by rememberSaveable { mutableStateOf(if (word) TextFormat.DOCX else TextFormat.READER) }
+
     SinglePdfTool(
-        Tool.PDF_TO_PPT, vm, onBack,
-        actionLabel = "Convert to PowerPoint",
+        tool, vm, host,
+        actionLabel = when (format) { TextFormat.READER -> "Start reading"; TextFormat.DOCX -> "Convert to Word"; else -> "Extract text" },
         onAction = {
             val p = vm.pdf ?: return@SinglePdfTool
-            app.start(Tool.PDF_TO_PPT.title) {
-                val out = File(app.fileStore.newJobDir(), "${FileStore.baseName(p.picked.displayName)}.pptx")
-                converter.toPowerPoint(p.picked.file, out, app.fileStore.newWorkDir()) { d, t, m -> step(d, t, m) }
-                JobResult(
-                    "PowerPoint ready",
-                    "Created ${p.pageCount} slides.",
-                    listOf(OutputFile(out, "application/vnd.openxmlformats-officedocument.presentationml.presentation")),
+            val base = FileStore.baseName(p.picked.displayName)
+            val chosen = Triple(mode, language, format)
+            host.start { stage ->
+                ExtractTextSpec(
+                    tool.name, "${if (chosen.third == TextFormat.READER) "Read" else "Text from"} ${p.picked.displayName}",
+                    stage.stage(p.picked.file, p.picked.displayName), chosen.first.name, chosen.second.name, chosen.third.name, base,
                 )
             }
         },
     ) {
+        if (!word) {
+            SectionTitle("Output")
+            Column {
+                DescribedChoice("Read in the app", "Pages appear one by one as they are ready. Fix mistakes, copy, share, then save as text, Word or Markdown.", format == TextFormat.READER) { format = TextFormat.READER }
+                DescribedChoice("Text file (.txt)", "Plain text, saved straight to Documents.", format == TextFormat.TXT) { format = TextFormat.TXT }
+                DescribedChoice("Markdown (.md)", "Keeps headings.", format == TextFormat.MD) { format = TextFormat.MD }
+            }
+        }
+        OcrOptions(host, mode, { mode = it }, language) { language = it }
         InfoNote(
-            "Each page becomes one slide that looks exactly like the PDF. In this version slides are pictures; " +
-                "editable text boxes are coming in a later update.",
+            "Pages with real text are copied exactly. Scanned pages are cleaned up, straightened and read with on-device OCR " +
+                "(Google ML Kit for English, Tesseract for Urdu). Words the OCR is unsure about are highlighted in the reader.",
         )
     }
 }
 
 @Composable
-fun PdfToImagesScreen(app: AppViewModel, vm: ToolViewModel, onBack: () -> Unit) {
-    val context = LocalContext.current
-    val converter = remember { PdfConverter(context.applicationContext) }
+fun PdfToPowerPointScreen(host: ToolHost, vm: ToolViewModel) {
+    val savedLanguage by host.app.settings.ocrLanguage.collectAsState()
+    var editable by rememberSaveable { mutableStateOf(true) }
+    var language by rememberSaveable { mutableStateOf(savedLanguage) }
+    SinglePdfTool(
+        Tool.PDF_TO_PPT, vm, host, actionLabel = "Convert to PowerPoint",
+        onAction = {
+            val p = vm.pdf ?: return@SinglePdfTool
+            val base = FileStore.baseName(p.picked.displayName)
+            val e = editable
+            val l = language
+            host.start { stage -> PdfToPptSpec(Tool.PDF_TO_PPT.name, "PowerPoint from ${p.picked.displayName}", stage.stage(p.picked.file, p.picked.displayName), e, l.name, "$base.pptx") }
+        },
+    ) {
+        SectionTitle("Slides")
+        Column {
+            DescribedChoice("Editable text", "Each line of text becomes a text box you can edit. Scanned pages are read with OCR.", editable) { editable = true }
+            DescribedChoice("Exact pictures", "Each slide is a picture of the page. Looks identical but text can't be edited.", !editable) { editable = false }
+        }
+        if (editable) OcrOptions(host, null, null, language) { language = it }
+    }
+}
+
+@Composable
+fun PdfToExcelScreen(host: ToolHost, vm: ToolViewModel) {
+    val savedLanguage by host.app.settings.ocrLanguage.collectAsState()
+    var mode by rememberSaveable { mutableStateOf(OcrMode.AUTO) }
+    var language by rememberSaveable { mutableStateOf(savedLanguage) }
+    SinglePdfTool(
+        Tool.PDF_TO_EXCEL, vm, host, actionLabel = "Convert to Excel",
+        onAction = {
+            val p = vm.pdf ?: return@SinglePdfTool
+            val base = FileStore.baseName(p.picked.displayName)
+            val m = mode; val l = language
+            host.start { stage -> PdfToExcelSpec(Tool.PDF_TO_EXCEL.name, "Excel from ${p.picked.displayName}", stage.stage(p.picked.file, p.picked.displayName), m.name, l.name, "$base.xlsx") }
+        },
+    ) {
+        OcrOptions(host, mode, { mode = it }, language) { language = it }
+        InfoNote("Columns are found from how text lines up on the page. Each page becomes a sheet. Works best on clearly laid-out tables.")
+    }
+}
+
+@Composable
+fun PdfToImagesScreen(host: ToolHost, vm: ToolViewModel) {
     var format by rememberSaveable { mutableStateOf(ImageFormat.JPG) }
     var dpi by rememberSaveable { mutableStateOf(150) }
     SinglePdfTool(
-        Tool.PDF_TO_IMAGES, vm, onBack,
-        actionLabel = "Convert to images",
+        Tool.PDF_TO_IMAGES, vm, host, actionLabel = "Convert to images",
         onAction = {
             val p = vm.pdf ?: return@SinglePdfTool
-            val chosenFormat = format
-            val chosenDpi = dpi
-            app.start(Tool.PDF_TO_IMAGES.title) {
-                val files = converter.toImages(p.picked.file, app.fileStore.newJobDir(), FileStore.baseName(p.picked.displayName), chosenFormat, chosenDpi) { d, t, m -> step(d, t, m) }
-                JobResult("Images ready", "Saved ${files.size} page image${if (files.size == 1) "" else "s"}.", files.map { OutputFile(it, chosenFormat.mimeType) })
-            }
+            val base = FileStore.baseName(p.picked.displayName)
+            val f = format; val d = dpi
+            host.start { stage -> PdfToImagesSpec(Tool.PDF_TO_IMAGES.name, "Images from ${p.picked.displayName}", stage.stage(p.picked.file, p.picked.displayName), f.name, d, base) }
         },
     ) {
         ChoiceChips("Format", ImageFormat.entries, format, { format = it }) { it.name }
         ChoiceChips("Quality", listOf(72, 150, 300), dpi, { dpi = it }) {
             when (it) { 72 -> "Low (72 DPI)"; 150 -> "Normal (150 DPI)"; else -> "High (300 DPI)" }
+        }
+    }
+}
+
+@Composable
+fun OcrPdfScreen(host: ToolHost, vm: ToolViewModel) {
+    val savedLanguage by host.app.settings.ocrLanguage.collectAsState()
+    var language by rememberSaveable { mutableStateOf(savedLanguage) }
+    var all by rememberSaveable { mutableStateOf(false) }
+    SinglePdfTool(
+        Tool.OCR_PDF, vm, host, actionLabel = "Make searchable",
+        onAction = {
+            val p = vm.pdf ?: return@SinglePdfTool
+            val base = FileStore.baseName(p.picked.displayName)
+            val l = language; val m = if (all) OcrMode.ALWAYS else OcrMode.AUTO
+            host.start { stage -> OcrPdfSpec(Tool.OCR_PDF.name, "OCR ${p.picked.displayName}", stage.stage(p.picked.file, p.picked.displayName), l.name, m.name, "${base}_searchable.pdf") }
+        },
+    ) {
+        OcrOptions(host, null, null, language) { language = it }
+        LabeledSwitch("OCR pages that already have text", all, { all = it }, "Off: only scanned pages are processed (recommended)")
+        InfoNote("Pages look exactly the same. Invisible text is added over the scanned words, so you can search and copy, and screen readers can read the page aloud.")
+    }
+}
+
+/** Word / PowerPoint / Excel to PDF. */
+@Composable
+fun OfficeToPdfScreen(host: ToolHost, vm: ToolViewModel, tool: Tool) {
+    val types = when (tool) {
+        Tool.WORD_TO_PDF -> arrayOf(OFFICE_TYPES[0], OFFICE_TYPES[3], "text/plain")
+        Tool.PPT_TO_PDF -> arrayOf(OFFICE_TYPES[1], OFFICE_TYPES[4])
+        else -> arrayOf(OFFICE_TYPES[2], OFFICE_TYPES[5])
+    }
+    val pick = rememberDocumentPicker(types) { vm.importOffice(it) }
+    val file = vm.office
+    ToolScaffold(
+        title = tool.title, onBack = host.onBack, message = vm.message, onMessageShown = { vm.message = null }, confirmDiscard = vm.hasWork,
+        bottomBar = {
+            if (file != null) ActionBar {
+                PrimaryButton("Convert to PDF", enabled = !vm.importing, onClick = {
+                    host.start { stage ->
+                        OfficeToPdfSpec(tool.name, "PDF from ${file.displayName}", stage.stage(file.file, file.displayName), file.displayName, "${FileStore.baseName(file.displayName)}.pdf")
+                    }
+                })
+            }
+        },
+    ) { padding ->
+        Column(Modifier.fillMaxSize().padding(padding).verticalScroll(rememberScrollState()).padding(16.dp)) {
+            if (vm.importing) LinearProgressIndicator(Modifier.fillMaxWidth().semantics { contentDescription = "Opening file" })
+            if (file == null) {
+                EmptyPicker(tool.icon, tool.title, tool.description) { PrimaryButton("Choose file", pick, icon = Icons.Outlined.FolderOpen) }
+            } else {
+                FileCard(file.displayName, FileStore.formatSize(file.sizeBytes), onChange = pick)
+                InfoNote(
+                    "Converted on your phone. Text, headings, lists, tables and pictures are kept; Urdu text is shaped correctly. " +
+                        "Charts, SmartArt and some advanced layouts are simplified. Old .doc/.ppt/.xls files must be saved as .docx/.pptx/.xlsx first.",
+                )
+            }
+        }
+    }
+}
+
+@Composable
+fun CompareScreen(host: ToolHost, vm: ToolViewModel) {
+    val pickFirst = rememberPdfPicker(multiple = false) { uris -> if (vm.pdfs.isNotEmpty()) vm.removePdf(vm.pdfs[0].id); vm.importPdfs(uris, append = true) }
+    val pickSecond = rememberPdfPicker(multiple = false) { uris -> if (vm.pdfs.size > 1) vm.removePdf(vm.pdfs[1].id); vm.importPdfs(uris, append = true) }
+    val first = vm.pdfs.getOrNull(0)
+    val second = vm.pdfs.getOrNull(1)
+    ToolScaffold(
+        title = Tool.COMPARE.title, onBack = host.onBack, message = vm.message, onMessageShown = { vm.message = null }, confirmDiscard = vm.hasWork,
+        bottomBar = {
+            ActionBar {
+                PrimaryButton("Compare", enabled = first != null && second != null && !vm.importing, onClick = {
+                    val a = first!!.picked; val b = second!!.picked
+                    host.start { stage ->
+                        CompareSpec(Tool.COMPARE.name, "Compare ${a.displayName}", stage.stage(a.file, a.displayName), stage.stage(b.file, b.displayName), a.displayName, b.displayName, "Comparison - ${FileStore.baseName(a.displayName)}.pdf")
+                    }
+                })
+            }
+        },
+    ) { padding ->
+        Column(Modifier.fillMaxSize().padding(padding).verticalScroll(rememberScrollState()).padding(16.dp)) {
+            if (vm.importing) LinearProgressIndicator(Modifier.fillMaxWidth().semantics { contentDescription = "Opening file" })
+            SectionTitle("Original")
+            if (first != null) FileCard(first.picked.displayName, fileDetails(first), onChange = pickFirst)
+            else SecondaryButton("Choose the original PDF", pickFirst, Modifier.fillMaxWidth(), Icons.Outlined.FolderOpen)
+            SectionTitle("Changed version")
+            if (second != null) FileCard(second.picked.displayName, fileDetails(second), onChange = pickSecond)
+            else SecondaryButton("Choose the changed PDF", pickSecond, Modifier.fillMaxWidth(), Icons.Outlined.FolderOpen)
+            InfoNote("The report shows each page side by side with changes in red, and lists the words that were removed and added.")
         }
     }
 }

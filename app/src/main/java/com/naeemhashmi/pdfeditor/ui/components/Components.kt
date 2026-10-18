@@ -11,6 +11,7 @@ import androidx.compose.foundation.layout.ExperimentalLayoutApi
 import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.RowScope
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.aspectRatio
 import androidx.compose.foundation.layout.fillMaxSize
@@ -51,6 +52,10 @@ import androidx.compose.material3.rememberTopAppBarState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.setValue
+import androidx.activity.compose.BackHandler
+import androidx.compose.material3.AlertDialog
 import androidx.compose.runtime.produceState
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
@@ -94,7 +99,8 @@ fun rememberAnnouncer(): (String) -> Unit {
 
 /**
  * Standard screen frame: top bar with a labelled back button, snackbar host for messages,
- * and an optional sticky bottom area for the main action.
+ * and an optional sticky bottom area for the main action. With [confirmDiscard], leaving the
+ * screen (back button, back gesture or the arrow) first asks before throwing work away.
  */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -103,16 +109,29 @@ fun ToolScaffold(
     onBack: () -> Unit,
     message: String? = null,
     onMessageShown: () -> Unit = {},
-    actions: @Composable () -> Unit = {},
+    confirmDiscard: Boolean = false,
+    actions: @Composable RowScope.() -> Unit = {},
     bottomBar: @Composable () -> Unit = {},
     content: @Composable (PaddingValues) -> Unit,
 ) {
     val snackbar = remember { SnackbarHostState() }
+    var askDiscard by remember { mutableStateOf(false) }
+    val leave = { if (confirmDiscard) askDiscard = true else onBack() }
+    BackHandler(enabled = confirmDiscard) { askDiscard = true }
     LaunchedEffect(message) {
         if (message != null) {
             snackbar.showSnackbar(message, withDismissAction = true)
             onMessageShown()
         }
+    }
+    if (askDiscard) {
+        AlertDialog(
+            onDismissRequest = { askDiscard = false },
+            title = { Text("Discard your changes?") },
+            text = { Text("The files you added and the changes you made on this screen will be lost.") },
+            confirmButton = { TextButton(onClick = { askDiscard = false; onBack() }) { Text("Discard") } },
+            dismissButton = { TextButton(onClick = { askDiscard = false }) { Text("Keep editing") } },
+        )
     }
     val scroll = TopAppBarDefaults.pinnedScrollBehavior(rememberTopAppBarState())
     Scaffold(
@@ -121,9 +140,9 @@ fun ToolScaffold(
             TopAppBar(
                 title = { Text(title, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.semantics { heading() }) },
                 navigationIcon = {
-                    IconButton(onClick = onBack) { Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = "Back") }
+                    IconButton(onClick = leave) { Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = "Back") }
                 },
-                actions = { actions() },
+                actions = actions,
                 scrollBehavior = scroll,
             )
         },
@@ -296,42 +315,6 @@ private fun ThumbnailFrame(bitmap: Bitmap?, rotation: Int, modifier: Modifier, b
                     .background(androidx.compose.ui.graphics.Color.White),
             )
             else -> CircularProgressIndicator(Modifier.size(24.dp), strokeWidth = 2.dp)
-        }
-    }
-}
-
-/**
- * Blocking progress dialog for running jobs. The message is a polite live region, so TalkBack
- * reads updates such as "Page 3 of 10 done" without the user moving focus.
- */
-@Composable
-fun ProgressDialog(title: String, fraction: Float?, message: String, onCancel: () -> Unit) {
-    Dialog(onDismissRequest = {}, properties = DialogProperties(dismissOnBackPress = false, dismissOnClickOutside = false)) {
-        Surface(shape = RoundedCornerShape(28.dp), tonalElevation = 6.dp) {
-            Column(Modifier.padding(24.dp), verticalArrangement = Arrangement.spacedBy(16.dp)) {
-                Text(title, style = MaterialTheme.typography.headlineSmall, modifier = Modifier.semantics { heading() })
-                val percent = fraction?.let { (it * 100).toInt() }
-                val progressModifier = Modifier.fillMaxWidth().height(8.dp).clearAndSetSemantics {
-                    contentDescription = if (percent != null) "$percent percent" else "Working"
-                    progressBarRangeInfo = if (fraction != null) ProgressBarRangeInfo(fraction, 0f..1f) else ProgressBarRangeInfo.Indeterminate
-                }
-                if (fraction != null) {
-                    LinearProgressIndicator(progress = { fraction }, modifier = progressModifier)
-                } else {
-                    LinearProgressIndicator(modifier = progressModifier)
-                }
-                Text(
-                    message + (percent?.let { " · $it%" } ?: ""),
-                    style = MaterialTheme.typography.bodyLarge,
-                    modifier = Modifier.semantics { liveRegion = LiveRegionMode.Polite },
-                )
-                Text(
-                    "Processing on your phone. Your files are not uploaded anywhere.",
-                    style = MaterialTheme.typography.bodySmall,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                )
-                TextButton(onClick = onCancel, modifier = Modifier.align(Alignment.End)) { Text("Cancel") }
-            }
         }
     }
 }

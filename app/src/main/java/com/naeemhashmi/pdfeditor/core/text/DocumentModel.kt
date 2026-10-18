@@ -5,7 +5,12 @@ sealed interface TextBlock {
     val text: String
 
     data class Heading(override val text: String, val level: Int) : TextBlock
-    data class Paragraph(override val text: String, val bold: Boolean = false) : TextBlock
+    /** [uncertain] marks character ranges of OCR words with low confidence. */
+    data class Paragraph(
+        override val text: String,
+        val bold: Boolean = false,
+        val uncertain: List<IntRange> = emptyList(),
+    ) : TextBlock
 }
 
 enum class TextSource {
@@ -17,7 +22,15 @@ enum class TextSource {
     EMPTY,
 }
 
-data class ExtractedPage(val index: Int, val blocks: List<TextBlock>, val source: TextSource)
+data class ExtractedPage(val index: Int, val blocks: List<TextBlock>, val source: TextSource) {
+    val text: String get() = blocks.joinToString("\n\n") { it.text }
+}
+
+/** A word with its position on the page as displayed, in PDF points from the top-left corner. */
+data class PositionedWord(val text: String, val x: Float, val y: Float, val width: Float, val height: Float)
+
+/** A line of text with position and style, for rebuilding layouts (editable PowerPoint). */
+data class PositionedLine(val text: String, val x: Float, val top: Float, val width: Float, val fontSize: Float, val bold: Boolean)
 
 data class ExtractedDocument(val pages: List<ExtractedPage>) {
     val ocrPageCount: Int get() = pages.count { it.source == TextSource.OCR }

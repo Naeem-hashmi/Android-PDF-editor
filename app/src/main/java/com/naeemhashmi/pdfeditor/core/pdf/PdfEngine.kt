@@ -1,6 +1,14 @@
 package com.naeemhashmi.pdfeditor.core.pdf
 
+import android.graphics.Bitmap
+import com.naeemhashmi.pdfeditor.core.image.ImageFilter
+import com.naeemhashmi.pdfeditor.core.image.ImageFilters
+import com.tom_roush.pdfbox.contentstream.operator.Operator
+import com.tom_roush.pdfbox.cos.COSName
 import com.tom_roush.pdfbox.io.MemoryUsageSetting
+import com.tom_roush.pdfbox.pdfparser.PDFStreamParser
+import com.tom_roush.pdfbox.pdfwriter.ContentStreamWriter
+import com.tom_roush.pdfbox.pdmodel.common.PDStream
 import com.tom_roush.pdfbox.multipdf.PDFMergerUtility
 import com.tom_roush.pdfbox.pdmodel.PDDocument
 import com.tom_roush.pdfbox.pdmodel.PDPage
@@ -110,12 +118,30 @@ object PdfEngine {
         }
     }
 
-    suspend fun imagesToPdf(images: List<Pair<File, Int>>, output: File, options: ImagesToPdfOptions, progress: Progress = { _, _ -> }) {
+    /**
+     * One page per image. Each image is decoded upright, optionally filtered (scan clean-up), and
+     * [onPage] can add more to the page while the bitmap is still in memory (e.g. an OCR text layer).
+     */
+    suspend fun imagesToPdf(
+        images: List<ImageInput>,
+        output: File,
+        options: ImagesToPdfOptions,
+        progress: Progress = { _, _ -> },
+        onPage: suspend (PDDocument, PDPage, Bitmap) -> Unit = { _, _, _ -> },
+    ) {
         require(images.isNotEmpty()) { "Choose at least one image" }
         PDDocument(memory()).use { doc ->
-            images.forEachIndexed { i, (file, rotation) ->
+            images.forEachIndexed { i, input ->
                 currentCoroutineContext().ensureActive()
-                addImagePage(doc, file, options, rotation)
+                val decoded = ImageDecoder.decode(input.file, options.maxImageDimension, input.rotation)
+                val bitmap = ImageFilters.apply(decoded, input.filter)
+                if (bitmap !== decoded) decoded.recycle()
+                try {
+                    val page = addImagePage(doc, bitmap, options)
+                    onPage(doc, page, bitmap)
+                } finally {
+                    bitmap.recycle()
+                }
                 progress(i + 1, images.size)
             }
             doc.save(output)
@@ -125,42 +151,47 @@ object PdfEngine {
     private fun addImagePage(doc: PDDocument, file: File, options: ImagesToPdfOptions, rotation: Int) {
         val bitmap = ImageDecoder.decode(file, options.maxImageDimension, rotation)
         try {
-            val image = if (bitmap.hasAlpha()) {
-                LosslessFactory.createFromImage(doc, bitmap)
-            } else {
-                JPEGFactory.createFromImage(doc, bitmap, options.jpegQuality)
-            }
-            val iw = bitmap.width.toFloat()
-            val ih = bitmap.height.toFloat()
-            val landscape = when (options.orientation) {
-                PageOrientation.AUTO -> iw > ih
-                PageOrientation.PORTRAIT -> false
-                PageOrientation.LANDSCAPE -> true
-            }
-            val pageRect = when (options.pageSize) {
-                PageSize.FIT -> {
-                    // Treat the photo as 150 DPI; PDF caps page sides at 14,400 points.
-                    val scale = minOf(72f / 150f, 14_000f / maxOf(iw, ih))
-                    PDRectangle(iw * scale + 2 * options.marginPt, ih * scale + 2 * options.marginPt)
-                }
-                else -> {
-                    val base = if (options.pageSize == PageSize.A4) PDRectangle.A4 else PDRectangle.LETTER
-                    if (landscape) PDRectangle(base.height, base.width) else PDRectangle(base.width, base.height)
-                }
-            }
-            val page = PDPage(pageRect)
-            doc.addPage(page)
-            val availW = pageRect.width - 2 * options.marginPt
-            val availH = pageRect.height - 2 * options.marginPt
-            val scale = minOf(availW / iw, availH / ih)
-            val w = iw * scale
-            val h = ih * scale
-            PDPageContentStream(doc, page).use { cs ->
-                cs.drawImage(image, (pageRect.width - w) / 2, (pageRect.height - h) / 2, w, h)
-            }
+            addImagePage(doc, bitmap, options)
         } finally {
             bitmap.recycle()
         }
+    }
+
+    private fun addImagePage(doc: PDDocument, bitmap: Bitmap, options: ImagesToPdfOptions): PDPage {
+        val image = if (bitmap.hasAlpha()) {
+            LosslessFactory.createFromImage(doc, bitmap)
+        } else {
+            JPEGFactory.createFromImage(doc, bitmap, options.jpegQuality)
+        }
+        val iw = bitmap.width.toFloat()
+        val ih = bitmap.height.toFloat()
+        val landscape = when (options.orientation) {
+            PageOrientation.AUTO -> iw > ih
+            PageOrientation.PORTRAIT -> false
+            PageOrientation.LANDSCAPE -> true
+        }
+        val pageRect = when (options.pageSize) {
+            PageSize.FIT -> {
+                // Treat the photo as 150 DPI; PDF caps page sides at 14,400 points.
+                val scale = minOf(72f / 150f, 14_000f / maxOf(iw, ih))
+                PDRectangle(iw * scale + 2 * options.marginPt, ih * scale + 2 * options.marginPt)
+            }
+            else -> {
+                val base = if (options.pageSize == PageSize.A4) PDRectangle.A4 else PDRectangle.LETTER
+                if (landscape) PDRectangle(base.height, base.width) else PDRectangle(base.width, base.height)
+            }
+        }
+        val page = PDPage(pageRect)
+        doc.addPage(page)
+        val availW = pageRect.width - 2 * options.marginPt
+        val availH = pageRect.height - 2 * options.marginPt
+        val scale = minOf(availW / iw, availH / ih)
+        val w = iw * scale
+        val h = ih * scale
+        PDPageContentStream(doc, page).use { cs ->
+            cs.drawImage(image, (pageRect.width - w) / 2, (pageRect.height - h) / 2, w, h)
+        }
+        return page
     }
 
     suspend fun addPageNumbers(input: File, output: File, options: PageNumberOptions, progress: Progress = { _, _ -> }) {
@@ -170,15 +201,30 @@ object PdfEngine {
             doc.pages.forEachIndexed { i, page ->
                 currentCoroutineContext().ensureActive()
                 val number = options.startAt + i
+                val last = options.startAt + total - 1
                 val text = when (options.format) {
                     NumberFormat.NUMBER -> "$number"
                     NumberFormat.PAGE_N -> "Page $number"
-                    NumberFormat.PAGE_N_OF_TOTAL -> "Page $number of ${options.startAt + total - 1}"
-                    NumberFormat.N_SLASH_TOTAL -> "$number / ${options.startAt + total - 1}"
+                    NumberFormat.PAGE_N_OF_TOTAL -> "Page $number of $last"
+                    NumberFormat.N_SLASH_TOTAL -> "$number / $last"
+                    NumberFormat.URDU -> "صفحہ ${TextStamp.urduDigits(number)} از ${TextStamp.urduDigits(last)}"
                 }
                 val (vw, vh) = visualSize(page)
-                val textWidth = font.getStringWidth(text) / 1000f * options.fontSize
                 val margin = 28f
+                if (!isStandardFontText(text)) {
+                    val stamp = TextStamp.render(text, options.fontSize, 0xFF262626.toInt(), bold = false)
+                    val w = stamp.widthPt
+                    val x = when (options.position.horizontal) {
+                        Horizontal.LEFT -> margin
+                        Horizontal.CENTER -> (vw - w) / 2
+                        Horizontal.RIGHT -> vw - margin - w
+                    }
+                    val y = if (options.position.top) vh - margin - stamp.heightPt else margin - stamp.heightPt * 0.2f
+                    stamp.draw(doc, page, x, y, 1f, 0.0)
+                    progress(i + 1, total)
+                    return@forEachIndexed
+                }
+                val textWidth = font.getStringWidth(text) / 1000f * options.fontSize
                 val x = when (options.position.horizontal) {
                     Horizontal.LEFT -> margin
                     Horizontal.CENTER -> (vw - textWidth) / 2
@@ -200,19 +246,13 @@ object PdfEngine {
         }
     }
 
-    /** Throws if [text] uses characters the built-in PDF fonts cannot draw. */
-    fun checkStandardFontText(text: String) {
-        try {
-            PDType1Font.HELVETICA_BOLD.encode(text)
-        } catch (e: IllegalArgumentException) {
-            throw IllegalArgumentException("Watermark text currently supports English letters, numbers and common symbols only")
-        }
-    }
+    /** True when the built-in PDF fonts can draw [text] as real text (otherwise it is stamped as an image). */
+    fun isStandardFontText(text: String): Boolean = runCatching { PDType1Font.HELVETICA_BOLD.encode(text) }.isSuccess
 
     suspend fun addWatermark(input: File, output: File, options: WatermarkOptions, progress: Progress = { _, _ -> }) {
         val text = options.text.trim()
         require(text.isNotEmpty()) { "Enter the watermark text" }
-        checkStandardFontText(text)
+        if (!isStandardFontText(text)) return addImageWatermark(input, output, options, text, progress)
         load(input).use { doc ->
             val font: PDFont = PDType1Font.HELVETICA_BOLD
             val state = PDExtendedGraphicsState().apply {
@@ -259,6 +299,64 @@ object PdfEngine {
             doc.save(output)
         }
     }
+
+    /**
+     * Watermark for Urdu and other scripts the standard PDF fonts cannot draw: the text is shaped
+     * by Android's text engine (proper Nastaliq joining) and stamped as a transparent image.
+     */
+    private suspend fun addImageWatermark(input: File, output: File, options: WatermarkOptions, text: String, progress: Progress) {
+        val color = (0xFF shl 24) or ((options.color.r * 255).toInt() shl 16) or ((options.color.g * 255).toInt() shl 8) or (options.color.b * 255).toInt()
+        val stamp = TextStamp.render(text, options.fontSize, color, bold = true)
+        load(input).use { doc ->
+            val total = doc.numberOfPages
+            doc.pages.forEachIndexed { i, page ->
+                currentCoroutineContext().ensureActive()
+                val (vw, vh) = visualSize(page)
+                val maxWidth = if (options.position == WatermarkPosition.DIAGONAL) minOf(vw, vh) * 1.2f else vw * 0.9f
+                val scale = minOf(1f, maxWidth / stamp.widthPt)
+                val w = stamp.widthPt * scale
+                val h = stamp.heightPt * scale
+                val (x, y, angle) = when (options.position) {
+                    WatermarkPosition.DIAGONAL -> Triple(vw / 2, vh / 2, Math.atan2(vh.toDouble(), vw.toDouble()))
+                    WatermarkPosition.CENTER -> Triple(vw / 2, vh / 2, 0.0)
+                    WatermarkPosition.TOP -> Triple(vw / 2, vh - 40f - h / 2, 0.0)
+                    WatermarkPosition.BOTTOM -> Triple(vw / 2, 40f + h / 2, 0.0)
+                }
+                stamp.drawCentered(doc, page, x, y, w, h, options.opacity, angle)
+                progress(i + 1, total)
+            }
+            doc.save(output)
+        }
+    }
+
+    /**
+     * Writes a copy with all text-showing operators removed (graphics and images stay), used as
+     * the background for editable PowerPoint slides.
+     */
+    fun removeText(input: File, output: File) {
+        load(input).use { doc ->
+            for (page in doc.pages) {
+                val parser = PDFStreamParser(page)
+                parser.parse()
+                val kept = ArrayList<Any>()
+                val operands = ArrayList<Any>()
+                for (token in parser.tokens) {
+                    if (token is Operator) {
+                        if (token.name !in TEXT_SHOWING) { kept.addAll(operands); kept += token }
+                        operands.clear()
+                    } else {
+                        operands += token
+                    }
+                }
+                val stream = PDStream(doc)
+                stream.createOutputStream(COSName.FLATE_DECODE).use { ContentStreamWriter(it).writeTokens(kept) }
+                page.setContents(stream)
+            }
+            doc.save(output)
+        }
+    }
+
+    private val TEXT_SHOWING = setOf("Tj", "TJ", "'", "\"")
 
     /** AES-256 encryption. Without an owner password a random one is used. */
     suspend fun protect(input: File, output: File, userPassword: String, allowPrinting: Boolean = true) {
@@ -310,6 +408,9 @@ object PdfEngine {
     }
 }
 
+/** An image for Images to PDF / Scan: [rotation] in degrees, [filter] for scan clean-up. */
+data class ImageInput(val file: File, val rotation: Int = 0, val filter: ImageFilter = ImageFilter.ORIGINAL)
+
 enum class PageSize { A4, LETTER, FIT }
 enum class PageOrientation { AUTO, PORTRAIT, LANDSCAPE }
 
@@ -328,7 +429,7 @@ enum class NumberPosition(val top: Boolean, val horizontal: Horizontal) {
     TOP_CENTER(true, Horizontal.CENTER), TOP_RIGHT(true, Horizontal.RIGHT), TOP_LEFT(true, Horizontal.LEFT),
 }
 
-enum class NumberFormat { NUMBER, PAGE_N, PAGE_N_OF_TOTAL, N_SLASH_TOTAL }
+enum class NumberFormat { NUMBER, PAGE_N, PAGE_N_OF_TOTAL, N_SLASH_TOTAL, URDU }
 
 data class PageNumberOptions(
     val position: NumberPosition = NumberPosition.BOTTOM_CENTER,

@@ -12,11 +12,11 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.lazy.grid.GridItemSpan
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.outlined.NoteAdd
 import androidx.compose.material.icons.outlined.Add
 import androidx.compose.material.icons.outlined.AddPhotoAlternate
 import androidx.compose.material.icons.outlined.ContentCopy
 import androidx.compose.material.icons.outlined.Delete
-import androidx.compose.material.icons.automirrored.outlined.NoteAdd
 import androidx.compose.material.icons.outlined.PictureAsPdf
 import androidx.compose.material.icons.outlined.RotateLeft
 import androidx.compose.material.icons.outlined.RotateRight
@@ -40,36 +40,32 @@ import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.dp
-import com.naeemhashmi.pdfeditor.core.files.FileStore
-import com.naeemhashmi.pdfeditor.core.files.OutputFile
-import com.naeemhashmi.pdfeditor.core.pdf.PdfEngine
-import com.naeemhashmi.pdfeditor.ui.AppViewModel
-import com.naeemhashmi.pdfeditor.ui.JobResult
+import com.naeemhashmi.pdfeditor.core.storage.FileStore
+import com.naeemhashmi.pdfeditor.core.tasks.AssembleSpec
+import com.naeemhashmi.pdfeditor.core.tasks.Folders
 import com.naeemhashmi.pdfeditor.ui.Tool
 import com.naeemhashmi.pdfeditor.ui.components.ActionBar
 import com.naeemhashmi.pdfeditor.ui.components.ChoiceChips
 import com.naeemhashmi.pdfeditor.ui.components.InfoNote
 import com.naeemhashmi.pdfeditor.ui.components.PrimaryButton
 import com.naeemhashmi.pdfeditor.ui.components.ToolScaffold
-import java.io.File
-
-private const val PDF = "application/pdf"
 
 private fun pages(n: Int) = "$n page${if (n == 1) "" else "s"}"
 
-/** Organize PDF: the full page editor with drag-and-drop. */
+/** Organize PDF: the full page editor with drag-and-drop and previews. */
 @Composable
-fun OrganizeScreen(app: AppViewModel, vm: ToolViewModel, onBack: () -> Unit) {
+fun OrganizeScreen(host: ToolHost, vm: ToolViewModel) {
     val pickFirst = rememberPdfPicker(multiple = false) { vm.importPdfs(it) }
     val pickMore = rememberPdfPicker(multiple = true) { vm.importPdfs(it, append = true) }
-    val (pickPhotos, _) = rememberImagePickers { vm.importImagesAsPages(it) }
+    val pickPhotos = rememberPhotoPicker { vm.importImagesAsPages(it) }
     var menuOpen by remember { mutableStateOf(false) }
 
     ToolScaffold(
         title = Tool.ORGANIZE.title,
-        onBack = onBack,
+        onBack = host.onBack,
         message = vm.message,
         onMessageShown = { vm.message = null },
+        confirmDiscard = vm.hasWork,
         actions = {
             if (vm.pdf != null) {
                 Box {
@@ -84,7 +80,7 @@ fun OrganizeScreen(app: AppViewModel, vm: ToolViewModel, onBack: () -> Unit) {
                             onClick = { menuOpen = false; pickMore() },
                         )
                         DropdownMenuItem(
-                            text = { Text("Images as pages") }, leadingIcon = { Icon(Icons.Outlined.AddPhotoAlternate, null) },
+                            text = { Text("Photos as pages") }, leadingIcon = { Icon(Icons.Outlined.AddPhotoAlternate, null) },
                             onClick = { menuOpen = false; pickPhotos() },
                         )
                     }
@@ -92,16 +88,19 @@ fun OrganizeScreen(app: AppViewModel, vm: ToolViewModel, onBack: () -> Unit) {
             }
         },
         bottomBar = {
-            if (vm.pdf != null) ActionBar {
+            val pdf = vm.pdf ?: return@ToolScaffold
+            ActionBar {
                 SelectionActions(vm, allowStructureEdits = true)
                 PrimaryButton("Save PDF · ${pages(vm.pages.size)}", enabled = vm.pages.isNotEmpty() && !vm.importing, icon = Icons.Outlined.Save, onClick = {
-                    val sources = vm.pdfs.map { it.picked.file }
-                    val base = FileStore.baseName(vm.pdf!!.picked.displayName)
+                    val base = FileStore.baseName(pdf.picked.displayName)
+                    val sources = vm.pdfs.map { it.picked }
                     val items = vm.pages.toList()
-                    app.start(Tool.ORGANIZE.title) {
-                        val out = File(app.fileStore.newJobDir(), "${base}_organized.pdf")
-                        PdfEngine.assemble(sources, vm.pageSpecs(items), out) { d, t -> step(d, t, "Page $d of $t") }
-                        JobResult("PDF saved", "Your new PDF has ${pages(items.size)}.", listOf(OutputFile(out, PDF)))
+                    host.start { stage ->
+                        AssembleSpec(
+                            Tool.ORGANIZE.name, "Organize ${pdf.picked.displayName}",
+                            sources.map { stage.stage(it.file, it.displayName) }, vm.pageDtos(items),
+                            "${base}_organized.pdf", Folders.ORGANIZED,
+                        )
                     }
                 })
             }
@@ -115,7 +114,7 @@ fun OrganizeScreen(app: AppViewModel, vm: ToolViewModel, onBack: () -> Unit) {
                 PageGrid(vm, reorderable = true, contentPadding = PaddingValues(bottom = padding.calculateBottomPadding() + 16.dp)) {
                     item(span = { GridItemSpan(maxLineSpan) }, key = "organize-hint") {
                         InfoNote(
-                            "Long-press a page and drag it to move it. Tap pages to select them. " +
+                            "Tap a page to see it full size. Long-press and drag to move it. Use the round button to select pages. " +
                                 "With TalkBack, open the actions menu on a page to move, rotate, duplicate or delete it.",
                         )
                     }
@@ -126,7 +125,7 @@ fun OrganizeScreen(app: AppViewModel, vm: ToolViewModel, onBack: () -> Unit) {
     }
 }
 
-/** Icon buttons acting on the selection. Hidden until something is selected (except rotate). */
+/** Buttons acting on the selection (or on every page when none is selected, for rotation). */
 @Composable
 private fun SelectionActions(vm: ToolViewModel, allowStructureEdits: Boolean) {
     val count = vm.selectedCount
@@ -153,17 +152,25 @@ private fun LabeledIcon(icon: ImageVector, label: String, description: String, e
 
 /** Remove pages, Extract pages and Rotate PDF share one page-picking screen. */
 @Composable
-fun PageSelectScreen(app: AppViewModel, vm: ToolViewModel, tool: Tool, onBack: () -> Unit) {
+fun PageSelectScreen(host: ToolHost, vm: ToolViewModel, tool: Tool) {
     val pick = rememberPdfPicker(multiple = false) { vm.importPdfs(it) }
     var separateFiles by rememberSaveable { mutableStateOf(false) }
     val selected = vm.selectedCount
     val total = vm.pages.size
 
+    fun start(items: List<PageItem>, outName: String, folder: String, title: String, separate: Boolean = false) {
+        val pdf = vm.pdf ?: return
+        host.start { stage ->
+            AssembleSpec(tool.name, title, listOf(stage.stage(pdf.picked.file, pdf.picked.displayName)), vm.pageDtos(items), outName, folder, separate)
+        }
+    }
+
     ToolScaffold(
         title = tool.title,
-        onBack = onBack,
+        onBack = host.onBack,
         message = vm.message,
         onMessageShown = { vm.message = null },
+        confirmDiscard = vm.hasWork,
         bottomBar = {
             val pdf = vm.pdf ?: return@ToolScaffold
             val base = FileStore.baseName(pdf.picked.displayName)
@@ -172,14 +179,7 @@ fun PageSelectScreen(app: AppViewModel, vm: ToolViewModel, tool: Tool, onBack: (
                     Tool.REMOVE_PAGES -> PrimaryButton(
                         if (selected == 0) "Select pages to remove" else "Remove ${pages(selected)}",
                         enabled = selected in 1 until total,
-                        onClick = {
-                            val keep = vm.pages.filter { !it.selected }
-                            app.start(tool.title) {
-                                val out = File(app.fileStore.newJobDir(), "${base}_pages_removed.pdf")
-                                PdfEngine.assemble(listOf(pdf.picked.file), vm.pageSpecs(keep), out) { d, t -> step(d, t, "Page $d of $t") }
-                                JobResult("Pages removed", "Removed ${pages(selected)}. ${pages(keep.size)} left.", listOf(OutputFile(out, PDF)))
-                            }
-                        },
+                        onClick = { start(vm.pages.filter { !it.selected }, "${base}_pages_removed.pdf", Folders.ORGANIZED, "Remove pages from ${pdf.picked.displayName}") },
                     )
                     Tool.EXTRACT_PAGES -> {
                         ChoiceChips("Save as", listOf(false, true), separateFiles, { separateFiles = it }) {
@@ -189,36 +189,14 @@ fun PageSelectScreen(app: AppViewModel, vm: ToolViewModel, tool: Tool, onBack: (
                             if (selected == 0) "Select pages to extract" else "Extract ${pages(selected)}",
                             enabled = selected > 0,
                             onClick = {
-                                val chosen = vm.pages.filter { it.selected }
-                                val separate = separateFiles
-                                app.start(tool.title) {
-                                    val dir = app.fileStore.newJobDir()
-                                    val outputs = if (separate) {
-                                        chosen.mapIndexed { i, page ->
-                                            step(i, chosen.size, "Saving page ${i + 1} of ${chosen.size}")
-                                            val out = File(dir, "${base}_page_${page.pageIndex + 1}.pdf")
-                                            PdfEngine.assemble(listOf(pdf.picked.file), vm.pageSpecs(listOf(page)), out)
-                                            OutputFile(out, PDF)
-                                        }
-                                    } else {
-                                        val out = File(dir, "${base}_extracted.pdf")
-                                        PdfEngine.assemble(listOf(pdf.picked.file), vm.pageSpecs(chosen), out) { d, t -> step(d, t, "Page $d of $t") }
-                                        listOf(OutputFile(out, PDF))
-                                    }
-                                    JobResult("Pages extracted", "Extracted ${pages(chosen.size)}.", outputs)
-                                }
+                                start(vm.pages.filter { it.selected }, "${base}_extracted.pdf", Folders.ORGANIZED, "Extract pages from ${pdf.picked.displayName}", separateFiles)
                             },
                         )
                     }
                     else -> {
                         SelectionActions(vm, allowStructureEdits = false)
                         PrimaryButton("Save rotated PDF", enabled = vm.pages.any { it.rotation != 0 }, icon = Icons.Outlined.Save, onClick = {
-                            val items = vm.pages.toList()
-                            app.start(tool.title) {
-                                val out = File(app.fileStore.newJobDir(), "${base}_rotated.pdf")
-                                PdfEngine.assemble(listOf(pdf.picked.file), vm.pageSpecs(items), out) { d, t -> step(d, t, "Page $d of $t") }
-                                JobResult("PDF rotated", "Rotated ${pages(items.count { it.rotation != 0 })}.", listOf(OutputFile(out, PDF)))
-                            }
+                            start(vm.pages.toList(), "${base}_rotated.pdf", Folders.EDITED, "Rotate ${pdf.picked.displayName}")
                         })
                     }
                 }
@@ -231,8 +209,8 @@ fun PageSelectScreen(app: AppViewModel, vm: ToolViewModel, tool: Tool, onBack: (
                 PickPdfPrompt(tool, pick)
             } else {
                 val hint = when (tool) {
-                    Tool.REMOVE_PAGES -> "Tap the pages you want to delete."
-                    Tool.EXTRACT_PAGES -> "Tap the pages you want to copy into a new PDF."
+                    Tool.REMOVE_PAGES -> "Select the pages you want to delete. Tap a page to preview it."
+                    Tool.EXTRACT_PAGES -> "Select the pages to copy into a new PDF. Tap a page to preview it."
                     else -> "Select pages to rotate, or rotate all pages when none are selected."
                 }
                 PageGrid(vm, reorderable = false, contentPadding = PaddingValues(bottom = padding.calculateBottomPadding() + 16.dp)) {

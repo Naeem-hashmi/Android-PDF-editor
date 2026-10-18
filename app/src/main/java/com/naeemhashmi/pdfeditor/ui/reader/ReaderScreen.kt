@@ -1,0 +1,269 @@
+package com.naeemhashmi.pdfeditor.ui.reader
+
+import android.content.ClipData
+import android.content.ClipboardManager
+import android.content.Context
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.text.selection.SelectionContainer
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.filled.KeyboardArrowLeft
+import androidx.compose.material.icons.automirrored.filled.KeyboardArrowRight
+import androidx.compose.material.icons.outlined.ContentCopy
+import androidx.compose.material.icons.outlined.Save
+import androidx.compose.material.icons.outlined.Share
+import androidx.compose.material.icons.outlined.TextDecrease
+import androidx.compose.material.icons.outlined.TextIncrease
+import androidx.compose.material3.CircularProgressIndicator
+import androidx.compose.material3.DropdownMenu
+import androidx.compose.material3.DropdownMenuItem
+import androidx.compose.material3.FilledTonalButton
+import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
+import androidx.compose.material3.LinearProgressIndicator
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.SegmentedButton
+import androidx.compose.material3.SegmentedButtonDefaults
+import androidx.compose.material3.SingleChoiceSegmentedButtonRow
+import androidx.compose.material3.Text
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableFloatStateOf
+import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.semantics.LiveRegionMode
+import androidx.compose.ui.semantics.heading
+import androidx.compose.ui.semantics.liveRegion
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.text.AnnotatedString
+import androidx.compose.ui.text.SpanStyle
+import androidx.compose.ui.text.buildAnnotatedString
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextDecoration
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import com.naeemhashmi.pdfeditor.core.office.DocxWriter
+import com.naeemhashmi.pdfeditor.core.office.TextWriter
+import com.naeemhashmi.pdfeditor.core.reader.ReaderStore
+import com.naeemhashmi.pdfeditor.core.tasks.ExtractTextSpec
+import com.naeemhashmi.pdfeditor.core.tasks.Folders
+import com.naeemhashmi.pdfeditor.core.tasks.TextFormat
+import com.naeemhashmi.pdfeditor.core.text.ExtractedPage
+import com.naeemhashmi.pdfeditor.core.text.TextBlock
+import com.naeemhashmi.pdfeditor.core.text.TextSource
+import com.naeemhashmi.pdfeditor.ui.AppViewModel
+import com.naeemhashmi.pdfeditor.ui.common.shareText
+import com.naeemhashmi.pdfeditor.ui.components.ToolScaffold
+import com.naeemhashmi.pdfeditor.ui.components.rememberAnnouncer
+import com.naeemhashmi.pdfeditor.ui.toUserMessage
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
+import java.io.File
+
+/** Page text with uncertain OCR words highlighted. */
+private fun annotated(page: ExtractedPage, highlight: Color): AnnotatedString = buildAnnotatedString {
+    page.blocks.forEachIndexed { i, block ->
+        if (i > 0) append("\n\n")
+        val start = length
+        append(block.text)
+        when (block) {
+            is TextBlock.Heading -> addStyle(SpanStyle(fontWeight = FontWeight.Bold), start, length)
+            is TextBlock.Paragraph -> {
+                if (block.bold) addStyle(SpanStyle(fontWeight = FontWeight.SemiBold), start, length)
+                for (r in block.uncertain) {
+                    if (r.first >= 0 && r.last < block.text.length) {
+                        addStyle(SpanStyle(background = highlight, textDecoration = TextDecoration.Underline), start + r.first, start + r.last + 1)
+                    }
+                }
+            }
+        }
+    }
+}
+
+/**
+ * Reads the text of a PDF page by page while the rest is still being extracted in the
+ * background. Each page can be corrected, copied or shared; the whole text can be saved.
+ */
+@Composable
+fun ReaderScreen(app: AppViewModel, taskId: String, onBack: () -> Unit) {
+    val context = LocalContext.current
+    val scope = rememberCoroutineScope()
+    val announce = rememberAnnouncer()
+    val tasks by app.taskList.collectAsStateWithLifecycle()
+    val task = tasks.firstOrNull { it.id == taskId }
+    val store = remember(taskId) { ReaderStore(app.tasks.repo.dir(taskId)) }
+    var ready by remember { mutableIntStateOf(store.readyPages()) }
+    var total by remember { mutableIntStateOf(store.totalPages) }
+    var index by rememberSaveable { mutableIntStateOf(0) }
+    var editing by rememberSaveable { mutableStateOf(false) }
+    var fontSize by rememberSaveable { mutableFloatStateOf(18f) }
+    var saveMenu by remember { mutableStateOf(false) }
+    var shareMenu by remember { mutableStateOf(false) }
+    var message by remember { mutableStateOf<String?>(null) }
+    val running = task?.status?.isActive == true
+
+    // Pick up new pages as the background task writes them.
+    LaunchedEffect(taskId, running) {
+        do {
+            ready = store.readyPages()
+            total = store.totalPages.coerceAtLeast(ready)
+            if (running) delay(700)
+        } while (running)
+        ready = store.readyPages(); total = store.totalPages.coerceAtLeast(ready)
+    }
+
+    val page = remember(index, ready) { if (index < ready) store.page(index) else null }
+    var draft by remember(index, ready > index) { mutableStateOf(store.edited(index) ?: page?.text.orEmpty()) }
+
+    fun commitEdit() {
+        if (editing && page != null && draft != (store.edited(index) ?: page.text)) store.saveEdit(index, draft)
+    }
+
+    fun pageText(): String = store.edited(index) ?: page?.text.orEmpty()
+
+    fun go(to: Int) {
+        commitEdit()
+        index = to.coerceIn(0, (total - 1).coerceAtLeast(0))
+        announce("Page ${index + 1} of $total")
+    }
+
+    fun save(format: TextFormat) {
+        commitEdit()
+        scope.launch {
+            try {
+                val doc = store.document()
+                val base = (task?.spec as? ExtractTextSpec)?.baseName ?: "text"
+                val out = File(app.fileStore.newWorkDir(), "$base.${format.extension}")
+                withContext(Dispatchers.IO) {
+                    when (format) {
+                        TextFormat.DOCX -> DocxWriter.write(doc, out)
+                        TextFormat.MD -> TextWriter.write(doc, out, markdown = true)
+                        else -> TextWriter.write(doc, out)
+                    }
+                }
+                val saved = app.outputStore.publish(out, Folders.TEXT, out.name, format.mimeType)
+                app.tasks.repo.updateNow(taskId) { it.copy(outputs = it.outputs + saved) }
+                message = "Saved ${saved.name} to Documents/${app.outputStore.rootRelativePath.removePrefix("Documents/")}${Folders.TEXT}" +
+                    if (running) " (pages ready so far: $ready)" else ""
+            } catch (e: Throwable) {
+                message = e.toUserMessage()
+            }
+        }
+    }
+
+    ToolScaffold(
+        title = task?.spec?.title ?: "Read text",
+        onBack = { commitEdit(); onBack() },
+        message = message,
+        onMessageShown = { message = null },
+        actions = {
+            IconButton(onClick = { copy(context, pageText()); announce("Page text copied") }, enabled = page != null) { Icon(Icons.Outlined.ContentCopy, "Copy page text") }
+            Box {
+                IconButton(onClick = { shareMenu = true }, enabled = ready > 0) { Icon(Icons.Outlined.Share, "Share text") }
+                DropdownMenu(shareMenu, { shareMenu = false }) {
+                    DropdownMenuItem(text = { Text("Share this page") }, onClick = { shareMenu = false; shareText(context, pageText(), "Page ${index + 1}") })
+                    DropdownMenuItem(text = { Text("Share all ready pages") }, onClick = {
+                        shareMenu = false; commitEdit()
+                        shareText(context, store.document().pages.joinToString("\n\n") { it.text }, task?.spec?.title ?: "Text")
+                    })
+                }
+            }
+            Box {
+                IconButton(onClick = { saveMenu = true }, enabled = ready > 0) { Icon(Icons.Outlined.Save, "Save as") }
+                DropdownMenu(saveMenu, { saveMenu = false }) {
+                    DropdownMenuItem(text = { Text("Save as text (.txt)") }, onClick = { saveMenu = false; save(TextFormat.TXT) })
+                    DropdownMenuItem(text = { Text("Save as Word (.docx)") }, onClick = { saveMenu = false; save(TextFormat.DOCX) })
+                    DropdownMenuItem(text = { Text("Save as Markdown (.md)") }, onClick = { saveMenu = false; save(TextFormat.MD) })
+                }
+            }
+        },
+        bottomBar = {
+            Row(Modifier.fillMaxWidth().padding(8.dp), verticalAlignment = Alignment.CenterVertically) {
+                FilledTonalButton(onClick = { go(index - 1) }, enabled = index > 0) {
+                    Icon(Icons.AutoMirrored.Filled.KeyboardArrowLeft, null); Text("Previous")
+                }
+                Text(
+                    "Page ${index + 1} of ${total.coerceAtLeast(1)}",
+                    style = MaterialTheme.typography.titleSmall,
+                    modifier = Modifier.weight(1f).padding(horizontal = 8.dp).semantics { liveRegion = LiveRegionMode.Polite },
+                    textAlign = androidx.compose.ui.text.style.TextAlign.Center,
+                )
+                FilledTonalButton(onClick = { go(index + 1) }, enabled = index < total - 1) {
+                    Text("Next"); Icon(Icons.AutoMirrored.Filled.KeyboardArrowRight, null)
+                }
+            }
+        },
+    ) { padding ->
+        Column(Modifier.fillMaxSize().padding(padding).padding(horizontal = 16.dp)) {
+            if (running) {
+                val p = task?.progress
+                if (p != null) LinearProgressIndicator(progress = { p }, modifier = Modifier.fillMaxWidth()) else LinearProgressIndicator(Modifier.fillMaxWidth())
+                Text("$ready of ${total.coerceAtLeast(ready)} pages ready. You can start reading now.", style = MaterialTheme.typography.bodySmall, modifier = Modifier.padding(vertical = 4.dp))
+            }
+            task?.error?.let { Text(it, color = MaterialTheme.colorScheme.error) }
+            Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.padding(vertical = 8.dp)) {
+                SingleChoiceSegmentedButtonRow(Modifier.weight(1f)) {
+                    SegmentedButton(!editing, { commitEdit(); editing = false }, SegmentedButtonDefaults.itemShape(0, 2)) { Text("Read") }
+                    SegmentedButton(editing, { editing = true; draft = pageText() }, SegmentedButtonDefaults.itemShape(1, 2)) { Text("Edit") }
+                }
+                IconButton(onClick = { fontSize = (fontSize - 2).coerceAtLeast(12f) }) { Icon(Icons.Outlined.TextDecrease, "Smaller text") }
+                IconButton(onClick = { fontSize = (fontSize + 2).coerceAtMost(36f) }) { Icon(Icons.Outlined.TextIncrease, "Larger text") }
+            }
+            if (page == null) {
+                Column(Modifier.fillMaxWidth().padding(32.dp), horizontalAlignment = Alignment.CenterHorizontally) {
+                    if (running) { CircularProgressIndicator(); Text("Page ${index + 1} is still being processed…", Modifier.padding(top = 12.dp)) }
+                    else Text("No text for this page.")
+                }
+            } else {
+                val uncertain = page.blocks.sumOf { (it as? TextBlock.Paragraph)?.uncertain?.size ?: 0 }
+                val label = buildString {
+                    append(when (page.source) { TextSource.OCR -> "Scanned page, read with OCR"; TextSource.DIGITAL -> "Text from the PDF"; TextSource.EMPTY -> "No readable text" })
+                    if (store.edited(index) != null) append(" · edited by you")
+                    if (uncertain > 0 && store.edited(index) == null) append(" · $uncertain uncertain word${if (uncertain == 1) "" else "s"} highlighted")
+                }
+                Text(label, style = MaterialTheme.typography.labelLarge, color = MaterialTheme.colorScheme.primary, modifier = Modifier.semantics { heading() })
+                if (editing) {
+                    OutlinedTextField(
+                        draft, { draft = it },
+                        textStyle = MaterialTheme.typography.bodyLarge.copy(fontSize = fontSize.sp),
+                        label = { Text("Page ${index + 1} text") },
+                        modifier = Modifier.fillMaxWidth().heightIn(min = 300.dp).padding(vertical = 8.dp).weight(1f),
+                    )
+                } else {
+                    val edited = store.edited(index)
+                    SelectionContainer(Modifier.weight(1f).verticalScroll(rememberScrollState())) {
+                        Text(
+                            if (edited != null) AnnotatedString(edited) else annotated(page, MaterialTheme.colorScheme.tertiaryContainer),
+                            style = MaterialTheme.typography.bodyLarge.copy(fontSize = fontSize.sp, lineHeight = (fontSize * 1.6f).sp),
+                            modifier = Modifier.fillMaxWidth().padding(vertical = 8.dp),
+                        )
+                    }
+                }
+            }
+        }
+    }
+}
+
+private fun copy(context: Context, text: String) {
+    context.getSystemService(ClipboardManager::class.java).setPrimaryClip(ClipData.newPlainText("Page text", text))
+}

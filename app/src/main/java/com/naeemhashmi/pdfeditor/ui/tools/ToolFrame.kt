@@ -16,7 +16,6 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.outlined.PhotoLibrary
 import androidx.compose.material.icons.outlined.FolderOpen
 import androidx.compose.material.icons.outlined.PictureAsPdf
 import androidx.compose.material3.Card
@@ -33,17 +32,31 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.dp
-import com.naeemhashmi.pdfeditor.core.files.FileStore
+import com.naeemhashmi.pdfeditor.core.storage.FileStore
+import com.naeemhashmi.pdfeditor.core.tasks.InputStager
+import com.naeemhashmi.pdfeditor.core.tasks.TaskSpec
 import com.naeemhashmi.pdfeditor.ui.AppViewModel
 import com.naeemhashmi.pdfeditor.ui.Tool
 import com.naeemhashmi.pdfeditor.ui.ToolInput
 import com.naeemhashmi.pdfeditor.ui.components.ActionBar
 import com.naeemhashmi.pdfeditor.ui.components.EmptyPicker
 import com.naeemhashmi.pdfeditor.ui.components.PrimaryButton
-import com.naeemhashmi.pdfeditor.ui.components.SecondaryButton
 import com.naeemhashmi.pdfeditor.ui.components.ToolScaffold
 
-private val PDF_TYPES = arrayOf("application/pdf")
+/** What every tool screen needs from the app: navigation and a way to start background tasks. */
+class ToolHost(val app: AppViewModel, val onBack: () -> Unit, private val onStarted: (String) -> Unit) {
+    /** Queues the task and moves to its progress screen. */
+    fun start(secret: String? = null, build: suspend (InputStager) -> TaskSpec) = app.start(secret, onStarted, build)
+}
+
+const val PDF_MIME = "application/pdf"
+private val PDF_TYPES = arrayOf(PDF_MIME)
+val OFFICE_TYPES = arrayOf(
+    "application/vnd.openxmlformats-officedocument.wordprocessingml.document",
+    "application/vnd.openxmlformats-officedocument.presentationml.presentation",
+    "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
+    "application/msword", "application/vnd.ms-powerpoint", "application/vnd.ms-excel", "text/plain",
+)
 
 /** System document picker for PDFs (accessible, no storage permission needed). */
 @Composable
@@ -53,25 +66,29 @@ fun rememberPdfPicker(multiple: Boolean, onPicked: (List<Uri>) -> Unit): () -> U
     return { if (multiple) many.launch(PDF_TYPES) else single.launch(PDF_TYPES) }
 }
 
-/** Android photo picker plus a files option for images stored elsewhere. */
 @Composable
-fun rememberImagePickers(onPicked: (List<Uri>) -> Unit): Pair<() -> Unit, () -> Unit> {
-    val photos = rememberLauncherForActivityResult(ActivityResultContracts.PickMultipleVisualMedia()) { onPicked(it) }
-    val files = rememberLauncherForActivityResult(ActivityResultContracts.OpenMultipleDocuments()) { onPicked(it) }
-    return { photos.launch(PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly)) } to
-        { files.launch(arrayOf("image/*")) }
+fun rememberDocumentPicker(types: Array<String>, onPicked: (Uri) -> Unit): () -> Unit {
+    val launcher = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri -> uri?.let(onPicked) }
+    return { launcher.launch(types) }
 }
 
-/** Picks up files shared to the app (Open with / Share) once, when the tool opens. */
+/** Android's photo picker: no permission needed, works with TalkBack. */
 @Composable
-fun ConsumeIncoming(app: AppViewModel, vm: ToolViewModel) {
+fun rememberPhotoPicker(onPicked: (List<Uri>) -> Unit): () -> Unit {
+    val photos = rememberLauncherForActivityResult(ActivityResultContracts.PickMultipleVisualMedia()) { onPicked(it) }
+    return { photos.launch(PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly)) }
+}
+
+/** Takes files handed over from the viewer, Files tab or a share, once, when the tool opens. */
+@Composable
+fun ConsumeHandoff(app: AppViewModel, vm: ToolViewModel) {
     LaunchedEffect(vm) {
-        val images = vm.tool.input == ToolInput.IMAGES
-        val uris = app.takeIncoming(images)
+        val uris = app.takeHandoff()
         if (uris.isEmpty()) return@LaunchedEffect
-        when {
-            images -> vm.importImages(uris)
-            vm.tool.input == ToolInput.MULTIPLE_PDFS -> vm.importPdfs(uris, append = true)
+        when (vm.tool.input) {
+            ToolInput.IMAGES -> vm.importImages(uris)
+            ToolInput.MULTIPLE_PDFS, ToolInput.TWO_PDFS -> vm.importPdfs(uris, append = true)
+            ToolInput.OFFICE -> vm.importOffice(uris.first())
             else -> vm.importPdfs(uris.take(1))
         }
     }
@@ -85,7 +102,7 @@ fun ConsumeIncoming(app: AppViewModel, vm: ToolViewModel) {
 fun SinglePdfTool(
     tool: Tool,
     vm: ToolViewModel,
-    onBack: () -> Unit,
+    host: ToolHost,
     actionLabel: String,
     actionEnabled: Boolean = true,
     onAction: () -> Unit,
@@ -95,9 +112,10 @@ fun SinglePdfTool(
     val pdf = vm.pdf
     ToolScaffold(
         title = tool.title,
-        onBack = onBack,
+        onBack = host.onBack,
         message = vm.message,
         onMessageShown = { vm.message = null },
+        confirmDiscard = vm.hasWork,
         bottomBar = { if (pdf != null) ActionBar { PrimaryButton(actionLabel, onAction, enabled = actionEnabled && !vm.importing) } },
     ) { padding ->
         Column(
@@ -144,13 +162,5 @@ fun PickPdfPrompt(tool: Tool, onPick: () -> Unit) {
         EmptyPicker(tool.icon, tool.title, tool.description) {
             PrimaryButton("Choose PDF", onPick, icon = Icons.Outlined.FolderOpen)
         }
-    }
-}
-
-@Composable
-fun ImagePickButtons(onPhotos: () -> Unit, onFiles: () -> Unit) {
-    Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-        SecondaryButton("Photos", onPhotos, icon = Icons.Outlined.PhotoLibrary, modifier = Modifier.weight(1f))
-        SecondaryButton("Files", onFiles, icon = Icons.Outlined.FolderOpen, modifier = Modifier.weight(1f))
     }
 }

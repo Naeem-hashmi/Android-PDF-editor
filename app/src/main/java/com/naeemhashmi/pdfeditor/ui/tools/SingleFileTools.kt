@@ -2,8 +2,10 @@ package com.naeemhashmi.pdfeditor.ui.tools
 
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.selection.toggleable
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.outlined.Visibility
@@ -16,6 +18,7 @@ import androidx.compose.material3.Slider
 import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableStateOf
@@ -27,47 +30,50 @@ import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.semantics.stateDescription
-import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.selection.toggleable
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.input.PasswordVisualTransformation
 import androidx.compose.ui.text.input.VisualTransformation
 import androidx.compose.ui.unit.dp
-import com.naeemhashmi.pdfeditor.core.files.FileStore
-import com.naeemhashmi.pdfeditor.core.files.OutputFile
 import com.naeemhashmi.pdfeditor.core.pdf.CompressionLevel
 import com.naeemhashmi.pdfeditor.core.pdf.NumberFormat
 import com.naeemhashmi.pdfeditor.core.pdf.NumberPosition
-import com.naeemhashmi.pdfeditor.core.pdf.PageNumberOptions
 import com.naeemhashmi.pdfeditor.core.pdf.PageRanges
-import com.naeemhashmi.pdfeditor.core.pdf.PdfCompressor
-import com.naeemhashmi.pdfeditor.core.pdf.PdfEngine
+import com.naeemhashmi.pdfeditor.core.pdf.PdfPageTools
 import com.naeemhashmi.pdfeditor.core.pdf.WatermarkColor
-import com.naeemhashmi.pdfeditor.core.pdf.WatermarkOptions
 import com.naeemhashmi.pdfeditor.core.pdf.WatermarkPosition
-import com.naeemhashmi.pdfeditor.ui.AppViewModel
-import com.naeemhashmi.pdfeditor.ui.JobResult
+import com.naeemhashmi.pdfeditor.core.storage.FileStore
+import com.naeemhashmi.pdfeditor.core.tasks.CompressSpec
+import com.naeemhashmi.pdfeditor.core.tasks.MetadataSpec
+import com.naeemhashmi.pdfeditor.core.tasks.PageNumbersSpec
+import com.naeemhashmi.pdfeditor.core.tasks.PdfASpec
+import com.naeemhashmi.pdfeditor.core.tasks.ProtectSpec
+import com.naeemhashmi.pdfeditor.core.tasks.RepairSpec
+import com.naeemhashmi.pdfeditor.core.tasks.SplitSpec
+import com.naeemhashmi.pdfeditor.core.tasks.UnlockSpec
+import com.naeemhashmi.pdfeditor.core.tasks.WatermarkSpec
+import com.naeemhashmi.pdfeditor.core.text.isRightToLeft
 import com.naeemhashmi.pdfeditor.ui.Tool
 import com.naeemhashmi.pdfeditor.ui.components.ChoiceChips
 import com.naeemhashmi.pdfeditor.ui.components.DescribedChoice
 import com.naeemhashmi.pdfeditor.ui.components.InfoNote
 import com.naeemhashmi.pdfeditor.ui.components.SectionTitle
-import java.io.File
-
-private const val PDF = "application/pdf"
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.withContext
 
 private enum class SplitMode { RANGES, EVERY_N, EVERY_PAGE }
 
+private fun ToolViewModel.base() = FileStore.baseName(pdf!!.picked.displayName)
+
 @Composable
-fun SplitScreen(app: AppViewModel, vm: ToolViewModel, onBack: () -> Unit) {
+fun SplitScreen(host: ToolHost, vm: ToolViewModel) {
     var mode by rememberSaveable { mutableStateOf(SplitMode.RANGES) }
     var ranges by rememberSaveable { mutableStateOf("") }
     var everyN by rememberSaveable { mutableStateOf("2") }
     val pdf = vm.pdf
     val n = everyN.toIntOrNull()
     SinglePdfTool(
-        Tool.SPLIT, vm, onBack,
+        Tool.SPLIT, vm, host,
         actionLabel = "Split PDF",
         actionEnabled = when (mode) {
             SplitMode.RANGES -> ranges.isNotBlank()
@@ -86,14 +92,9 @@ fun SplitScreen(app: AppViewModel, vm: ToolViewModel, onBack: () -> Unit) {
                 vm.message = e.message
                 return@SinglePdfTool
             }
-            val base = FileStore.baseName(p.picked.displayName)
-            app.start(Tool.SPLIT.title) {
-                val dir = app.fileStore.newJobDir()
-                val outs = groups.map { r ->
-                    File(dir, if (r.first == r.last) "${base}_page_${r.first + 1}.pdf" else "${base}_pages_${r.first + 1}-${r.last + 1}.pdf")
-                }
-                PdfEngine.split(p.picked.file, groups.map { it.toList() }, outs) { d, t -> step(d, t, "Saved file $d of $t") }
-                JobResult("PDF split", "Created ${outs.size} PDF files.", outs.map { OutputFile(it, PDF) })
+            val base = vm.base()
+            host.start { stage ->
+                SplitSpec(Tool.SPLIT.name, "Split ${p.picked.displayName}", stage.stage(p.picked.file, p.picked.displayName), groups.map { it.toList() }, base)
             }
         },
     ) {
@@ -101,15 +102,13 @@ fun SplitScreen(app: AppViewModel, vm: ToolViewModel, onBack: () -> Unit) {
             when (it) { SplitMode.RANGES -> "Page ranges"; SplitMode.EVERY_N -> "Every few pages"; SplitMode.EVERY_PAGE -> "Every page" }
         }
         when (mode) {
-            SplitMode.RANGES -> {
-                OutlinedTextField(
-                    value = ranges, onValueChange = { ranges = it },
-                    label = { Text("Ranges") },
-                    supportingText = { Text("Each range becomes its own PDF. Example: 1-3, 4-6, 9") },
-                    singleLine = true,
-                    modifier = Modifier.fillMaxWidth().padding(top = 8.dp),
-                )
-            }
+            SplitMode.RANGES -> OutlinedTextField(
+                value = ranges, onValueChange = { ranges = it },
+                label = { Text("Ranges") },
+                supportingText = { Text("Each range becomes its own PDF. Example: 1-3, 4-6, 9") },
+                singleLine = true,
+                modifier = Modifier.fillMaxWidth().padding(top = 8.dp),
+            )
             SplitMode.EVERY_N -> OutlinedTextField(
                 value = everyN, onValueChange = { everyN = it.filter(Char::isDigit).take(4) },
                 label = { Text("Pages per file") },
@@ -124,24 +123,16 @@ fun SplitScreen(app: AppViewModel, vm: ToolViewModel, onBack: () -> Unit) {
 }
 
 @Composable
-fun CompressScreen(app: AppViewModel, vm: ToolViewModel, onBack: () -> Unit) {
+fun CompressScreen(host: ToolHost, vm: ToolViewModel) {
     var level by rememberSaveable { mutableStateOf(CompressionLevel.RECOMMENDED) }
     SinglePdfTool(
-        Tool.COMPRESS, vm, onBack,
+        Tool.COMPRESS, vm, host,
         actionLabel = "Compress PDF",
         onAction = {
             val p = vm.pdf ?: return@SinglePdfTool
+            val base = vm.base()
             val chosen = level
-            app.start(Tool.COMPRESS.title) {
-                val out = File(app.fileStore.newJobDir(), "${FileStore.baseName(p.picked.displayName)}_compressed.pdf")
-                val r = PdfCompressor.compress(p.picked.file, out, chosen) { d, t -> step(d, t, "Optimising page $d of $t") }
-                val summary = if (r.alreadyOptimal) {
-                    "This PDF is already well optimised. The file was kept at ${FileStore.formatSize(r.originalBytes)}."
-                } else {
-                    "Reduced from ${FileStore.formatSize(r.originalBytes)} to ${FileStore.formatSize(r.compressedBytes)}, ${r.savedPercent}% smaller."
-                }
-                JobResult("PDF compressed", summary, listOf(OutputFile(out, PDF)))
-            }
+            host.start { stage -> CompressSpec(Tool.COMPRESS.name, "Compress ${p.picked.displayName}", stage.stage(p.picked.file, p.picked.displayName), chosen.name, "${base}_compressed.pdf") }
         },
     ) {
         SectionTitle("Compression level")
@@ -155,31 +146,33 @@ fun CompressScreen(app: AppViewModel, vm: ToolViewModel, onBack: () -> Unit) {
 }
 
 @Composable
-fun PageNumbersScreen(app: AppViewModel, vm: ToolViewModel, onBack: () -> Unit) {
+fun PageNumbersScreen(host: ToolHost, vm: ToolViewModel) {
     var position by rememberSaveable { mutableStateOf(NumberPosition.BOTTOM_CENTER) }
     var format by rememberSaveable { mutableStateOf(NumberFormat.NUMBER) }
     var size by rememberSaveable { mutableFloatStateOf(11f) }
     var start by rememberSaveable { mutableStateOf("1") }
     val startAt = start.toIntOrNull()
     SinglePdfTool(
-        Tool.PAGE_NUMBERS, vm, onBack,
+        Tool.PAGE_NUMBERS, vm, host,
         actionLabel = "Add page numbers",
         actionEnabled = startAt != null,
         onAction = {
             val p = vm.pdf ?: return@SinglePdfTool
-            val options = PageNumberOptions(position, format, startAt ?: 1, size)
-            app.start(Tool.PAGE_NUMBERS.title) {
-                val out = File(app.fileStore.newJobDir(), "${FileStore.baseName(p.picked.displayName)}_numbered.pdf")
-                PdfEngine.addPageNumbers(p.picked.file, out, options) { d, t -> step(d, t, "Numbering page $d of $t") }
-                JobResult("Page numbers added", "Numbered ${p.pageCount} pages.", listOf(OutputFile(out, PDF)))
+            val base = vm.base()
+            val spec = { input: String ->
+                PageNumbersSpec(Tool.PAGE_NUMBERS.name, "Number ${p.picked.displayName}", input, position.name, format.name, startAt ?: 1, size, "${base}_numbered.pdf")
             }
+            host.start { stage -> spec(stage.stage(p.picked.file, p.picked.displayName)) }
         },
     ) {
         ChoiceChips("Position", NumberPosition.entries, position, { position = it }) {
             (if (it.top) "Top " else "Bottom ") + it.horizontal.name.lowercase()
         }
         ChoiceChips("Format", NumberFormat.entries, format, { format = it }) {
-            when (it) { NumberFormat.NUMBER -> "1"; NumberFormat.PAGE_N -> "Page 1"; NumberFormat.PAGE_N_OF_TOTAL -> "Page 1 of N"; NumberFormat.N_SLASH_TOTAL -> "1 / N" }
+            when (it) {
+                NumberFormat.NUMBER -> "1"; NumberFormat.PAGE_N -> "Page 1"; NumberFormat.PAGE_N_OF_TOTAL -> "Page 1 of N"
+                NumberFormat.N_SLASH_TOTAL -> "1 / N"; NumberFormat.URDU -> "صفحہ ۱ از N (Urdu)"
+            }
         }
         ChoiceChips("Text size", listOf(9f, 11f, 14f), size, { size = it }) {
             when (it) { 9f -> "Small"; 11f -> "Medium"; else -> "Large" }
@@ -196,32 +189,33 @@ fun PageNumbersScreen(app: AppViewModel, vm: ToolViewModel, onBack: () -> Unit) 
 }
 
 @Composable
-fun WatermarkScreen(app: AppViewModel, vm: ToolViewModel, onBack: () -> Unit) {
+fun WatermarkScreen(host: ToolHost, vm: ToolViewModel) {
     var text by rememberSaveable { mutableStateOf("CONFIDENTIAL") }
     var position by rememberSaveable { mutableStateOf(WatermarkPosition.DIAGONAL) }
     var color by rememberSaveable { mutableStateOf(WatermarkColor.GRAY) }
     var opacity by rememberSaveable { mutableFloatStateOf(0.3f) }
     var size by rememberSaveable { mutableFloatStateOf(60f) }
-    val textError = runCatching { PdfEngine.checkStandardFontText(text) }.exceptionOrNull()?.message
     SinglePdfTool(
-        Tool.WATERMARK, vm, onBack,
+        Tool.WATERMARK, vm, host,
         actionLabel = "Add watermark",
-        actionEnabled = text.isNotBlank() && textError == null,
+        actionEnabled = text.isNotBlank(),
         onAction = {
             val p = vm.pdf ?: return@SinglePdfTool
-            val options = WatermarkOptions(text, size, opacity, position, color)
-            app.start(Tool.WATERMARK.title) {
-                val out = File(app.fileStore.newJobDir(), "${FileStore.baseName(p.picked.displayName)}_watermarked.pdf")
-                PdfEngine.addWatermark(p.picked.file, out, options) { d, t -> step(d, t, "Stamping page $d of $t") }
-                JobResult("Watermark added", "Added \"$text\" to ${p.pageCount} pages.", listOf(OutputFile(out, PDF)))
+            val base = vm.base()
+            val values = listOf(text.trim(), position.name, color.name)
+            val numbers = size to opacity
+            host.start { stage ->
+                WatermarkSpec(
+                    Tool.WATERMARK.name, "Watermark ${p.picked.displayName}", stage.stage(p.picked.file, p.picked.displayName),
+                    values[0], numbers.first, numbers.second, values[1], values[2], "${base}_watermarked.pdf",
+                )
             }
         },
     ) {
         OutlinedTextField(
             value = text, onValueChange = { text = it.take(80) },
             label = { Text("Watermark text") },
-            isError = textError != null,
-            supportingText = textError?.let { { Text(it) } },
+            supportingText = { Text(if (text.isRightToLeft()) "Urdu text is drawn with the Nastaliq font" else "English or Urdu") },
             singleLine = true,
             modifier = Modifier.fillMaxWidth().padding(top = 16.dp),
         )
@@ -244,7 +238,7 @@ fun WatermarkScreen(app: AppViewModel, vm: ToolViewModel, onBack: () -> Unit) {
 }
 
 @Composable
-private fun PasswordField(value: String, onChange: (String) -> Unit, label: String, isError: Boolean = false, supporting: String? = null) {
+fun PasswordField(value: String, onChange: (String) -> Unit, label: String, isError: Boolean = false, supporting: String? = null) {
     var visible by rememberSaveable { mutableStateOf(false) }
     OutlinedTextField(
         value = value, onValueChange = onChange,
@@ -256,10 +250,7 @@ private fun PasswordField(value: String, onChange: (String) -> Unit, label: Stri
         keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Password, imeAction = ImeAction.Next),
         trailingIcon = {
             IconButton(onClick = { visible = !visible }) {
-                Icon(
-                    if (visible) Icons.Outlined.VisibilityOff else Icons.Outlined.Visibility,
-                    contentDescription = if (visible) "Hide password" else "Show password",
-                )
+                Icon(if (visible) Icons.Outlined.VisibilityOff else Icons.Outlined.Visibility, contentDescription = if (visible) "Hide password" else "Show password")
             }
         },
         modifier = Modifier.fillMaxWidth().padding(top = 12.dp),
@@ -267,56 +258,58 @@ private fun PasswordField(value: String, onChange: (String) -> Unit, label: Stri
 }
 
 @Composable
-fun ProtectScreen(app: AppViewModel, vm: ToolViewModel, onBack: () -> Unit) {
+fun LabeledSwitch(label: String, checked: Boolean, onChange: (Boolean) -> Unit, description: String? = null) {
+    Row(
+        Modifier.fillMaxWidth().padding(top = 16.dp).toggleable(value = checked, role = Role.Switch, onValueChange = onChange),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Column(Modifier.weight(1f)) {
+            Text(label, style = MaterialTheme.typography.bodyLarge)
+            description?.let { Text(it, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant) }
+        }
+        Switch(checked = checked, onCheckedChange = null)
+    }
+}
+
+@Composable
+fun ProtectScreen(host: ToolHost, vm: ToolViewModel) {
     var password by rememberSaveable { mutableStateOf("") }
     var confirm by rememberSaveable { mutableStateOf("") }
     var allowPrint by rememberSaveable { mutableStateOf(true) }
     val mismatch = confirm.isNotEmpty() && confirm != password
     SinglePdfTool(
-        Tool.PROTECT, vm, onBack,
+        Tool.PROTECT, vm, host,
         actionLabel = "Protect PDF",
         actionEnabled = password.length >= 4 && password == confirm,
         onAction = {
             val p = vm.pdf ?: return@SinglePdfTool
-            val pwd = password
+            val base = vm.base()
             val print = allowPrint
-            app.start(Tool.PROTECT.title) {
-                report(null, "Encrypting")
-                val out = File(app.fileStore.newJobDir(), "${FileStore.baseName(p.picked.displayName)}_protected.pdf")
-                PdfEngine.protect(p.picked.file, out, pwd, print)
-                JobResult("PDF protected", "The PDF now needs the password to open. Keep the password safe: it cannot be recovered.", listOf(OutputFile(out, PDF)))
+            host.start(secret = password) { stage ->
+                ProtectSpec(Tool.PROTECT.name, "Protect ${p.picked.displayName}", stage.stage(p.picked.file, p.picked.displayName), print, "${base}_protected.pdf")
             }
         },
     ) {
         PasswordField(password, { password = it }, "Password", supporting = "At least 4 characters")
         PasswordField(confirm, { confirm = it }, "Confirm password", isError = mismatch, supporting = if (mismatch) "Passwords do not match" else null)
-        Row(
-            Modifier.fillMaxWidth().padding(top = 16.dp).toggleable(value = allowPrint, role = Role.Switch, onValueChange = { allowPrint = it }),
-            verticalAlignment = Alignment.CenterVertically,
-        ) {
-            Text("Allow printing", style = MaterialTheme.typography.bodyLarge, modifier = Modifier.weight(1f))
-            Switch(checked = allowPrint, onCheckedChange = null)
-        }
-        InfoNote("Uses AES-256 encryption, the strongest PDF standard.")
+        LabeledSwitch("Allow printing", allowPrint, { allowPrint = it })
+        InfoNote("Uses AES-256 encryption. The password is kept only in memory while the task runs; it is never saved.")
     }
 }
 
 @Composable
-fun UnlockScreen(app: AppViewModel, vm: ToolViewModel, onBack: () -> Unit) {
+fun UnlockScreen(host: ToolHost, vm: ToolViewModel) {
     var password by rememberSaveable { mutableStateOf("") }
     val locked = vm.pdf?.locked == true
     SinglePdfTool(
-        Tool.UNLOCK, vm, onBack,
+        Tool.UNLOCK, vm, host,
         actionLabel = "Unlock PDF",
         actionEnabled = !locked || password.isNotEmpty(),
         onAction = {
             val p = vm.pdf ?: return@SinglePdfTool
-            val pwd = password
-            app.start(Tool.UNLOCK.title) {
-                report(null, "Removing password")
-                val out = File(app.fileStore.newJobDir(), "${FileStore.baseName(p.picked.displayName)}_unlocked.pdf")
-                PdfEngine.unlock(p.picked.file, out, pwd)
-                JobResult("PDF unlocked", "The password and restrictions were removed.", listOf(OutputFile(out, PDF)))
+            val base = vm.base()
+            host.start(secret = password) { stage ->
+                UnlockSpec(Tool.UNLOCK.name, "Unlock ${p.picked.displayName}", stage.stage(p.picked.file, p.picked.displayName), "${base}_unlocked.pdf")
             }
         },
     ) {
@@ -326,5 +319,81 @@ fun UnlockScreen(app: AppViewModel, vm: ToolViewModel, onBack: () -> Unit) {
         } else {
             InfoNote("This PDF opens without a password. Unlocking removes any editing or printing restrictions.")
         }
+    }
+}
+
+@Composable
+fun RepairScreen(host: ToolHost, vm: ToolViewModel) {
+    SinglePdfTool(
+        Tool.REPAIR, vm, host, actionLabel = "Repair PDF",
+        onAction = {
+            val p = vm.pdf ?: return@SinglePdfTool
+            val base = vm.base()
+            host.start { stage -> RepairSpec(Tool.REPAIR.name, "Repair ${p.picked.displayName}", stage.stage(p.picked.file, p.picked.displayName), "${base}_repaired.pdf") }
+        },
+    ) {
+        InfoNote("Rebuilds the file's internal structure and keeps every page that can be read. If the file opens with a page count above, repair will most likely work.")
+    }
+}
+
+@Composable
+fun PdfAScreen(host: ToolHost, vm: ToolViewModel) {
+    var strict by rememberSaveable { mutableStateOf(false) }
+    SinglePdfTool(
+        Tool.PDF_TO_PDFA, vm, host, actionLabel = "Convert to PDF/A",
+        onAction = {
+            val p = vm.pdf ?: return@SinglePdfTool
+            val base = vm.base()
+            val s = strict
+            host.start { stage -> PdfASpec(Tool.PDF_TO_PDFA.name, "PDF/A ${p.picked.displayName}", stage.stage(p.picked.file, p.picked.displayName), s, "${base}_pdfa.pdf") }
+        },
+    ) {
+        SectionTitle("Mode")
+        Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+            DescribedChoice("Keep text", "Adds PDF/A-2b archive information and keeps selectable text. Best effort: some files may still fail strict validation.", !strict) { strict = false }
+            DescribedChoice("Strict (image pages)", "Rebuilds every page as an image. Reliably meets PDF/A-2b, but text is no longer selectable (you can run OCR PDF afterwards).", strict) { strict = true }
+        }
+    }
+}
+
+@Composable
+fun MetadataScreen(host: ToolHost, vm: ToolViewModel) {
+    var title by rememberSaveable { mutableStateOf("") }
+    var author by rememberSaveable { mutableStateOf("") }
+    var subject by rememberSaveable { mutableStateOf("") }
+    var keywords by rememberSaveable { mutableStateOf("") }
+    var removeAll by rememberSaveable { mutableStateOf(false) }
+    var details by rememberSaveable { mutableStateOf("") }
+    val pdf = vm.pdf
+    LaunchedEffect(pdf?.id) {
+        val p = pdf ?: return@LaunchedEffect
+        val m = withContext(Dispatchers.IO) { runCatching { PdfPageTools.readMetadata(p.picked.file) }.getOrDefault(emptyMap()) }
+        title = m["title"].orEmpty(); author = m["author"].orEmpty(); subject = m["subject"].orEmpty(); keywords = m["keywords"].orEmpty()
+        details = listOfNotNull(m["creator"]?.takeIf { it.isNotBlank() }?.let { "Created with: $it" }, m["producer"]?.takeIf { it.isNotBlank() }?.let { "Producer: $it" }).joinToString("\n")
+    }
+    SinglePdfTool(
+        Tool.METADATA, vm, host, actionLabel = if (removeAll) "Remove all properties" else "Save properties",
+        onAction = {
+            val p = vm.pdf ?: return@SinglePdfTool
+            val base = vm.base()
+            val fields = listOf(title, author, subject, keywords)
+            val remove = removeAll
+            host.start { stage ->
+                MetadataSpec(Tool.METADATA.name, "Properties of ${p.picked.displayName}", stage.stage(p.picked.file, p.picked.displayName), fields[0], fields[1], fields[2], fields[3], remove, "${base}_edited.pdf")
+            }
+        },
+    ) {
+        LabeledSwitch("Remove all properties", removeAll, { removeAll = it }, "Strips hidden details such as author and software before sharing")
+        if (!removeAll) {
+            listOf(
+                Triple("Title", title) { v: String -> title = v },
+                Triple("Author", author) { v: String -> author = v },
+                Triple("Subject", subject) { v: String -> subject = v },
+                Triple("Keywords", keywords) { v: String -> keywords = v },
+            ).forEach { (label, value, set) ->
+                OutlinedTextField(value, set, label = { Text(label) }, singleLine = true, modifier = Modifier.fillMaxWidth().padding(top = 12.dp))
+            }
+        }
+        if (details.isNotBlank()) InfoNote(details)
     }
 }

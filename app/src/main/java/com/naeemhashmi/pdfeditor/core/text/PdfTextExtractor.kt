@@ -12,11 +12,17 @@ import java.io.StringWriter
 class PdfTextExtractor(private val document: PDDocument) {
 
     /** [y] is the baseline measured from the top of the page; [hardBreak] marks PdfBox's own paragraph end. */
-    private data class Line(val text: String, val fontSize: Float, val bold: Boolean, val y: Float, var hardBreak: Boolean = false)
+    private data class Line(
+        val text: String, val fontSize: Float, val bold: Boolean, val y: Float,
+        val x: Float, val width: Float, var hardBreak: Boolean = false,
+    )
 
     private inner class Stripper : PDFTextStripper() {
         val lines = mutableListOf<Line>()
+        val words = mutableListOf<PositionedWord>()
         private val buffer = StringBuilder()
+        private var minX = Float.MAX_VALUE
+        private var maxX = 0f
         private var sizeSum = 0f
         private var glyphs = 0
         private var boldGlyphs = 0
@@ -24,8 +30,16 @@ class PdfTextExtractor(private val document: PDDocument) {
 
         override fun writeString(text: String, textPositions: MutableList<TextPosition>) {
             buffer.append(text)
+            if (textPositions.isNotEmpty() && text.isNotBlank()) {
+                val first = textPositions.first()
+                val last = textPositions.last()
+                val height = textPositions.maxOf { it.heightDir }.coerceAtLeast(first.fontSizeInPt * 0.7f)
+                words += PositionedWord(text.trim(), first.xDirAdj, first.yDirAdj - height, last.xDirAdj + last.widthDirAdj - first.xDirAdj, height)
+            }
             for (p in textPositions) {
                 if (lineY.isNaN()) lineY = p.yDirAdj
+                minX = minOf(minX, p.xDirAdj)
+                maxX = maxOf(maxX, p.xDirAdj + p.widthDirAdj)
                 sizeSum += p.fontSizeInPt
                 glyphs++
                 val font = p.font
@@ -45,13 +59,18 @@ class PdfTextExtractor(private val document: PDDocument) {
         private fun flushLine() {
             val text = buffer.toString().trim()
             if (text.isNotEmpty()) {
-                lines += Line(text, if (glyphs == 0) 0f else sizeSum / glyphs, glyphs > 0 && boldGlyphs * 2 > glyphs, lineY)
+                lines += Line(
+                    text, if (glyphs == 0) 0f else sizeSum / glyphs, glyphs > 0 && boldGlyphs * 2 > glyphs, lineY,
+                    if (minX == Float.MAX_VALUE) 0f else minX, (maxX - minX).coerceAtLeast(0f),
+                )
             }
             buffer.setLength(0)
             sizeSum = 0f
             glyphs = 0
             boldGlyphs = 0
             lineY = Float.NaN
+            minX = Float.MAX_VALUE
+            maxX = 0f
         }
     }
 
@@ -86,12 +105,22 @@ class PdfTextExtractor(private val document: PDDocument) {
         return stripper.getText(document).count { !it.isWhitespace() }
     }
 
+    private fun strip(pageIndex: Int): Stripper = Stripper().apply {
+        startPage = pageIndex + 1
+        endPage = pageIndex + 1
+        writeText(document, StringWriter())
+    }
+
+    /** Words with positions, for table detection. */
+    fun extractWords(pageIndex: Int): List<PositionedWord> = strip(pageIndex).words
+
+    /** Lines with positions and style, for rebuilding a page layout. */
+    fun extractLines(pageIndex: Int): List<PositionedLine> = strip(pageIndex).lines.map {
+        PositionedLine(it.text, it.x, it.y - it.fontSize, it.width, it.fontSize, it.bold)
+    }
+
     fun extractPage(pageIndex: Int): List<TextBlock> {
-        val stripper = Stripper().apply {
-            startPage = pageIndex + 1
-            endPage = pageIndex + 1
-        }
-        stripper.writeText(document, StringWriter())
+        val stripper = strip(pageIndex)
         val paragraphs = groupParagraphs(stripper.lines)
         if (paragraphs.isEmpty()) return emptyList()
 

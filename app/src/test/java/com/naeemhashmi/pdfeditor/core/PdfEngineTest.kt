@@ -3,6 +3,7 @@ package com.naeemhashmi.pdfeditor.core
 import android.graphics.Bitmap
 import androidx.test.core.app.ApplicationProvider
 import com.naeemhashmi.pdfeditor.core.pdf.CompressionLevel
+import com.naeemhashmi.pdfeditor.core.pdf.ImageInput
 import com.naeemhashmi.pdfeditor.core.pdf.ImagesToPdfOptions
 import com.naeemhashmi.pdfeditor.core.pdf.NumberFormat
 import com.naeemhashmi.pdfeditor.core.pdf.PageNumberOptions
@@ -103,8 +104,31 @@ class PdfEngineTest {
         TestPdfs.pageTexts(out).forEach { assertTrue(it, it.withoutSpaces().contains("DRAFT")) }
     }
 
-    @Test(expected = IllegalArgumentException::class)
-    fun watermarkRejectsTextTheStandardFontCannotDraw() { PdfEngine.checkStandardFontText("خفیہ") }
+    @Test fun urduWatermarkIsStampedAsShapedImage() = runTest {
+        assertFalse(PdfEngine.isStandardFontText("خفیہ"))
+        val out = out("urdu_wm.pdf")
+        PdfEngine.addWatermark(a, out, WatermarkOptions("خفیہ دستاویز"))
+        PDDocument.load(out).use { doc ->
+            val images = doc.getPage(0).resources.xObjectNames.count { doc.getPage(0).resources.isImageXObject(it) }
+            assertEquals(1, images)
+        }
+        // The original text is still there and unchanged.
+        assertTrue(TestPdfs.pageTexts(out)[0].contains("Alpha 1"))
+    }
+
+    @Test fun urduPageNumbersUseUrduDigits() = runTest {
+        val out = out("urdu_numbers.pdf")
+        PdfEngine.addPageNumbers(a, out, PageNumberOptions(format = NumberFormat.URDU))
+        PDDocument.load(out).use { doc ->
+            assertTrue(doc.getPage(2).resources.xObjectNames.any { doc.getPage(2).resources.isImageXObject(it) })
+        }
+    }
+
+    @Test fun removeTextKeepsPagesButDropsText() = runTest {
+        val out = out("textless.pdf")
+        PdfEngine.removeText(a, out)
+        assertEquals(listOf("", "", ""), TestPdfs.pageTexts(out))
+    }
 
     @Test fun protectThenUnlockRoundTrip() = runTest {
         val locked = out("locked.pdf")
@@ -145,7 +169,7 @@ class PdfEngineTest {
             f.outputStream().use { bmp.compress(Bitmap.CompressFormat.JPEG, 90, it) }
         }
         val out = out("images.pdf")
-        PdfEngine.imagesToPdf(listOf(wide to 0, tall to 0), out, ImagesToPdfOptions(PageSize.A4, PageOrientation.AUTO, marginPt = 18f))
+        PdfEngine.imagesToPdf(listOf(ImageInput(wide), ImageInput(tall)), out, ImagesToPdfOptions(PageSize.A4, PageOrientation.AUTO, marginPt = 18f))
         PDDocument.load(out).use { doc ->
             assertEquals(2, doc.numberOfPages)
             val first = doc.getPage(0).mediaBox

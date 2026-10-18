@@ -1,99 +1,323 @@
 package com.naeemhashmi.pdfeditor.ui
 
 import android.app.Application
+import android.net.Uri
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.consumeWindowInsets
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.Apps
+import androidx.compose.material.icons.filled.Folder
+import androidx.compose.material.icons.filled.Settings
+import androidx.compose.material.icons.filled.TaskAlt
+import androidx.compose.material.icons.outlined.Apps
+import androidx.compose.material.icons.outlined.DocumentScanner
+import androidx.compose.material.icons.outlined.Folder
+import androidx.compose.material.icons.outlined.Settings
+import androidx.compose.material.icons.outlined.TaskAlt
 import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.Badge
+import androidx.compose.material3.BadgedBox
+import androidx.compose.material3.Icon
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.NavigationBar
+import androidx.compose.material3.NavigationBarItem
+import androidx.compose.material3.Scaffold
+import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewmodel.compose.viewModel
 import androidx.navigation.NavHostController
+import androidx.navigation.NavType
 import androidx.navigation.compose.NavHost
 import androidx.navigation.compose.composable
+import androidx.navigation.compose.currentBackStackEntryAsState
 import androidx.navigation.compose.rememberNavController
-import com.naeemhashmi.pdfeditor.ui.components.ProgressDialog
+import androidx.navigation.navArgument
+import com.naeemhashmi.pdfeditor.core.storage.OutputStore
+import com.naeemhashmi.pdfeditor.core.tasks.ExtractTextSpec
+import com.naeemhashmi.pdfeditor.core.tasks.TextFormat
+import com.naeemhashmi.pdfeditor.core.ocr.OcrMode
+import com.naeemhashmi.pdfeditor.core.storage.FileStore
+import com.naeemhashmi.pdfeditor.ui.common.ToolPickerDialog
+import com.naeemhashmi.pdfeditor.ui.common.openExternally
+import com.naeemhashmi.pdfeditor.ui.files.FilesScreen
 import com.naeemhashmi.pdfeditor.ui.home.HomeScreen
-import com.naeemhashmi.pdfeditor.ui.result.ResultScreen
+import com.naeemhashmi.pdfeditor.ui.reader.ReaderScreen
+import com.naeemhashmi.pdfeditor.ui.scan.ScanReviewScreen
+import com.naeemhashmi.pdfeditor.ui.scan.rememberScanLauncher
+import com.naeemhashmi.pdfeditor.ui.settings.LicensesScreen
+import com.naeemhashmi.pdfeditor.ui.settings.PrivacyScreen
+import com.naeemhashmi.pdfeditor.ui.settings.SettingsScreen
+import com.naeemhashmi.pdfeditor.ui.tasks.TaskDetailScreen
+import com.naeemhashmi.pdfeditor.ui.tasks.TasksScreen
+import com.naeemhashmi.pdfeditor.ui.tools.CompareScreen
 import com.naeemhashmi.pdfeditor.ui.tools.CompressScreen
-import com.naeemhashmi.pdfeditor.ui.tools.ConsumeIncoming
+import com.naeemhashmi.pdfeditor.ui.tools.ConsumeHandoff
+import com.naeemhashmi.pdfeditor.ui.tools.CropScreen
+import com.naeemhashmi.pdfeditor.ui.tools.EditorScreen
 import com.naeemhashmi.pdfeditor.ui.tools.ExtractTextScreen
+import com.naeemhashmi.pdfeditor.ui.tools.FillFormScreen
 import com.naeemhashmi.pdfeditor.ui.tools.ImagesToPdfScreen
 import com.naeemhashmi.pdfeditor.ui.tools.MergeScreen
+import com.naeemhashmi.pdfeditor.ui.tools.MetadataScreen
+import com.naeemhashmi.pdfeditor.ui.tools.OcrPdfScreen
+import com.naeemhashmi.pdfeditor.ui.tools.OfficeToPdfScreen
 import com.naeemhashmi.pdfeditor.ui.tools.OrganizeScreen
 import com.naeemhashmi.pdfeditor.ui.tools.PageNumbersScreen
 import com.naeemhashmi.pdfeditor.ui.tools.PageSelectScreen
+import com.naeemhashmi.pdfeditor.ui.tools.PdfAScreen
+import com.naeemhashmi.pdfeditor.ui.tools.PdfToExcelScreen
 import com.naeemhashmi.pdfeditor.ui.tools.PdfToImagesScreen
 import com.naeemhashmi.pdfeditor.ui.tools.PdfToPowerPointScreen
 import com.naeemhashmi.pdfeditor.ui.tools.ProtectScreen
+import com.naeemhashmi.pdfeditor.ui.tools.RedactScreen
+import com.naeemhashmi.pdfeditor.ui.tools.RepairScreen
 import com.naeemhashmi.pdfeditor.ui.tools.SplitScreen
+import com.naeemhashmi.pdfeditor.ui.tools.ToolHost
 import com.naeemhashmi.pdfeditor.ui.tools.ToolViewModel
 import com.naeemhashmi.pdfeditor.ui.tools.UnlockScreen
 import com.naeemhashmi.pdfeditor.ui.tools.WatermarkScreen
+import com.naeemhashmi.pdfeditor.ui.viewer.ViewerScreen
+import java.io.File
 
-private const val HOME = "home"
-private const val RESULT = "result"
-private fun toolRoute(tool: Tool) = "tool/${tool.name}"
+object Routes {
+    const val TOOLS = "tab/tools"
+    const val FILES = "tab/files"
+    const val TASKS = "tab/tasks"
+    const val SETTINGS = "tab/settings"
+    const val SCAN = "scan"
+    const val PRIVACY = "privacy"
+    const val LICENSES = "licenses"
+    fun tool(tool: Tool) = "tool/${tool.name}"
+    fun task(id: String) = "task/$id"
+    fun reader(id: String) = "reader/$id"
+    fun viewer(uri: Uri, name: String) = "viewer?uri=${Uri.encode(uri.toString())}&name=${Uri.encode(name)}"
+    val tabs = setOf(TOOLS, FILES, TASKS, SETTINGS)
+}
+
+private data class Tab(val route: String?, val label: String, val icon: ImageVector, val selectedIcon: ImageVector)
 
 @Composable
 fun AppNavigation(app: AppViewModel, nav: NavHostController = rememberNavController()) {
-    val job by app.job.collectAsStateWithLifecycle()
+    val context = LocalContext.current
+    val backStack by nav.currentBackStackEntryAsState()
+    val route = backStack?.destination?.route
+    val tasks by app.taskList.collectAsStateWithLifecycle()
     val incoming by app.incoming.collectAsStateWithLifecycle()
+    val openTask by app.openTask.collectAsStateWithLifecycle()
+    val startError by app.startError.collectAsStateWithLifecycle()
+    val running = tasks.count { it.status.isActive }
 
-    NavHost(nav, startDestination = HOME) {
-        composable(HOME) {
-            HomeScreen(incoming, onDismissIncoming = app::dismissIncoming, onOpenTool = { nav.navigate(toolRoute(it)) })
+    fun goTab(tab: String) = nav.navigate(tab) {
+        popUpTo(Routes.TOOLS) { saveState = true }
+        launchSingleTop = true
+        restoreState = true
+    }
+    val startScan = rememberScanLauncher { uris ->
+        if (uris.isNotEmpty()) { app.pendingScan = uris; nav.navigate(Routes.SCAN) }
+    }
+    fun openTool(tool: Tool, uris: List<Uri> = emptyList()) {
+        if (tool == Tool.SCAN) { if (uris.isEmpty()) startScan() else { app.pendingScan = uris; nav.navigate(Routes.SCAN) }; return }
+        app.handOff(uris)
+        nav.navigate(Routes.tool(tool))
+    }
+    fun showTask(id: String) = nav.navigate(Routes.task(id)) { popUpTo(Routes.TOOLS) }
+    fun readText(file: File, name: String) {
+        app.start(onStarted = { id -> nav.navigate(Routes.reader(id)) }) { stage ->
+            ExtractTextSpec(Tool.PDF_TO_TEXT.name, "Read $name", stage.stage(file, name), OcrMode.AUTO.name, app.settings.ocrLanguage.value.name, TextFormat.READER.name, FileStore.baseName(name))
         }
-        composable("tool/{name}") { entry ->
-            val tool = Tool.valueOf(entry.arguments?.getString("name") ?: return@composable)
-            val application = LocalContext.current.applicationContext as Application
-            val vm: ToolViewModel = viewModel(key = tool.name) { ToolViewModel(application, tool) }
-            ConsumeIncoming(app, vm)
-            ToolScreen(tool, app, vm, onBack = { nav.popBackStack() })
-        }
-        composable(RESULT) {
-            val result = app.lastResult
-            if (result == null) {
-                LaunchedEffect(Unit) { nav.popBackStack(HOME, inclusive = false) }
-            } else {
-                ResultScreen(result, app.fileStore, onDone = { nav.popBackStack(HOME, inclusive = false) })
+    }
+
+    LaunchedEffect(openTask) { openTask?.let { nav.navigate(Routes.task(it)); app.requestOpenTask(null) } }
+
+    val tabs = listOf(
+        Tab(Routes.TOOLS, "Tools", Icons.Outlined.Apps, Icons.Filled.Apps),
+        Tab(Routes.FILES, "Files", Icons.Outlined.Folder, Icons.Filled.Folder),
+        Tab(null, "Scan", Icons.Outlined.DocumentScanner, Icons.Outlined.DocumentScanner),
+        Tab(Routes.TASKS, "Tasks", Icons.Outlined.TaskAlt, Icons.Filled.TaskAlt),
+        Tab(Routes.SETTINGS, "Settings", Icons.Outlined.Settings, Icons.Filled.Settings),
+    )
+
+    Scaffold(
+        bottomBar = {
+            if (route in Routes.tabs) {
+                NavigationBar {
+                    tabs.forEach { tab ->
+                        if (tab.route == null) {
+                            // Centre scan button: launches the camera scanner directly.
+                            NavigationBarItem(
+                                selected = false, onClick = startScan,
+                                icon = {
+                                    Surface(shape = RoundedCornerShape(16.dp), color = MaterialTheme.colorScheme.primary, modifier = Modifier.size(width = 56.dp, height = 40.dp)) {
+                                        Box(contentAlignment = Alignment.Center) { Icon(tab.icon, null, tint = MaterialTheme.colorScheme.onPrimary) }
+                                    }
+                                },
+                                label = { Text(tab.label) },
+                                modifier = Modifier.semantics { contentDescription = "Scan a document with the camera" },
+                            )
+                        } else {
+                            val selected = route == tab.route
+                            NavigationBarItem(
+                                selected = selected, onClick = { goTab(tab.route) },
+                                icon = {
+                                    if (tab.route == Routes.TASKS && running > 0) {
+                                        BadgedBox(badge = { Badge { Text("$running") } }) { Icon(if (selected) tab.selectedIcon else tab.icon, null) }
+                                    } else Icon(if (selected) tab.selectedIcon else tab.icon, null)
+                                },
+                                label = { Text(tab.label) },
+                                modifier = if (tab.route == Routes.TASKS && running > 0) Modifier.semantics { contentDescription = "Tasks, $running running" } else Modifier,
+                            )
+                        }
+                    }
+                }
+            }
+        },
+    ) { outer ->
+        NavHost(nav, startDestination = Routes.TOOLS, modifier = Modifier.padding(bottom = outer.calculateBottomPadding()).consumeWindowInsets(outer)) {
+            composable(Routes.TOOLS) { HomeScreen(tasks, onOpenTool = { openTool(it) }, onOpenTask = { nav.navigate(Routes.task(it)) }) }
+            composable(Routes.FILES) {
+                FilesScreen(app, onOpenPdf = { uri, name -> nav.navigate(Routes.viewer(uri, name)) }, onUseTool = { tool, uri -> openTool(tool, listOf(uri)) })
+            }
+            composable(Routes.TASKS) { TasksScreen(app) { nav.navigate(Routes.task(it)) } }
+            composable(Routes.SETTINGS) { SettingsScreen(app, onPrivacy = { nav.navigate(Routes.PRIVACY) }, onLicenses = { nav.navigate(Routes.LICENSES) }) }
+            composable(Routes.PRIVACY) { PrivacyScreen { nav.popBackStack() } }
+            composable(Routes.LICENSES) { LicensesScreen { nav.popBackStack() } }
+            composable(Routes.SCAN) { ScanReviewScreen(app, onBack = { nav.popBackStack() }, onStarted = ::showTask) }
+            composable("tool/{name}") { entry ->
+                val tool = Tool.valueOf(entry.arguments?.getString("name") ?: return@composable)
+                val application = LocalContext.current.applicationContext as Application
+                val vm: ToolViewModel = viewModel(key = tool.name) { ToolViewModel(application, tool) }
+                ConsumeHandoff(app, vm)
+                val host = remember(tool) { ToolHost(app, onBack = { nav.popBackStack() }, onStarted = ::showTask) }
+                ToolScreen(tool, host, vm)
+            }
+            composable("task/{id}") { entry ->
+                val id = entry.arguments?.getString("id") ?: return@composable
+                TaskDetailScreen(
+                    app, id, onBack = { nav.popBackStack() },
+                    onOpenPdf = { nav.navigate(Routes.viewer(Uri.parse(it.uri), it.name)) },
+                    onRead = { nav.navigate(Routes.reader(it)) },
+                )
+            }
+            composable("reader/{id}") { entry -> ReaderScreen(app, entry.arguments?.getString("id") ?: return@composable) { nav.popBackStack() } }
+            composable(
+                "viewer?uri={uri}&name={name}",
+                arguments = listOf(navArgument("uri") { type = NavType.StringType }, navArgument("name") { type = NavType.StringType; defaultValue = "Document.pdf" }),
+            ) { entry ->
+                val uri = Uri.parse(entry.arguments?.getString("uri") ?: return@composable)
+                ViewerScreen(
+                    uri, entry.arguments?.getString("name") ?: "Document.pdf",
+                    onBack = { nav.popBackStack() },
+                    onUseTool = { tool, file -> openTool(tool, listOf(Uri.fromFile(file))) },
+                    onReadText = { file, name -> readText(file, name) },
+                )
             }
         }
     }
 
-    when (val state = job) {
-        is JobState.Running -> ProgressDialog(state.title, state.fraction, state.message, onCancel = app::cancel)
-        is JobState.Finished -> LaunchedEffect(state) {
-            app.acknowledge()
-            nav.navigate(RESULT) { launchSingleTop = true }
+    // "Open with" / "Share to" chooser.
+    incoming?.let { files ->
+        var pickTool by remember(files) { mutableStateOf(false) }
+        val first = files.uris.first()
+        val name = files.names.firstOrNull() ?: "Document"
+        if (pickTool) {
+            val tools = when (files.kind) {
+                FileKind.PDF -> if (files.uris.size > 1) listOf(Tool.MERGE) + Tool.forPdf.filter { it != Tool.MERGE } else Tool.forPdf
+                FileKind.IMAGE -> listOf(Tool.IMAGES_TO_PDF, Tool.SCAN)
+                FileKind.OFFICE -> Tool.entries.filter { it.input == ToolInput.OFFICE }
+                FileKind.OTHER -> emptyList()
+            }
+            ToolPickerDialog("Choose a tool", tools, { app.dismissIncoming() }) { tool -> app.dismissIncoming(); openTool(tool, files.uris) }
+        } else {
+            AlertDialog(
+                onDismissRequest = { app.dismissIncoming() },
+                title = { Text(if (files.uris.size == 1) name else "${files.uris.size} files received") },
+                text = {
+                    Text(
+                        when (files.kind) {
+                            FileKind.PDF -> "Read it now, or choose a tool to work on it."
+                            FileKind.IMAGE -> "Turn the photos into a PDF, or clean them up like a scan."
+                            FileKind.OFFICE -> "Convert this document to PDF on your phone."
+                            FileKind.OTHER -> "This file type isn't supported."
+                        },
+                    )
+                },
+                confirmButton = {
+                    Column(horizontalAlignment = Alignment.End) {
+                        when (files.kind) {
+                            FileKind.PDF -> if (files.uris.size == 1) TextButton(onClick = { app.dismissIncoming(); nav.navigate(Routes.viewer(first, name)) }) { Text("Read / preview") }
+                            FileKind.IMAGE -> TextButton(onClick = { app.dismissIncoming(); openTool(Tool.IMAGES_TO_PDF, files.uris) }) { Text("Images to PDF") }
+                            FileKind.OFFICE -> {
+                                val ext = name.substringAfterLast('.', "").lowercase()
+                                val tool = when { ext.startsWith("ppt") -> Tool.PPT_TO_PDF; ext.startsWith("xls") -> Tool.EXCEL_TO_PDF; else -> Tool.WORD_TO_PDF }
+                                TextButton(onClick = { app.dismissIncoming(); openTool(tool, listOf(first)) }) { Text("Convert to PDF") }
+                                TextButton(onClick = { app.dismissIncoming(); openExternally(context, first, OutputStore.guessMime(name)) }) { Text("Open with another app") }
+                            }
+                            FileKind.OTHER -> Unit
+                        }
+                        if (files.kind != FileKind.OTHER && files.kind != FileKind.OFFICE) TextButton(onClick = { pickTool = true }) { Text("Use a tool…") }
+                    }
+                },
+                dismissButton = { TextButton(onClick = { app.dismissIncoming() }) { Text("Cancel") } },
+            )
         }
-        is JobState.Failed -> AlertDialog(
-            onDismissRequest = app::acknowledge,
-            title = { Text("Couldn't finish") },
-            text = { Text(state.message) },
-            confirmButton = { TextButton(onClick = app::acknowledge) { Text("OK") } },
+    }
+    startError?.let { message ->
+        AlertDialog(
+            onDismissRequest = app::clearStartError,
+            title = { Text("Couldn't start") },
+            text = { Text(message) },
+            confirmButton = { TextButton(onClick = app::clearStartError) { Text("OK") } },
         )
-        JobState.Idle -> Unit
     }
 }
 
 @Composable
-private fun ToolScreen(tool: Tool, app: AppViewModel, vm: ToolViewModel, onBack: () -> Unit) {
+private fun ToolScreen(tool: Tool, host: ToolHost, vm: ToolViewModel) {
     when (tool) {
-        Tool.ORGANIZE -> OrganizeScreen(app, vm, onBack)
-        Tool.MERGE -> MergeScreen(app, vm, onBack)
-        Tool.SPLIT -> SplitScreen(app, vm, onBack)
-        Tool.REMOVE_PAGES, Tool.EXTRACT_PAGES, Tool.ROTATE -> PageSelectScreen(app, vm, tool, onBack)
-        Tool.COMPRESS -> CompressScreen(app, vm, onBack)
-        Tool.IMAGES_TO_PDF -> ImagesToPdfScreen(app, vm, onBack)
-        Tool.PDF_TO_WORD, Tool.PDF_TO_TEXT -> ExtractTextScreen(app, vm, tool, onBack)
-        Tool.PDF_TO_PPT -> PdfToPowerPointScreen(app, vm, onBack)
-        Tool.PDF_TO_IMAGES -> PdfToImagesScreen(app, vm, onBack)
-        Tool.PAGE_NUMBERS -> PageNumbersScreen(app, vm, onBack)
-        Tool.WATERMARK -> WatermarkScreen(app, vm, onBack)
-        Tool.PROTECT -> ProtectScreen(app, vm, onBack)
-        Tool.UNLOCK -> UnlockScreen(app, vm, onBack)
+        Tool.ORGANIZE -> OrganizeScreen(host, vm)
+        Tool.MERGE -> MergeScreen(host, vm)
+        Tool.SPLIT -> SplitScreen(host, vm)
+        Tool.REMOVE_PAGES, Tool.EXTRACT_PAGES, Tool.ROTATE -> PageSelectScreen(host, vm, tool)
+        Tool.COMPARE -> CompareScreen(host, vm)
+        Tool.COMPRESS -> CompressScreen(host, vm)
+        Tool.OCR_PDF -> OcrPdfScreen(host, vm)
+        Tool.REPAIR -> RepairScreen(host, vm)
+        Tool.SCAN -> Unit // opened through the scanner, never as a tool screen
+        Tool.IMAGES_TO_PDF -> ImagesToPdfScreen(host, vm)
+        Tool.WORD_TO_PDF, Tool.PPT_TO_PDF, Tool.EXCEL_TO_PDF -> OfficeToPdfScreen(host, vm, tool)
+        Tool.PDF_TO_TEXT, Tool.PDF_TO_WORD -> ExtractTextScreen(host, vm, tool)
+        Tool.PDF_TO_PPT -> PdfToPowerPointScreen(host, vm)
+        Tool.PDF_TO_EXCEL -> PdfToExcelScreen(host, vm)
+        Tool.PDF_TO_IMAGES -> PdfToImagesScreen(host, vm)
+        Tool.PDF_TO_PDFA -> PdfAScreen(host, vm)
+        Tool.EDIT_PDF, Tool.SIGN -> EditorScreen(host, vm, tool)
+        Tool.FILL_FORM -> FillFormScreen(host, vm)
+        Tool.PAGE_NUMBERS -> PageNumbersScreen(host, vm)
+        Tool.WATERMARK -> WatermarkScreen(host, vm)
+        Tool.CROP -> CropScreen(host, vm)
+        Tool.PROTECT -> ProtectScreen(host, vm)
+        Tool.UNLOCK -> UnlockScreen(host, vm)
+        Tool.REDACT -> RedactScreen(host, vm)
+        Tool.METADATA -> MetadataScreen(host, vm)
     }
 }

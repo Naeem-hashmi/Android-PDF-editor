@@ -34,6 +34,8 @@ private val Light = lightColorScheme(
     surfaceVariant = Color(0xFFF5DDDA),
     onSurfaceVariant = Color(0xFF534341),
     outline = Color(0xFF857371),
+    surfaceContainerHigh = Color(0xFFF9EBE9),
+    surfaceContainer = Color(0xFFFCF0EE),
 )
 
 private val Dark = darkColorScheme(
@@ -56,6 +58,8 @@ private val Dark = darkColorScheme(
     surfaceVariant = Color(0xFF534341),
     onSurfaceVariant = Color(0xFFD8C2BF),
     outline = Color(0xFFA08C8A),
+    surfaceContainerHigh = Color(0xFF2B2224),
+    surfaceContainer = Color(0xFF221B1D),
 )
 
 private val AppTypography = Typography().let { t ->

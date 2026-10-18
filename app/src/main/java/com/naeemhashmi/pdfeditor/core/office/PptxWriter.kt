@@ -2,13 +2,21 @@ package com.naeemhashmi.pdfeditor.core.office
 
 import java.io.File
 
-/** One slide: a page image and the size of the page it came from, in PDF points. */
-data class SlideImage(val jpeg: File, val widthPt: Float, val heightPt: Float)
+/** A text box on a slide; position and size in PDF points from the page's top-left corner. */
+data class SlideText(
+    val text: String, val x: Float, val y: Float, val width: Float, val height: Float,
+    val fontSizePt: Float, val bold: Boolean, val rtl: Boolean,
+    /** White background so the box hides the scanned words underneath. */
+    val whiteFill: Boolean,
+)
+
+/** One slide: a page image, the page size in PDF points, and optional editable text boxes. */
+data class SlideContent(val background: File, val widthPt: Float, val heightPt: Float, val texts: List<SlideText> = emptyList())
 
 /**
- * Writes a PowerPoint deck (.pptx) with one picture slide per PDF page. Slide size follows the
- * first page, and every page image is centred and scaled to fit, so the deck looks exactly like
- * the PDF. Written by hand as Office Open XML; no Office library needed.
+ * Writes a PowerPoint deck (.pptx) with one slide per PDF page: the page image (centred and
+ * scaled to fit) plus any editable text boxes. Slide size follows the first page. Written by
+ * hand as Office Open XML; no Office library needed.
  */
 object PptxWriter {
 
@@ -18,7 +26,7 @@ object PptxWriter {
     private const val R = "http://schemas.openxmlformats.org/officeDocument/2006/relationships"
     private const val REL = "http://schemas.openxmlformats.org/officeDocument/2006/relationships"
 
-    fun write(slides: List<SlideImage>, output: File) {
+    fun write(slides: List<SlideContent>, output: File) {
         require(slides.isNotEmpty()) { "Nothing to put on slides" }
         val first = slides.first()
         val cx = (first.widthPt * EMU_PER_POINT).toLong().coerceIn(914_400L, 51_206_400L)
@@ -58,7 +66,7 @@ object PptxWriter {
 
             slides.forEachIndexed { i, slide ->
                 val n = i + 1
-                pkg.binary("ppt/media/image$n.jpeg", slide.jpeg)
+                pkg.binary("ppt/media/image$n.jpeg", slide.background)
                 pkg.xml("ppt/slides/slide$n.xml", slideXml(n, slide, cx, cy))
                 pkg.xml(
                     "ppt/slides/_rels/slide$n.xml.rels",
@@ -71,7 +79,7 @@ object PptxWriter {
         }
     }
 
-    private fun slideXml(n: Int, slide: SlideImage, cx: Long, cy: Long): String {
+    private fun slideXml(n: Int, slide: SlideContent, cx: Long, cy: Long): String {
         // Fit the page inside the slide, preserving its aspect ratio.
         val scale = minOf(cx / slide.widthPt.toDouble(), cy / slide.heightPt.toDouble())
         val w = (slide.widthPt * scale).toLong()
@@ -85,7 +93,26 @@ object PptxWriter {
             "<p:cNvPicPr><a:picLocks noChangeAspect=\"1\"/></p:cNvPicPr><p:nvPr/></p:nvPicPr>" +
             "<p:blipFill><a:blip r:embed=\"rId2\"/><a:stretch><a:fillRect/></a:stretch></p:blipFill>" +
             "<p:spPr><a:xfrm><a:off x=\"$x\" y=\"$y\"/><a:ext cx=\"$w\" cy=\"$h\"/></a:xfrm><a:prstGeom prst=\"rect\"><a:avLst/></a:prstGeom></p:spPr>" +
-            "</p:pic></p:spTree></p:cSld><p:clrMapOvr><a:masterClrMapping/></p:clrMapOvr></p:sld>"
+            "</p:pic>" +
+            slide.texts.mapIndexed { i, t -> textBox(i + 3, t, scale, x, y) }.joinToString("") +
+            "</p:spTree></p:cSld><p:clrMapOvr><a:masterClrMapping/></p:clrMapOvr></p:sld>"
+    }
+
+    private fun textBox(id: Int, t: SlideText, scale: Double, offX: Long, offY: Long): String {
+        val x = offX + (t.x * scale).toLong()
+        val y = offY + (t.y * scale).toLong()
+        val w = (t.width * scale).toLong().coerceAtLeast(12_700)
+        val h = (t.height * scale).toLong().coerceAtLeast(12_700)
+        // Font size scales with the slide too (scale is EMU per point; 12,700 EMU = 1 pt).
+        val size = (t.fontSizePt * scale / EMU_PER_POINT * 100).toInt().coerceIn(100, 400_000)
+        val fill = if (t.whiteFill) "<a:solidFill><a:srgbClr val=\"FFFFFF\"/></a:solidFill>" else "<a:noFill/>"
+        val pPr = if (t.rtl) "<a:pPr algn=\"r\" rtl=\"1\"/>" else ""
+        val lang = if (t.rtl) "ur-PK" else "en-US"
+        return "<p:sp><p:nvSpPr><p:cNvPr id=\"$id\" name=\"Text $id\"/><p:cNvSpPr txBox=\"1\"/><p:nvPr/></p:nvSpPr>" +
+            "<p:spPr><a:xfrm><a:off x=\"$x\" y=\"$y\"/><a:ext cx=\"$w\" cy=\"$h\"/></a:xfrm><a:prstGeom prst=\"rect\"><a:avLst/></a:prstGeom>$fill</p:spPr>" +
+            "<p:txBody><a:bodyPr wrap=\"none\" lIns=\"0\" tIns=\"0\" rIns=\"0\" bIns=\"0\" anchor=\"ctr\"><a:normAutofit/></a:bodyPr><a:lstStyle/>" +
+            "<a:p>$pPr<a:r><a:rPr lang=\"$lang\" sz=\"$size\"${if (t.bold) " b=\"1\"" else ""} dirty=\"0\"/><a:t>${t.text.xmlEscape()}</a:t></a:r></a:p>" +
+            "</p:txBody></p:sp>"
     }
 
     private fun presentation(count: Int, cx: Long, cy: Long): String =

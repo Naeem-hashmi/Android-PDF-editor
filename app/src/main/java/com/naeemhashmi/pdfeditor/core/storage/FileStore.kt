@@ -1,4 +1,4 @@
-package com.naeemhashmi.pdfeditor.core.files
+package com.naeemhashmi.pdfeditor.core.storage
 
 import android.content.Context
 import android.net.Uri

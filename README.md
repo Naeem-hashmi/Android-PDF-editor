@@ -1,81 +1,112 @@
-# PDF Editor for Android
+# Kaghaz – PDF tools for Android
 
-An iLovePDF-style PDF toolkit as a **fully native Android app** (Kotlin + Jetpack Compose, Material 3).
-Every tool runs **on the phone**. The app has **no internet permission**, so documents never leave the device.
-It is built to be **screen-reader (TalkBack) friendly** from the start.
+*Kaghaz (کاغذ) means "paper". It is a working name, set in one place (`app/src/main/res/values/strings.xml`),
+and the output folder follows it.*
 
-## Tools in this version (0.1.0)
+An iLovePDF-style PDF toolkit as a **fully native Android app** (Kotlin, Jetpack Compose, Material 3).
+Every tool runs **on the phone**: the app has **no internet permission**. It is designed to be
+**screen-reader (TalkBack) friendly** throughout.
 
-| Group | Tool | What it does |
-|---|---|---|
-| Organize | **Organize PDF** | Page grid with long-press **drag-and-drop**; rotate, duplicate, delete pages; insert blank pages, pages from other PDFs, or images |
-| | **Merge PDF** | Combine many PDFs, drag to set order (keeps bookmarks/forms where possible) |
-| | **Split PDF** | By ranges (`1-3, 5, 8-`), every N pages, or every page |
-| | **Remove pages** / **Extract pages** | Pick pages visually or by typing ranges; extract to one PDF or one per page |
-| Optimize | **Compress PDF** | Extreme / Recommended / Less. Re-encodes and downsizes images, Flate-compresses streams, never makes a file bigger |
-| Convert to PDF | **Images to PDF** | Photo picker or files; reorder, rotate; A4 / Letter / same-as-image; orientation; margins; EXIF-aware |
-| Convert from PDF | **PDF to Word** | Editable `.docx` with headings, paragraphs, bold, page breaks; Urdu paragraphs right-to-left |
-| | **PDF to Text** | `.txt` or Markdown `.md` |
-| | **PDF to PowerPoint** | `.pptx`, one slide per page, looks exactly like the PDF |
-| | **PDF to JPG** | JPG or PNG at 72 / 150 / 300 DPI |
-| Edit | **Rotate PDF** | Selected or all pages |
-| | **Page numbers** | 6 positions, 4 formats, start number, size; correct on rotated pages |
-| | **Watermark** | Text, position (diagonal/center/top/bottom), color, size, opacity |
-| Security | **Protect PDF** | AES-256 password, optional print permission |
-| | **Unlock PDF** | Remove password/restrictions with the known password |
+## App structure
 
-Also included: “Open with” and “Share to” for PDFs and images, and a result screen with **Open / Share / Save** (single file or all files to a folder).
+**Bottom navigation:** Tools · Files · **Scan** (centre button) · Tasks · Settings
 
-## How text extraction works (PDF to Word / Text)
+* **Tools**: 31 tools in six groups, with search, plus the tasks currently running.
+* **Files**: a small file manager. It has three sources:
+  * files this app saved;
+  * recently opened files;
+  * every document on the phone (needs optional *All files access*, Android 11+).
+  You can filter by type and folder, sort, search, open, share, rename, delete, or send a file to a tool.
+* **Scan**: Google's on-device document scanner, with automatic edges, crop and stain/finger removal. It is followed by a review screen with clean-up filters (Original, Auto enhance, Clean paper, Grayscale, Black & white), rotate, reorder and delete. You save as a PDF, a searchable PDF (OCR) or JPG images. Without Google Play services the app falls back to the plain camera.
+* **Tasks**: every job runs in the background (WorkManager + a progress notification) and keeps going if you leave the app.
+  * Filter tasks by status or tool, and search them.
+  * Retry failed tasks, cancel running ones.
+  * Each finished task offers Open / Share for its files.
+* **Settings**:
+  * theme and wallpaper colours;
+  * default OCR language and Accurate mode;
+  * storage location, All files access, notifications;
+  * clearing the task history;
+  * privacy policy and licences.
 
-Each page is classified first:
+Results are saved automatically to **`Documents/Kaghaz/<tool folder>`**, for example `Documents/Kaghaz/Compressed`. They stay there if the app is uninstalled. Temporary working copies live in app-private storage and are cleaned up automatically.
 
-* **Digital page** (has stored text): PdfBox reads every character with font size and weight. Lines are grouped into headings and paragraphs by font-size changes and line gaps, and hyphenated words are re-joined. The result is exact.
-* **Scanned page** (only an image): the page is rendered at 300 DPI and read with **on-device OCR**:
-  * English: **Google ML Kit** Text Recognition (bundled model, offline).
-  * Urdu, and English + Urdu: **Tesseract** (`urd` best model + `eng`), shipped inside the APK. ML Kit does not support Arabic script.
+## Tools
 
-“Detect automatically” OCRs only the scanned pages. You can also force OCR on every page, or turn it off.
+| Group | Tools |
+|---|---|
+| Organize | Organize PDF (tap page → full-screen preview, long-press drag, select button, rotate/duplicate/delete, add blank/PDF/photo pages) · Merge · Split · Remove pages · Extract pages · Compare PDF (visual + word diff report) |
+| Optimize | Compress (3 levels) · OCR PDF (invisible text layer → searchable, TalkBack-readable) · Repair PDF |
+| Convert to PDF | Scan to PDF · Images to PDF (photo picker, filters, reorder with drag or Up/Down/More) · Word to PDF · PowerPoint to PDF · Excel to PDF |
+| Convert from PDF | Read & extract text (in-app reader, page by page, editable, save as TXT/DOCX/MD) · PDF to Word · PDF to PowerPoint (editable text boxes or exact pictures) · PDF to Excel (table detection) · PDF to JPG/PNG · PDF to PDF/A |
+| Edit & sign | Edit PDF (text, images, pen, highlighter, box, oval, line, arrow, undo/redo) · Sign PDF (draw, type or reuse a signature) · Fill forms · Rotate · Page numbers (incl. Urdu numbering) · Watermark (English or Urdu) · Crop (with auto-detect) |
+| Security | Protect (AES-256) · Unlock · Redact (true redaction, with find-text) · Document properties (edit or strip metadata) |
+
+**PDF viewer**:
+* continuous page-by-page scrolling, two-finger zoom, go to page and text search;
+* rename, share, and open with another app;
+* **Read text**, and **Use a tool…** for every PDF tool.
+
+**Open with / Share to**: PDFs offer *Read / preview* or *Use a tool*; photos offer *Images to PDF* or scan clean-up; Word/PowerPoint/Excel files offer *Convert to PDF*.
+
+**Leaving with unsaved work** (back button, gesture or arrow) asks *Discard your changes?* first.
+
+## Text extraction and OCR
+
+* **Digital pages**: exact text with headings, paragraphs, positions (used for editable PowerPoint and Excel tables).
+* **Scanned pages**: rendered at 300 DPI (400 DPI for Urdu in Accurate mode), straightened (deskew), then read.
+  * **English**: the paper is also cleaned up, then Google ML Kit reads it.
+  * **Urdu**: Tesseract `urd` reads it.
+  * **English + Urdu**: Tesseract `urd` for the Urdu, with English lines taken from ML Kit.
+* Words with low confidence are highlighted in the reader so you can fix them.
+* Urdu accuracy is measured in [`docs/URDU_OCR.md`](docs/URDU_OCR.md): Naskh is under 1% character error, but Nastaliq is about 20%. That document includes the plan to fine-tune a Nastaliq model.
 
 ## Accessibility
-
-* Every drag gesture has a TalkBack equivalent. In the page actions menu: *Move earlier / later / to start / to end, Rotate, Duplicate, Delete*. In file lists: *Move up / down / to top / to bottom, Remove*. Moves are announced (“Moved to position 3 of 12”).
-* Pages describe themselves: “Page 2 of 8, originally page 5, rotated 90 degrees, Selected”.
-* Pages can also be selected by typing ranges, which is faster than tapping on long documents.
-* Option chips are exposed as radio buttons with selected state. Headings are marked for heading navigation.
-* Progress is a polite live region (“Page 3 of 10 done · 30%”) with a real progress range.
-* Touch targets are at least 48 dp. Colors meet WCAG AA in light and dark themes. Dynamic color is used on Android 12+.
+* Every drag has a TalkBack action: pages offer move, select, rotate, duplicate and delete; list rows offer move up/down/top/bottom, preview, rotate and remove. Moves are announced.
+* Double-tapping a page with TalkBack opens its preview. Pages describe themselves ("Page 2 of 8, originally page 5, rotated 90 degrees, Selected").
+* The editor lets you add, move and resize items with buttons, not only by drawing. Signatures can be typed.
+* Option chips are radio buttons, headings are marked, and progress is announced through live regions.
+* Touch targets are at least 48 dp. Colours meet AA contrast in light and dark themes.
 
 ## Build and test
 
-Requirements: JDK 17+ and the Android SDK (platform 36).
+Requirements: JDK 17+ and the Android SDK (platform 36). minSdk 29 (Android 10), targetSdk 36.
 
 ```bash
-./gradlew assembleDebug          # app/build/outputs/apk/debug/app-arm64-v8a-debug.apk, …
-./gradlew assembleRelease        # minified, per-ABI APKs (signed with the debug key for testing)
-./gradlew testDebugUnitTest      # 40 JVM/Robolectric tests: engine, conversions, accessibility, screenshots
+./gradlew assembleDebug            # per-ABI APKs in app/build/outputs/apk/debug/
+./gradlew assembleRelease          # minified (signed with the debug key for testing)
+./gradlew testDebugUnitTest        # 69 Robolectric tests
 ./gradlew lintDebug
 ```
 
-Screenshot tests write PNGs of key screens to `app/build/screenshots/`.
-Generated Office files from tests are written to `app/build/test-office-output/`.
+* Screenshots of key screens are written to `app/build/screenshots/`.
+* Office files and page renders from the tests are written to `app/build/test-office-output/`.
+* `tools/ocr-benchmark/` reproduces the Urdu OCR measurements.
 
-Before publishing to Google Play, replace the release `signingConfig` in `app/build.gradle.kts` with your own upload key.
+Before publishing, see [`docs/PLAY_STORE.md`](docs/PLAY_STORE.md) (signing, Data safety, foreground service and All files access declarations) and [`docs/PRIVACY_POLICY.md`](docs/PRIVACY_POLICY.md).
 
 ## Project layout
 
 ```
 app/src/main/java/com/naeemhashmi/pdfeditor/
-  core/pdf       PdfEngine (merge, assemble, split, numbers, watermark, protect/unlock), PdfCompressor
-  core/render    PdfPageRenderer (Android PdfRenderer) + thumbnail cache
-  core/text      Digital text extraction and layout grouping
-  core/ocr       ML Kit (English) and Tesseract (Urdu) OCR engines
-  core/office    DOCX / PPTX / TXT writers (hand-written Office Open XML)
-  core/convert   PdfConverter: digital-vs-scanned pipeline, PDF to images and PowerPoint
-  core/files     FileStore: SAF import/export, FileProvider sharing
-  ui/            Compose screens, navigation, theme, accessible components
+  core/pdf       PdfEngine, compressor, editor, forms, crop/redact/repair/PDF-A/metadata/compare, text layer, stamps
+  core/office    DOCX/PPTX/XLSX/TXT writers; Word/PowerPoint/Excel → PDF renderers
+  core/ocr       ML Kit, Tesseract and hybrid OCR engines
+  core/image     Scan filters and deskew
+  core/text      Text extraction with layout, table detection
+  core/convert   PDF → text / Word / PowerPoint / Excel / images / searchable PDF
+  core/tasks     Task specs, persistent task list, WorkManager worker, notifications, runner
+  core/storage   MediaStore output (Documents/Kaghaz), file import, recent files, settings
+  core/reader    Page-by-page text store for the reader
+  ui/            Compose screens: tools, files, viewer, reader, scan, tasks, settings, editor…
 ```
 
-Libraries: PdfBox-Android (Apache 2.0), Google ML Kit Text Recognition, Tesseract4Android (Apache 2.0), sh.calvin.reorderable (Apache 2.0), Jetpack Compose. No AGPL dependencies.
+Libraries:
+* PdfBox-Android (Apache 2.0)
+* Google ML Kit Text Recognition and Document Scanner
+* Tesseract4Android (Apache 2.0)
+* Noto fonts (OFL)
+* sh.calvin.reorderable (Apache 2.0)
+* Jetpack Compose, WorkManager, kotlinx.serialization
 
-See [`docs/RESEARCH.md`](docs/RESEARCH.md) for the research behind these choices and the full roadmap.
+There are no AGPL dependencies.

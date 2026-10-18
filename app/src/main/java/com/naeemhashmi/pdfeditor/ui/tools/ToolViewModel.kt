@@ -5,15 +5,20 @@ import android.net.Uri
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateListOf
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.mutableIntStateOf
+import com.naeemhashmi.pdfeditor.core.tasks.BoxDto
+import com.naeemhashmi.pdfeditor.core.tasks.EditItem
 import androidx.compose.runtime.setValue
 import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope
 import com.naeemhashmi.pdfeditor.PdfEditorApp
-import com.naeemhashmi.pdfeditor.core.files.PickedFile
+import com.naeemhashmi.pdfeditor.core.storage.PickedFile
 import com.naeemhashmi.pdfeditor.core.pdf.ImagesToPdfOptions
 import com.naeemhashmi.pdfeditor.core.pdf.PageRanges
 import com.naeemhashmi.pdfeditor.core.pdf.PageSize
-import com.naeemhashmi.pdfeditor.core.pdf.PageSpec
+import com.naeemhashmi.pdfeditor.core.pdf.ImageInput
+import com.naeemhashmi.pdfeditor.core.tasks.PageDto
+import com.naeemhashmi.pdfeditor.core.image.ImageFilter
 import com.naeemhashmi.pdfeditor.core.pdf.PdfEngine
 import com.naeemhashmi.pdfeditor.core.pdf.normalizeRotation
 import com.naeemhashmi.pdfeditor.core.render.PdfPageRenderer
@@ -26,7 +31,7 @@ import java.util.concurrent.atomic.AtomicLong
 
 data class PdfItem(val id: Long, val picked: PickedFile, val pageCount: Int, val locked: Boolean)
 
-data class ImageItem(val id: Long, val picked: PickedFile, val rotation: Int = 0)
+data class ImageItem(val id: Long, val picked: PickedFile, val rotation: Int = 0, val filter: ImageFilter = ImageFilter.ORIGINAL)
 
 /** One tile in a page grid. [source] is -1 for an inserted blank page. */
 data class PageItem(
@@ -54,6 +59,10 @@ class ToolViewModel(application: Application, val tool: Tool) : AndroidViewModel
     private val renderers = mutableMapOf<Int, PdfPageRenderer>()
 
     var importing by mutableStateOf(false)
+        private set
+
+    /** Word / PowerPoint / Excel input for the "… to PDF" tools. */
+    var office by mutableStateOf<PickedFile?>(null)
         private set
 
     /** One-off message for the snackbar (TalkBack announces it). */
@@ -108,12 +117,25 @@ class ToolViewModel(application: Application, val tool: Tool) : AndroidViewModel
             importing = true
             try {
                 val item = withContext(Dispatchers.Default) {
-                    val images = uris.map { store.import(it).file to 0 }
+                    val images = uris.map { ImageInput(store.import(it).file) }
                     val out = store.newTempFile(".pdf")
                     PdfEngine.imagesToPdf(images, out, ImagesToPdfOptions(pageSize = PageSize.A4, marginPt = 0f))
                     PdfItem(ids.incrementAndGet(), PickedFile(out, "Added images", out.length()), images.size, locked = false)
                 }
                 addSource(item, addPages = true)
+            } catch (e: Throwable) {
+                message = e.toUserMessage()
+            } finally {
+                importing = false
+            }
+        }
+    }
+
+    fun importOffice(uri: Uri) {
+        viewModelScope.launch {
+            importing = true
+            try {
+                office = withContext(Dispatchers.IO) { store.import(uri) }
             } catch (e: Throwable) {
                 message = e.toUserMessage()
             } finally {
@@ -139,7 +161,7 @@ class ToolViewModel(application: Application, val tool: Tool) : AndroidViewModel
         }
     }
 
-    private fun usesPages() = tool in setOf(Tool.ORGANIZE, Tool.REMOVE_PAGES, Tool.EXTRACT_PAGES, Tool.ROTATE)
+    private fun usesPages() = tool in setOf(Tool.ORGANIZE, Tool.REMOVE_PAGES, Tool.EXTRACT_PAGES, Tool.ROTATE, Tool.CROP, Tool.REDACT, Tool.EDIT_PDF, Tool.SIGN)
 
     private fun clearAll() {
         pdfs.clear()
@@ -227,12 +249,35 @@ class ToolViewModel(application: Application, val tool: Tool) : AndroidViewModel
         return w.toFloat() to h.toFloat()
     }
 
-    suspend fun pageSpecs(items: List<PageItem> = pages.toList()): List<PageSpec> {
+    /** Pages as task data. Blank pages take the size of the document's first page. */
+    suspend fun pageDtos(items: List<PageItem> = pages.toList()): List<PageDto> {
         val blank = blankPageSize()
         return items.map {
-            if (it.isBlank) PageSpec.Blank(blank.first, blank.second) else PageSpec.Source(it.source, it.pageIndex, it.rotation)
+            if (it.isBlank) PageDto(-1, 0, 0, blank.first, blank.second) else PageDto(it.source, it.pageIndex, it.rotation)
         }
     }
+
+    /** True once the user has picked files or changed something worth protecting from an accidental back. */
+    val hasWork: Boolean get() = pdfs.isNotEmpty() || images.isNotEmpty() || office != null || editItems.isNotEmpty()
+
+    fun setFilterForAll(filter: ImageFilter) {
+        for (i in images.indices) images[i] = images[i].copy(filter = filter)
+    }
+
+    // ---- Edit / Sign / Redact state ----
+
+    val editItems = mutableStateListOf<EditItem>()
+    private val redoStack = mutableListOf<EditItem>()
+    var editPage by mutableIntStateOf(0)
+    val redactBoxes = mutableStateListOf<BoxDto>()
+
+    fun addItem(item: EditItem) { editItems += item; redoStack.clear() }
+
+    fun undo() { editItems.removeLastOrNull()?.let { redoStack += it } }
+
+    fun redo() { redoStack.removeLastOrNull()?.let { editItems += it } }
+
+    val canRedo: Boolean get() = redoStack.isNotEmpty()
 
     override fun onCleared() {
         renderers.values.forEach { it.close() }

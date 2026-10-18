@@ -1,3 +1,5 @@
+@file:Suppress("DEPRECATION") // Rotate icons must not mirror in RTL: rotation direction is absolute.
+
 package com.naeemhashmi.pdfeditor.ui.tools
 
 import androidx.compose.foundation.BorderStroke
@@ -8,7 +10,6 @@ import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.lazy.grid.GridCells
 import androidx.compose.foundation.lazy.grid.GridItemSpan
 import androidx.compose.foundation.lazy.grid.LazyGridScope
@@ -20,10 +21,16 @@ import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.CheckCircle
+import androidx.compose.material.icons.outlined.Circle
+import androidx.compose.material.icons.outlined.Delete
 import androidx.compose.material.icons.outlined.DragIndicator
+import androidx.compose.material.icons.outlined.RotateLeft
+import androidx.compose.material.icons.outlined.RotateRight
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
+import androidx.compose.material3.IconToggleButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Surface
@@ -32,32 +39,35 @@ import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.semantics.CustomAccessibilityAction
+import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.customActions
 import androidx.compose.ui.semantics.onClick
-import androidx.compose.ui.semantics.selected
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.semantics.stateDescription
 import androidx.compose.ui.text.input.ImeAction
-import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.unit.dp
+import com.naeemhashmi.pdfeditor.ui.components.PagePreviewDialog
 import com.naeemhashmi.pdfeditor.ui.components.PdfThumbnail
+import com.naeemhashmi.pdfeditor.ui.components.PreviewPage
 import com.naeemhashmi.pdfeditor.ui.components.rememberAnnouncer
 import sh.calvin.reorderable.ReorderableItem
 import sh.calvin.reorderable.rememberReorderableLazyGridState
 
 /**
- * Grid of page thumbnails. Tap selects. When [reorderable], long-press and drag moves pages.
- * Every gesture has a screen-reader equivalent in the TalkBack actions menu: move earlier,
- * later, to start, to end, rotate, duplicate and delete.
+ * Grid of page thumbnails. Tap opens the full-screen preview; the round check button selects;
+ * when [reorderable], long-press and drag moves pages. Every gesture has a screen-reader
+ * equivalent in the TalkBack actions menu.
  */
 @Composable
 fun PageGrid(
@@ -69,12 +79,24 @@ fun PageGrid(
     val gridState = rememberLazyGridState()
     val announce = rememberAnnouncer()
     val haptics = LocalHapticFeedback.current
+    var previewIndex by remember { mutableStateOf<Int?>(null) }
     val reorderState = rememberReorderableLazyGridState(gridState) { from, to ->
         val fromIndex = vm.pages.indexOfFirst { it.id == from.key }
         val toIndex = vm.pages.indexOfFirst { it.id == to.key }
         if (fromIndex >= 0 && toIndex >= 0) {
             vm.move(vm.pages, fromIndex, toIndex)
             haptics.performHapticFeedback(HapticFeedbackType.SegmentFrequentTick)
+        }
+    }
+
+    fun describe(index: Int): String {
+        val item = vm.pages[index]
+        return buildString {
+            append("Page ${index + 1} of ${vm.pages.size}")
+            if (item.isBlank) append(", blank page")
+            else if (vm.pdfs.size > 1) append(", from ${vm.pdfs.getOrNull(item.source)?.picked?.displayName ?: "another file"} page ${item.pageIndex + 1}")
+            else if (item.pageIndex != index) append(", originally page ${item.pageIndex + 1}")
+            if (item.rotation != 0) append(", rotated ${item.rotation} degrees")
         }
     }
 
@@ -99,6 +121,7 @@ fun PageGrid(
                     return true
                 }
                 val actions = buildList {
+                    add(CustomAccessibilityAction(if (item.selected) "Deselect" else "Select") { vm.toggle(item.id); true })
                     if (reorderable) {
                         if (index > 0) {
                             add(CustomAccessibilityAction("Move earlier") { moveTo(index - 1) })
@@ -114,13 +137,7 @@ fun PageGrid(
                     add(CustomAccessibilityAction("Rotate right") { vm.rotate(90, item.id); announce("Rotated to ${(item.rotation + 90) % 360} degrees"); true })
                     add(CustomAccessibilityAction("Rotate left") { vm.rotate(-90, item.id); announce("Rotated to ${(item.rotation + 270) % 360} degrees"); true })
                 }
-                val description = buildString {
-                    append("Page ${index + 1} of $total")
-                    if (item.isBlank) append(", blank page")
-                    else if (vm.pdfs.size > 1) append(", from ${vm.pdfs.getOrNull(item.source)?.picked?.displayName ?: "another file"} page ${item.pageIndex + 1}")
-                    else if (item.pageIndex != index) append(", originally page ${item.pageIndex + 1}")
-                    if (item.rotation != 0) append(", rotated ${item.rotation} degrees")
-                }
+                val description = describe(index)
                 val dragModifier = if (reorderable) {
                     Modifier.longPressDraggableHandle(
                         onDragStarted = { haptics.performHapticFeedback(HapticFeedbackType.LongPress) },
@@ -132,14 +149,13 @@ fun PageGrid(
                 } else Modifier
 
                 Card(
-                    onClick = { vm.toggle(item.id) },
+                    onClick = { previewIndex = index },
                     modifier = dragModifier
                         .graphicsLayer { if (isDragging) { scaleX = 1.06f; scaleY = 1.06f } }
                         .semantics {
                             contentDescription = description
-                            selected = item.selected
                             stateDescription = if (item.selected) "Selected" else "Not selected"
-                            onClick(label = if (item.selected) "Deselect" else "Select") { vm.toggle(item.id); true }
+                            onClick(label = "Preview") { previewIndex = index; true }
                             customActions = actions
                         },
                     colors = CardDefaults.cardColors(
@@ -155,12 +171,18 @@ fun PageGrid(
                             rotation = item.rotation,
                             modifier = Modifier.fillMaxWidth().padding(6.dp),
                         )
-                        if (item.selected) {
-                            Icon(
-                                Icons.Filled.CheckCircle, contentDescription = null,
-                                tint = MaterialTheme.colorScheme.primary,
-                                modifier = Modifier.align(Alignment.TopEnd).padding(8.dp).size(28.dp),
-                            )
+                        // Visual select button; screen readers use the Select action above.
+                        IconToggleButton(
+                            checked = item.selected,
+                            onCheckedChange = { vm.toggle(item.id) },
+                            modifier = Modifier.align(Alignment.TopEnd).clearAndSetSemantics { },
+                        ) {
+                            Surface(shape = CircleShape, color = if (item.selected) MaterialTheme.colorScheme.primary else Color.White.copy(alpha = 0.85f)) {
+                                Icon(
+                                    if (item.selected) Icons.Filled.CheckCircle else Icons.Outlined.Circle, contentDescription = null,
+                                    tint = if (item.selected) MaterialTheme.colorScheme.onPrimary else MaterialTheme.colorScheme.outline,
+                                )
+                            }
                         }
                     }
                     Row(Modifier.fillMaxWidth().padding(start = 10.dp, end = 6.dp, bottom = 8.dp), verticalAlignment = Alignment.CenterVertically) {
@@ -171,6 +193,31 @@ fun PageGrid(
                         if (reorderable) Icon(Icons.Outlined.DragIndicator, contentDescription = null, tint = MaterialTheme.colorScheme.onSurfaceVariant)
                     }
                 }
+            }
+        }
+    }
+
+    previewIndex?.let { start ->
+        PagePreviewDialog(
+            pages = vm.pages.mapIndexed { i, p -> PreviewPage(if (p.isBlank) null else vm.renderer(p.source), p.pageIndex, p.rotation, describe(i)) },
+            startIndex = start,
+            onDismiss = { previewIndex = null },
+        ) { i ->
+            val page = vm.pages.getOrNull(i) ?: return@PagePreviewDialog
+            IconButton(onClick = { vm.rotate(-90, page.id) }) { Icon(Icons.Outlined.RotateLeft, "Rotate left", tint = Color.White) }
+            IconButton(onClick = { vm.rotate(90, page.id) }) { Icon(Icons.Outlined.RotateRight, "Rotate right", tint = Color.White) }
+            IconToggleButton(checked = page.selected, onCheckedChange = { vm.toggle(page.id) }) {
+                Icon(
+                    if (page.selected) Icons.Filled.CheckCircle else Icons.Outlined.Circle,
+                    if (page.selected) "Deselect page" else "Select page", tint = Color.White,
+                )
+            }
+            if (reorderable && vm.pages.size > 1) {
+                IconButton(onClick = {
+                    vm.deletePages(page.id)
+                    announce("Page deleted")
+                    if (vm.pages.isEmpty()) previewIndex = null
+                }) { Icon(Icons.Outlined.Delete, "Delete page", tint = Color.White) }
             }
         }
     }
@@ -188,7 +235,7 @@ fun LazyGridScope.selectionHeader(vm: ToolViewModel, hint: String) {
                     onValueChange = { ranges = it },
                     label = { Text("Select pages, e.g. 1-3, 5") },
                     singleLine = true,
-                    keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Text, imeAction = ImeAction.Done),
+                    keyboardOptions = KeyboardOptions(imeAction = ImeAction.Done),
                     keyboardActions = KeyboardActions(onDone = { vm.selectRanges(ranges) }),
                     modifier = Modifier.weight(1f),
                 )
@@ -196,7 +243,7 @@ fun LazyGridScope.selectionHeader(vm: ToolViewModel, hint: String) {
             }
             Row {
                 TextButton(onClick = { vm.selectAll(true) }) { Text("Select all") }
-                TextButton(onClick = { vm.selectAll(false) }, enabled = vm.selectedCount > 0) { Text("Clear selection") }
+                TextButton(onClick = { vm.selectAll(false) }, enabled = vm.selectedCount > 0) { Text("Clear") }
                 Box(Modifier.weight(1f))
                 Text(
                     "${vm.selectedCount} of ${vm.pages.size} selected",

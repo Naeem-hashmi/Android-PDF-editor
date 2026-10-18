@@ -125,3 +125,46 @@ Not feasible fully offline at iLovePDF quality: **AI Summarizer and Translate**.
 - Download the Android SDK, build a debug APK with Gradle, and run JVM unit tests on the PDF engine (merge/split/compress against real sample files).
 - Run Robolectric + Compose UI tests, including accessibility checks.
 - **Not possible here:** an emulator (no KVM). Real-device testing has to be done by you on a phone.
+
+---
+
+## 7. How text is extracted (digital vs scanned PDFs)
+
+Decision: **native Kotlin + Jetpack Compose** (confirmed).
+
+A PDF page can hold text in two very different ways. The app checks every page and picks the right path **per page**, so a mixed PDF (some typed pages, some scanned) still works.
+
+### Step 1: Classify each page
+- Use PdfBox `PDFTextStripper` to count the real characters on the page, and check whether one image covers most of the page.
+- **Digital page:** it has real text (e.g. exported from Word). Go to path A.
+- **Scanned page:** it has no or very little text, plus a full-page image. Go to path B (OCR).
+- **Already-OCR'd page:** it has an invisible text layer over an image. Path A works, with an optional "re-OCR" setting.
+
+### Path A: digital text (exact, fast)
+- PdfBox reads every glyph with its **font, size, bold/italic, color and exact x/y position** (`TextPosition`).
+- The layout analyser groups glyphs into words, then lines, then **paragraphs/columns** (by gaps and alignment), and finds headings (bigger or bold font), bullet lists and tables (aligned columns and ruling lines).
+- Embedded images are pulled out as-is.
+- The output text is character-exact, so no recognition errors are possible.
+
+### Path B: scanned page (OCR on device)
+1. Render the page with `PdfRenderer` at about 300 DPI.
+2. Pre-process it: grayscale, deskew (straighten tilt), denoise, contrast/binarize.
+3. Run OCR:
+   - **ML Kit Text Recognition v2** (bundled model, fully offline, about 38 MB per script) covers **Latin, Chinese, Devanagari, Japanese and Korean**. It returns blocks, then lines, then words, each with a bounding box and confidence. It is very fast.
+   - **ML Kit does not support Arabic script (Arabic/Urdu/Persian).** For those languages the app uses **Tesseract (Tesseract4Android, Apache 2.0)** with `ara`/`urd`/`fas` trained data. Language packs are bundled, or delivered via Play Asset Delivery, so the app still needs no INTERNET permission. The user picks the document language, or it is auto-detected.
+4. Words and their boxes go into the **same layout analyser as path A**, so the rest of the pipeline is identical.
+5. Low-confidence words are kept and flagged, and the user can review them.
+
+Limits: OCR quality depends on scan quality. Handwriting, blurred or very low-res scans and complex tables will have errors. Fonts can't be read from an image, so OCR output uses a close standard font with approximate size and bold.
+
+### Step 2: Write the target format (same for both paths)
+| Target | How the extracted content is used |
+|---|---|
+| **Word (.docx)** | Paragraphs become `w:p` with runs (font, size, bold, italic, color), headings become Heading styles, lists become numbering, tables become `w:tbl`, and images are placed inline. Two modes: **Flowing** (editable, reflows: the default) or **Exact layout** (each block in a positioned frame, looks identical but harder to edit) |
+| **PowerPoint (.pptx)** | Each PDF page becomes one slide (slide size = page aspect ratio). Modes: **Editable**: each text block becomes a positioned text box, and images become picture shapes. For scanned pages: page image as background + editable text boxes on top. **Image only**: page picture per slide (perfect look, not editable) |
+| **Excel (.xlsx)** | The table detector (ruling lines from vector paths, or aligned text columns) produces a grid, and each cell is written to a sheet cell. Numbers and dates are typed. One sheet per table or per page |
+| **Text / Markdown** | Paragraphs in reading order. Markdown also keeps headings, lists and tables |
+| **Searchable PDF (OCR PDF)** | The original scan image stays untouched. OCR words are written **invisibly** (PDF text render mode 3) at their exact positions, so the PDF becomes searchable, selectable and readable by TalkBack |
+
+### Accessibility bonus
+OCR also makes scanned PDFs **readable by screen readers** (path B + "OCR PDF"). The app's own viewer reads pages aloud via TalkBack using the extracted text.

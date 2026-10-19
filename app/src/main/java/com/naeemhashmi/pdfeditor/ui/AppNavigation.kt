@@ -67,6 +67,7 @@ import com.naeemhashmi.pdfeditor.ui.reader.ReaderScreen
 import com.naeemhashmi.pdfeditor.ui.scan.ScanReviewScreen
 import com.naeemhashmi.pdfeditor.ui.theme.LocalCtaColors
 import com.naeemhashmi.pdfeditor.ui.scan.rememberScanLauncher
+import com.naeemhashmi.pdfeditor.ui.scan.ScanBatch
 import com.naeemhashmi.pdfeditor.ui.settings.LicensesScreen
 import com.naeemhashmi.pdfeditor.ui.settings.PrivacyScreen
 import com.naeemhashmi.pdfeditor.ui.settings.SettingsScreen
@@ -135,11 +136,9 @@ fun AppNavigation(app: AppViewModel, nav: NavHostController = rememberNavControl
         launchSingleTop = true
         restoreState = true
     }
-    val startScan = rememberScanLauncher { uris ->
-        if (uris.isNotEmpty()) { app.pendingScan = uris; nav.navigate(Routes.SCAN) }
-    }
+    val startScan = rememberScanLauncher { batch -> app.pendingScan = batch; nav.navigate(Routes.SCAN) }
     fun openTool(tool: Tool, uris: List<Uri> = emptyList()) {
-        if (tool == Tool.SCAN) { if (uris.isEmpty()) startScan() else { app.pendingScan = uris; nav.navigate(Routes.SCAN) }; return }
+        if (tool == Tool.SCAN) { if (uris.isEmpty()) startScan() else { app.pendingScan = ScanBatch(uris, detectEdges = false); nav.navigate(Routes.SCAN) }; return }
         app.handOff(uris)
         nav.navigate(Routes.tool(tool))
     }

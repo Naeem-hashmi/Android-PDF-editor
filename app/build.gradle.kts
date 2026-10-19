@@ -24,8 +24,8 @@ android {
         applicationId = "com.naeemhashmi.pdfeditor"
         minSdk = 29
         targetSdk = 36
-        versionCode = 3
-        versionName = "0.3.0"
+        versionCode = 4
+        versionName = "0.4.0"
     }
 
     signingConfigs {
@@ -111,6 +111,10 @@ dependencies {
     implementation(libs.work.runtime)
     implementation(libs.kotlinx.serialization.json)
     implementation(libs.mlkit.document.scanner)
+    implementation(libs.camera.core)
+    implementation(libs.camera.camera2)
+    implementation(libs.camera.lifecycle)
+    implementation(libs.camera.view)
     debugImplementation(libs.compose.ui.tooling)
     debugImplementation(libs.compose.ui.test.manifest)
 

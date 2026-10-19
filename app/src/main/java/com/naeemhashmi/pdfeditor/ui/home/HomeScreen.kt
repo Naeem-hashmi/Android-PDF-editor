@@ -13,34 +13,21 @@ import androidx.compose.foundation.lazy.grid.GridItemSpan
 import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
 import androidx.compose.foundation.lazy.grid.items
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.automirrored.filled.ArrowBack
-import androidx.compose.material.icons.outlined.Close
-import androidx.compose.material.icons.outlined.Search
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
-import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
-import androidx.compose.material3.IconButton
 import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
-import androidx.compose.material3.TextField
-import androidx.compose.material3.TextFieldDefaults
-import androidx.compose.material3.TopAppBar
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
-import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.focus.FocusRequester
-import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.heading
@@ -51,6 +38,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.naeemhashmi.pdfeditor.core.tasks.TaskRecord
 import com.naeemhashmi.pdfeditor.ui.GreetingCard
+import com.naeemhashmi.pdfeditor.ui.components.SearchHeader
 import com.naeemhashmi.pdfeditor.ui.Tool
 import com.naeemhashmi.pdfeditor.ui.ToolCategory
 import com.naeemhashmi.pdfeditor.ui.shortDescription
@@ -69,40 +57,13 @@ private fun categoryColors(category: ToolCategory): Pair<Color, Color> = with(Ma
  * The Tools tab: compact header (search opens inside it), a short greeting, and three tools per
  * row so most of them fit on screen at once.
  */
-@OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun HomeScreen(recentTasks: List<TaskRecord>, onOpenTool: (Tool) -> Unit, onOpenTask: (String) -> Unit) {
-    var searching by rememberSaveable { mutableStateOf(false) }
     var query by rememberSaveable { mutableStateOf("") }
-    val focus = remember { FocusRequester() }
     val tools = Tool.entries.filter { query.isBlank() || it.title.contains(query, true) || it.description.contains(query, true) }
 
     Scaffold(
-        topBar = {
-            TopAppBar(
-                title = {
-                    if (searching) {
-                        TextField(
-                            query, { query = it },
-                            placeholder = { Text("Search tools") },
-                            singleLine = true,
-                            colors = TextFieldDefaults.colors(focusedContainerColor = Color.Transparent, unfocusedContainerColor = Color.Transparent),
-                            modifier = Modifier.fillMaxWidth().focusRequester(focus),
-                        )
-                        LaunchedEffect(Unit) { focus.requestFocus() }
-                    } else {
-                        Text("Pagewell", modifier = Modifier.semantics { heading() })
-                    }
-                },
-                navigationIcon = {
-                    if (searching) IconButton(onClick = { searching = false; query = "" }) { Icon(Icons.AutoMirrored.Filled.ArrowBack, "Close search") }
-                },
-                actions = {
-                    if (!searching) IconButton(onClick = { searching = true }) { Icon(Icons.Outlined.Search, "Search tools") }
-                    else if (query.isNotEmpty()) IconButton(onClick = { query = "" }) { Icon(Icons.Outlined.Close, "Clear search") }
-                },
-            )
-        },
+        topBar = { SearchHeader("Pagewell", query, { query = it }, "Search tools") },
     ) { padding ->
         LazyVerticalGrid(
             columns = GridCells.Adaptive(minSize = 104.dp),
@@ -110,7 +71,7 @@ fun HomeScreen(recentTasks: List<TaskRecord>, onOpenTool: (Tool) -> Unit, onOpen
             horizontalArrangement = Arrangement.spacedBy(8.dp),
             verticalArrangement = Arrangement.spacedBy(8.dp),
         ) {
-            if (!searching) item(span = { GridItemSpan(maxLineSpan) }) { GreetingCard() }
+            if (query.isBlank()) item(span = { GridItemSpan(maxLineSpan) }) { GreetingCard() }
             val active = recentTasks.filter { it.status.isActive }.take(2)
             if (query.isBlank()) active.forEach { task ->
                 item(span = { GridItemSpan(maxLineSpan) }, key = "task-${task.id}") {

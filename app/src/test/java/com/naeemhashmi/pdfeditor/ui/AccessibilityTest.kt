@@ -13,6 +13,8 @@ import androidx.compose.ui.test.SemanticsMatcher
 import androidx.compose.ui.test.assert
 import androidx.compose.ui.test.assertHasClickAction
 import androidx.compose.ui.test.assertIsNotSelected
+import androidx.compose.ui.test.assertIsOff
+import androidx.compose.ui.test.assertIsOn
 import androidx.compose.ui.test.assertIsSelected
 import androidx.compose.ui.test.hasContentDescription
 import androidx.compose.ui.test.hasScrollAction
@@ -30,6 +32,7 @@ import com.naeemhashmi.pdfeditor.ui.components.ToolScaffold
 import com.naeemhashmi.pdfeditor.ui.home.HomeScreen
 import com.naeemhashmi.pdfeditor.ui.theme.PdfEditorTheme
 import com.naeemhashmi.pdfeditor.ui.tools.PageGrid
+import com.naeemhashmi.pdfeditor.ui.tools.SelectionBar
 import com.naeemhashmi.pdfeditor.ui.tools.ToolViewModel
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
@@ -78,40 +81,60 @@ class AccessibilityTest {
         compose.onNode(hasText("Page size") and isHeading).assertExists()
     }
 
-    @Test fun pagesCanBePreviewedSelectedAndReorderedWithoutGestures() {
+    @Test fun eachPageHasItsOwnCheckboxAndCanBeReorderedWithoutGestures() {
         val app = ApplicationProvider.getApplicationContext<Application>()
         val vm = ToolViewModel(app, Tool.ORGANIZE)
         repeat(3) { vm.addBlankPage() }
         val ids = vm.pages.map { it.id }
-        compose.setContent { PdfEditorTheme(dynamicColor = false) { PageGrid(vm, reorderable = true, contentPadding = PaddingValues()) } }
+        compose.setContent {
+            PdfEditorTheme(dynamicColor = false) {
+                androidx.compose.foundation.layout.Column {
+                    SelectionBar(vm)
+                    PageGrid(vm, reorderable = true, contentPadding = PaddingValues())
+                }
+            }
+        }
 
         val first = hasContentDescription("Page 1 of 3, blank page")
         val labels = actionLabels(first)
-        assertTrue(labels.toString(), labels.containsAll(listOf("Select", "Move later", "Move to end", "Rotate right", "Delete page")))
+        assertTrue(labels.toString(), labels.containsAll(listOf("Move later", "Move to end", "Rotate right", "Delete page")))
         assertTrue("Move earlier" !in labels)
-        compose.onNode(first).assert(SemanticsMatcher.expectValue(SemanticsProperties.StateDescription, "Not selected"))
-        // Double-tap with TalkBack previews the page.
-        assertEquals("Preview", compose.onNode(first).fetchSemanticsNode().config[SemanticsActions.OnClick].label)
+        // Double-tap with TalkBack opens the page.
+        assertEquals("Open page", compose.onNode(first).fetchSemanticsNode().config[SemanticsActions.OnClick].label)
 
-        // Select through the actions menu, exactly as TalkBack does.
-        compose.runOnIdle { compose.onNode(first).fetchSemanticsNode().config[SemanticsActions.CustomActions].first { it.label == "Select" }.action() }
-        compose.onNode(first).assert(SemanticsMatcher.expectValue(SemanticsProperties.StateDescription, "Selected"))
+        // The checkbox is its own TalkBack stop.
+        val checkbox = hasContentDescription("Select page 1") and SemanticsMatcher.expectValue(SemanticsProperties.Role, Role.Checkbox)
+        compose.onNode(checkbox).assertIsOff().performClick()
+        compose.onNode(checkbox).assertIsOn()
         assertEquals(1, vm.selectedCount)
+
+        // Select all, then clear.
+        compose.onNode(hasText("Select all")).performClick()
+        assertEquals(3, vm.selectedCount)
+        compose.onNodeWithText("Clear").performClick()
+        assertEquals(0, vm.selectedCount)
 
         compose.runOnIdle { compose.onNode(first).fetchSemanticsNode().config[SemanticsActions.CustomActions].first { it.label == "Move to end" }.action() }
         assertEquals(listOf(ids[1], ids[2], ids[0]), vm.pages.map { it.id })
     }
 
-    @Test fun tappingAPageOpensTheFullScreenPreview() {
+    @Test fun tappingAPageOpensThePageViewer() {
         val app = ApplicationProvider.getApplicationContext<Application>()
         val vm = ToolViewModel(app, Tool.ORGANIZE)
         repeat(2) { vm.addBlankPage() }
         compose.setContent { PdfEditorTheme(dynamicColor = false) { PageGrid(vm, reorderable = true, contentPadding = PaddingValues()) } }
         compose.onNode(hasContentDescription("Page 2 of 2, blank page")).performSemanticsAction(SemanticsActions.OnClick)
         compose.onNodeWithText("Page 2 of 2").assertExists()
-        compose.onNode(hasContentDescription("Close preview")).assertHasClickAction()
-        compose.onNode(hasContentDescription("Rotate right")).performClick()
+        compose.onNode(hasContentDescription("Close page view")).assertHasClickAction()
+        compose.onNode(hasContentDescription("Rotate page right")).performClick()
         assertEquals(90, vm.pages[1].rotation)
+        compose.onNode(hasText("Previous")).performClick()
+        compose.onNodeWithText("Page 1 of 2").assertExists()
+        // Per-page filters: the strip is a group of radio buttons.
+        compose.onNode(hasContentDescription("Filter: Original")).performClick()
+        compose.onNode(hasContentDescription("Auto enhance", substring = true)).performClick()
+        assertEquals(com.naeemhashmi.pdfeditor.core.image.ImageFilter.ENHANCE, vm.pages[0].filter)
+        assertEquals(com.naeemhashmi.pdfeditor.core.image.ImageFilter.ORIGINAL, vm.pages[1].filter)
     }
 
     @Test fun searchOpensInsideTheHeaderAndFilters() {

@@ -21,6 +21,10 @@ import androidx.compose.material.icons.automirrored.outlined.MenuBook
 import androidx.compose.material.icons.outlined.Cancel
 import androidx.compose.material.icons.outlined.Add
 import androidx.compose.material3.DropdownMenu
+import com.naeemhashmi.pdfeditor.ui.components.FilterGroup
+import com.naeemhashmi.pdfeditor.ui.components.FilterMenuButton
+import com.naeemhashmi.pdfeditor.ui.components.FilterOption
+import com.naeemhashmi.pdfeditor.ui.components.SearchHeader
 import com.naeemhashmi.pdfeditor.ui.common.AddPagesAction
 import com.naeemhashmi.pdfeditor.ui.common.AddPagesMenuItems
 import androidx.compose.material.icons.outlined.CheckCircle
@@ -121,7 +125,6 @@ fun TasksScreen(app: AppViewModel, onOpen: (String) -> Unit) {
     var filter by rememberSaveable { mutableStateOf(TaskFilter.ALL) }
     var query by rememberSaveable { mutableStateOf("") }
     var toolFilter by rememberSaveable { mutableStateOf<String?>(null) }
-    var toolMenu by remember { mutableStateOf(false) }
 
     val shown = tasks.filter { t ->
         when (filter) {
@@ -134,44 +137,33 @@ fun TasksScreen(app: AppViewModel, onOpen: (String) -> Unit) {
     }
     val toolsUsed = tasks.mapNotNull { it.tool() }.distinct()
 
-    Scaffold(topBar = { TopAppBar(title = { Text("Tasks", Modifier.semantics { heading() }) }) }) { padding ->
+    fun count(f: TaskFilter) = when (f) {
+        TaskFilter.ALL -> tasks.size
+        TaskFilter.RUNNING -> tasks.count { it.status.isActive }
+        TaskFilter.DONE -> tasks.count { it.status == TaskStatus.DONE }
+        TaskFilter.FAILED -> tasks.count { it.status == TaskStatus.FAILED || it.status == TaskStatus.CANCELLED }
+    }
+    val groups = buildList {
+        add(FilterGroup("Status", TaskFilter.entries.map { f -> FilterOption("${f.label} (${count(f)})", filter == f) { filter = f } }))
+        if (toolsUsed.size > 1) add(FilterGroup("Tool", listOf(FilterOption("All tools", toolFilter == null) { toolFilter = null }) + toolsUsed.map { t -> FilterOption(t.title, toolFilter == t.name) { toolFilter = t.name } }))
+    }
+    val filtersActive = filter != TaskFilter.ALL || toolFilter != null
+
+    Scaffold(topBar = {
+        SearchHeader("Tasks", query, { query = it }, "Search tasks and files") { FilterMenuButton(groups, filtersActive) }
+    }) { padding ->
         LazyColumn(
             contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = padding.calculateTopPadding(), bottom = padding.calculateBottomPadding() + 16.dp),
             verticalArrangement = Arrangement.spacedBy(10.dp),
         ) {
-            item {
-                OutlinedTextField(
-                    query, { query = it }, leadingIcon = { Icon(Icons.Outlined.Search, null) },
-                    label = { Text("Search tasks and files") }, singleLine = true, modifier = Modifier.fillMaxWidth(),
-                )
-            }
-            item {
-                LazyRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    items(TaskFilter.entries) { f ->
-                        val count = when (f) {
-                            TaskFilter.ALL -> tasks.size
-                            TaskFilter.RUNNING -> tasks.count { it.status.isActive }
-                            TaskFilter.DONE -> tasks.count { it.status == TaskStatus.DONE }
-                            TaskFilter.FAILED -> tasks.count { it.status == TaskStatus.FAILED || it.status == TaskStatus.CANCELLED }
-                        }
-                        FilterChip(
-                            selected = filter == f, onClick = { filter = f }, label = { Text("${f.label} ($count)") },
-                            modifier = Modifier.semantics { role = Role.RadioButton; selected = filter == f },
-                        )
-                    }
-                }
-            }
-            if (toolsUsed.size > 1) item {
-                ExposedDropdownMenuBox(toolMenu, { toolMenu = it }) {
-                    OutlinedTextField(
-                        toolFilter?.let { runCatching { Tool.valueOf(it).title }.getOrNull() } ?: "All tools", {}, readOnly = true,
-                        label = { Text("Tool") }, trailingIcon = { ExposedDropdownMenuDefaults.TrailingIcon(toolMenu) },
-                        modifier = Modifier.fillMaxWidth().menuAnchor(ExposedDropdownMenuAnchorType.PrimaryNotEditable),
+            if (filtersActive) item {
+                Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+                    Text(
+                        listOfNotNull(filter.label.takeIf { filter != TaskFilter.ALL }, toolFilter?.let { runCatching { Tool.valueOf(it).title }.getOrNull() })
+                            .joinToString(" · ") + " · ${shown.size} task${if (shown.size == 1) "" else "s"}",
+                        style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.weight(1f),
                     )
-                    androidx.compose.material3.DropdownMenu(toolMenu, { toolMenu = false }) {
-                        DropdownMenuItem(text = { Text("All tools") }, onClick = { toolFilter = null; toolMenu = false })
-                        toolsUsed.forEach { t -> DropdownMenuItem(text = { Text(t.title) }, onClick = { toolFilter = t.name; toolMenu = false }) }
-                    }
+                    TextButton(onClick = { filter = TaskFilter.ALL; toolFilter = null }) { Text("Reset") }
                 }
             }
             if (shown.isEmpty()) item {

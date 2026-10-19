@@ -16,12 +16,18 @@ sealed interface TaskSpec {
     val title: String
 }
 
-/** A page in an assembled document. [source] = -1 means a blank page of [blankW] × [blankH] points. */
+/**
+ * A page in an assembled document. [source] = -1 means a blank page of [blankW] × [blankH] points;
+ * with [image] set the page is that photo, flattened by [corners]. [filter] cleans either kind.
+ */
 @Serializable
-data class PageDto(val source: Int, val page: Int, val rotation: Int = 0, val blankW: Float = 0f, val blankH: Float = 0f)
+data class PageDto(
+    val source: Int, val page: Int, val rotation: Int = 0, val blankW: Float = 0f, val blankH: Float = 0f,
+    val image: String? = null, val filter: String = "ORIGINAL", val corners: List<Float>? = null,
+)
 
 @Serializable
-data class ImageDto(val path: String, val rotation: Int = 0, val filter: String = "ORIGINAL")
+data class ImageDto(val path: String, val rotation: Int = 0, val filter: String = "ORIGINAL", val corners: List<Float>? = null)
 
 /** Positions are fractions (0..1) of the page as displayed, origin top-left. */
 @Serializable

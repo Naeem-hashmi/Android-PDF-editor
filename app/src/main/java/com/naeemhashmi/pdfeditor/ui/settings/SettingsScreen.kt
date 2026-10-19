@@ -54,6 +54,8 @@ fun SettingsScreen(app: AppViewModel, onPrivacy: () -> Unit, onLicenses: () -> U
     val dynamic by app.settings.dynamicColor.collectAsStateWithLifecycle()
     val language by app.settings.ocrLanguage.collectAsStateWithLifecycle()
     val accurate by app.settings.accurateOcr.collectAsStateWithLifecycle()
+    val googleScanner by app.settings.googleScanner.collectAsStateWithLifecycle()
+    val autoCapture by app.settings.autoCapture.collectAsStateWithLifecycle()
     val tasks by app.taskList.collectAsStateWithLifecycle()
     var refresh by remember { mutableIntStateOf(0) }
     val notifications = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { refresh++ }
@@ -68,6 +70,16 @@ fun SettingsScreen(app: AppViewModel, onPrivacy: () -> Unit, onLicenses: () -> U
                 when (it) { ThemeMode.SYSTEM -> "Follow phone"; ThemeMode.LIGHT -> "Light"; ThemeMode.DARK -> "Dark" }
             }
             if (Build.VERSION.SDK_INT >= 31) LabeledSwitch("Use wallpaper colors", dynamic, app.settings::setDynamicColor, "Material You colors from your wallpaper")
+
+            SectionTitle("Scanning")
+            LabeledSwitch(
+                "Auto capture", autoCapture, app.settings::setAutoCapture,
+                "Takes the photo by itself once the page is steady. Off: you press the shutter.",
+            )
+            LabeledSwitch(
+                "Use Google's scanner", googleScanner, app.settings::setGoogleScanner,
+                "Google's camera screen instead of Pagewell's. It always starts with auto capture on.",
+            )
 
             SectionTitle("Text recognition (OCR)")
             ChoiceChips("Default document language", OcrLanguage.entries, language, app.settings::setOcrLanguage) { it.label }

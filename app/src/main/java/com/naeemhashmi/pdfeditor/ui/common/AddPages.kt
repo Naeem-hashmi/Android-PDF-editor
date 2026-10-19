@@ -19,10 +19,10 @@ enum class AddPagesAction(val label: String, val icon: ImageVector) {
     BLANK("Blank page", Icons.AutoMirrored.Outlined.NoteAdd),
 }
 
-/** The four "add pages" choices as menu items. */
+/** The "add pages" choices as menu items. */
 @Composable
-fun AddPagesMenuItems(onPick: (AddPagesAction) -> Unit) {
-    AddPagesAction.entries.forEach { action ->
+fun AddPagesMenuItems(actions: List<AddPagesAction> = AddPagesAction.entries, onPick: (AddPagesAction) -> Unit) {
+    actions.forEach { action ->
         DropdownMenuItem(text = { Text(action.label) }, leadingIcon = { Icon(action.icon, null) }, onClick = { onPick(action) })
     }
 }

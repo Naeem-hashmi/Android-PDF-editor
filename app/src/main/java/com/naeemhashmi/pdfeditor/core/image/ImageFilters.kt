@@ -21,7 +21,7 @@ enum class ImageFilter(val label: String, val description: String) {
     ENHANCE("Auto enhance", "Brighter and clearer, keeps the look of the photo"),
     WHITEN("Clean color", "White paper, dark text, colors and pictures kept. No shadows"),
     GRAYSCALE("Clean grey", "White paper and dark text in shades of grey, pictures kept"),
-    BLACK_WHITE("Black & white text", "Sharpest text for printing and the smallest files"),
+    BLACK_WHITE("Black & white", "Sharpest text for printing and the smallest files"),
 }
 
 /**

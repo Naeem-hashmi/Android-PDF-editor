@@ -19,6 +19,9 @@
     <uses-permission android:name="android.permission.POST_NOTIFICATIONS" />
     <!-- A short vibration tells the user a page or file is ready to drag. -->
     <uses-permission android:name="android.permission.VIBRATE" />
+    <!-- The built-in document camera (photos never leave the phone). -->
+    <uses-permission android:name="android.permission.CAMERA" />
+    <uses-feature android:name="android.hardware.camera" android:required="false" />
     <!-- Optional, granted by the user in settings: lets the Files tab list documents anywhere on the phone. -->
     <uses-permission android:name="android.permission.MANAGE_EXTERNAL_STORAGE" tools:ignore="ScopedStorage" />
 
@@ -76,6 +79,12 @@
                 <data android:mimeType="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet" />
             </intent-filter>
         </activity>
+
+        <activity
+            android:name=".ui.scan.CameraActivity"
+            android:exported="false"
+            android:screenOrientation="portrait"
+            android:theme="@style/Theme.PdfEditor" />
 
         <!-- WorkManager's foreground service must declare its type on Android 14+. -->
         <service

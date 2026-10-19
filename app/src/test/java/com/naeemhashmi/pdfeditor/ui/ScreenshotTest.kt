@@ -35,6 +35,12 @@ import com.naeemhashmi.pdfeditor.ui.tools.PdfItem
 import com.naeemhashmi.pdfeditor.ui.tools.ToolHost
 import com.naeemhashmi.pdfeditor.ui.tools.ToolViewModel
 import com.naeemhashmi.pdfeditor.ui.tools.WatermarkScreen
+import com.naeemhashmi.pdfeditor.ui.tools.PageItem
+import com.naeemhashmi.pdfeditor.ui.tools.PageViewer
+import com.naeemhashmi.pdfeditor.ui.tools.CropDialog
+import com.naeemhashmi.pdfeditor.ui.files.FilesScreen
+import com.naeemhashmi.pdfeditor.core.image.DocumentDetector
+import com.naeemhashmi.pdfeditor.core.image.ImageFilter
 import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
@@ -60,6 +66,23 @@ class ScreenshotTest {
         val view = compose.activity.window.decorView
         val bitmap = Bitmap.createBitmap(view.width, view.height, Bitmap.Config.ARGB_8888)
         view.draw(android.graphics.Canvas(bitmap))
+        File(dir, "$name.png").outputStream().use { bitmap.compress(Bitmap.CompressFormat.PNG, 100, it) }
+    }
+
+    /** Like [shoot], but captures the topmost window (a full-screen dialog) instead of the activity. */
+    private fun shootTopWindow(name: String, waitMs: Long = 300, content: @Composable () -> Unit) {
+        compose.setContent { PdfEditorTheme(dynamicColor = false) { content() } }
+        compose.waitForIdle()
+        repeat((waitMs / 100).toInt()) { Thread.sleep(100); compose.mainClock.advanceTimeBy(100) }
+        compose.waitForIdle()
+        val global = Class.forName("android.view.WindowManagerGlobal")
+        val instance = global.getMethod("getInstance").invoke(null)
+        @Suppress("UNCHECKED_CAST")
+        val views = global.getDeclaredField("mViews").apply { isAccessible = true }.get(instance) as List<android.view.View>
+        val view = views.last()
+        val bitmap = Bitmap.createBitmap(view.width, view.height, Bitmap.Config.ARGB_8888)
+        view.draw(android.graphics.Canvas(bitmap))
+        val dir = File(System.getProperty("user.dir"), "build/screenshots").apply { mkdirs() }
         File(dir, "$name.png").outputStream().use { bitmap.compress(Bitmap.CompressFormat.PNG, 100, it) }
     }
 
@@ -133,19 +156,62 @@ class ScreenshotTest {
 
     @Test fun settings() = shoot("09_settings") { SettingsScreen(viewModel(), {}, {}) }
 
-    @Test fun scanReview() {
-        val appVm = compose.activity.let { androidx.lifecycle.ViewModelProvider(it)[AppViewModel::class.java] }
-        appVm.pendingScan = listOf(Uri.fromFile(image("scan1.jpg", 900, 1200)), Uri.fromFile(image("scan2.jpg", 900, 1200)))
-        shoot("10_scan_review", waitMs = 3000) { ScanReviewScreen(appVm, {}, {}) }
+    /** A phone photo of a printed page lying on a desk, with a soft shadow. */
+    private fun documentPhoto(name: String, title: String): File {
+        val w = 900; val h = 1200
+        val bmp = android.graphics.Bitmap.createBitmap(w, h, Bitmap.Config.ARGB_8888)
+        val c = android.graphics.Canvas(bmp)
+        c.drawColor(android.graphics.Color.rgb(92, 64, 44))
+        val paper = android.graphics.Path().apply { moveTo(110f, 120f); lineTo(800f, 95f); lineTo(830f, 1110f); lineTo(80f, 1130f); close() }
+        c.drawPath(paper, android.graphics.Paint().apply { color = android.graphics.Color.rgb(226, 218, 200) })
+        val ink = android.graphics.Paint(android.graphics.Paint.ANTI_ALIAS_FLAG).apply { color = android.graphics.Color.rgb(40, 40, 40); textSize = 22f }
+        val head = android.graphics.Paint(ink).apply { color = android.graphics.Color.rgb(170, 30, 40); textSize = 34f; isFakeBoldText = true }
+        c.save(); c.rotate(-2f, 450f, 600f)
+        c.drawText(title, 150f, 220f, head)
+        val words = "Students should write their roll number course code and semester clearly on the first page of every assignment".split(" ")
+        for (line in 0 until 26) c.drawText(words.shuffled(java.util.Random(line.toLong())).take(9).joinToString(" "), 150f, 280f + line * 30f, ink)
+        c.restore()
+        // A hand shadow over one corner.
+        c.drawRect(0f, 0f, w.toFloat(), 520f, android.graphics.Paint().apply {
+            shader = android.graphics.LinearGradient(w.toFloat(), 0f, 380f, 520f, android.graphics.Color.argb(120, 0, 0, 0), android.graphics.Color.TRANSPARENT, android.graphics.Shader.TileMode.CLAMP)
+        })
+        return File(app.cacheDir, name).apply { outputStream().use { bmp.compress(Bitmap.CompressFormat.JPEG, 90, it) } }
     }
 
-    @Test fun scanFinish() {
-        val provider = androidx.lifecycle.ViewModelProvider(compose.activity)
-        val appVm = provider[AppViewModel::class.java]
-        provider[com.naeemhashmi.pdfeditor.ui.scan.ScanViewModel::class.java].choosingLook = false
-        appVm.pendingScan = listOf(Uri.fromFile(image("scan3.jpg", 900, 1200)), Uri.fromFile(image("scan4.jpg", 900, 1200)))
-        shoot("11_scan_finish", waitMs = 3000) { ScanReviewScreen(appVm, {}, {}) }
+    /** The scan view model the screen will use, filled with three photographed pages. */
+    private fun scanPages(): ToolViewModel {
+        val vm = androidx.lifecycle.ViewModelProvider(compose.activity, object : androidx.lifecycle.ViewModelProvider.Factory {
+            @Suppress("UNCHECKED_CAST")
+            override fun <T : androidx.lifecycle.ViewModel> create(modelClass: Class<T>): T = ToolViewModel(app, Tool.SCAN) as T
+        })["scan", ToolViewModel::class.java]
+        listOf("Assignment 1" to ImageFilter.BLACK_WHITE, "Research notes" to ImageFilter.WHITEN, "Reading list" to ImageFilter.GRAYSCALE).forEachIndexed { i, (title, filter) ->
+            val file = documentPhoto("doc$i.jpg", title)
+            val corners = DocumentDetector.detect(com.naeemhashmi.pdfeditor.core.pdf.ImageDecoder.decode(file, 1000))
+            vm.pages += PageItem(i + 1L, -2, 0, image = file, corners = corners, filter = filter, recommended = ImageFilter.BLACK_WHITE, selected = i == 1)
+        }
+        return vm
     }
+
+    @Test fun scanPagesGrid() {
+        scanPages()
+        val appVm = androidx.lifecycle.ViewModelProvider(compose.activity)[AppViewModel::class.java]
+        shoot("10_scan_pages", waitMs = 3000) { ScanReviewScreen(appVm, {}, {}) }
+    }
+
+    @Test fun pageViewerWithFilters() {
+        val vm = scanPages()
+        shootTopWindow("11_page_viewer", waitMs = 4000) { PageViewer(vm, 0, onDismiss = {}, showFiltersAtStart = true, onRetake = {}) }
+    }
+
+    @Test fun cropDialog() {
+        val vm = scanPages()
+        shootTopWindow("14_crop", waitMs = 2000) { CropDialog(vm.pages[0].image!!, vm.pages[0].corners, {}, {}) }
+    }
+
+    @Test fun files() = shoot("13_files") { FilesScreen(viewModel(), { _, _ -> }, { _, _ -> }) }
+
+    @Test @Config(qualifiers = "w400dp-h860dp-night-xhdpi")
+    fun welcomeDark() = shoot("12_welcome_dark", dark = true) { WelcomeScreen {} }
 
     @Test fun welcome() = shoot("12_welcome") { WelcomeScreen {} }
 }

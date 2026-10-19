@@ -13,12 +13,14 @@ import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope
 import com.naeemhashmi.pdfeditor.PdfEditorApp
 import com.naeemhashmi.pdfeditor.core.storage.PickedFile
-import com.naeemhashmi.pdfeditor.core.pdf.ImagesToPdfOptions
-import com.naeemhashmi.pdfeditor.core.pdf.PageRanges
-import com.naeemhashmi.pdfeditor.core.pdf.PageSize
-import com.naeemhashmi.pdfeditor.core.pdf.ImageInput
 import com.naeemhashmi.pdfeditor.core.tasks.PageDto
+import com.naeemhashmi.pdfeditor.core.image.DocumentDetector
 import com.naeemhashmi.pdfeditor.core.image.ImageFilter
+import com.naeemhashmi.pdfeditor.core.image.ImageFilters
+import com.naeemhashmi.pdfeditor.core.image.Perspective
+import com.naeemhashmi.pdfeditor.core.pdf.ImageDecoder
+import com.naeemhashmi.pdfeditor.core.tasks.InputStager
+import java.io.File
 import com.naeemhashmi.pdfeditor.core.pdf.PdfEngine
 import com.naeemhashmi.pdfeditor.core.pdf.normalizeRotation
 import com.naeemhashmi.pdfeditor.core.render.PdfPageRenderer
@@ -33,15 +35,24 @@ data class PdfItem(val id: Long, val picked: PickedFile, val pageCount: Int, val
 
 data class ImageItem(val id: Long, val picked: PickedFile, val rotation: Int = 0, val filter: ImageFilter = ImageFilter.ORIGINAL)
 
-/** One tile in a page grid. [source] is -1 for an inserted blank page. */
+/**
+ * One tile in a page grid: a page of source PDF [source], an inserted blank page, or a photo
+ * ([image], flattened by [corners]). Each page has its own clean-up [filter]; [recommended] is
+ * the filter suggested for a photo.
+ */
 data class PageItem(
     val id: Long,
     val source: Int,
     val pageIndex: Int,
     val rotation: Int = 0,
     val selected: Boolean = false,
+    val image: File? = null,
+    val filter: ImageFilter = ImageFilter.ORIGINAL,
+    val recommended: ImageFilter? = null,
+    val corners: List<Float>? = null,
 ) {
-    val isBlank: Boolean get() = source < 0
+    val isImage: Boolean get() = image != null
+    val isBlank: Boolean get() = source < 0 && image == null
 }
 
 /**
@@ -110,25 +121,79 @@ class ToolViewModel(application: Application, val tool: Tool) : AndroidViewModel
         }
     }
 
-    /** Organize: images become A4 pages appended to the document. */
-    fun importImagesAsPages(uris: List<Uri>, filter: ImageFilter = ImageFilter.ORIGINAL) {
+    /**
+     * Adds photos as pages. [scanned] pages get the filter recommended for each photo (photos added
+     * from the gallery stay as they are); [detectEdges] finds the sheet of paper in camera photos.
+     * Returns the index of the first new page through [onAdded].
+     */
+    fun importImagesAsPages(uris: List<Uri>, scanned: Boolean = false, detectEdges: Boolean = false, onAdded: (Int) -> Unit = {}) {
         if (uris.isEmpty()) return
         viewModelScope.launch {
             importing = true
             try {
-                val item = withContext(Dispatchers.Default) {
-                    val images = uris.map { ImageInput(store.import(it).file, filter = filter) }
-                    val out = store.newTempFile(".pdf")
-                    PdfEngine.imagesToPdf(images, out, ImagesToPdfOptions(pageSize = PageSize.A4, marginPt = 0f))
-                    PdfItem(ids.incrementAndGet(), PickedFile(out, if (filter == ImageFilter.ORIGINAL) "Added photos" else "Scanned pages", out.length()), images.size, locked = false)
+                val first = pages.size
+                for (uri in uris) {
+                    val page = withContext(Dispatchers.Default) { photoPage(store.import(uri).file, scanned, detectEdges) }
+                    pages += page
                 }
-                addSource(item, addPages = true)
+                onAdded(first)
             } catch (e: Throwable) {
                 message = e.toUserMessage()
             } finally {
                 importing = false
             }
         }
+    }
+
+    /** Retake: the page keeps its place, rotation is reset, the new photo gets its own suggestion. */
+    fun replaceImage(id: Long, uri: Uri, detectEdges: Boolean) {
+        viewModelScope.launch {
+            importing = true
+            try {
+                val page = withContext(Dispatchers.Default) { photoPage(store.import(uri).file, scanned = true, detectEdges) }
+                val i = pages.indexOfFirst { it.id == id }
+                if (i >= 0) pages[i] = page.copy(id = pages[i].id, selected = pages[i].selected)
+                message = "Page retaken"
+            } catch (e: Throwable) {
+                message = e.toUserMessage()
+            } finally {
+                importing = false
+            }
+        }
+    }
+
+    private fun photoPage(file: File, scanned: Boolean, detectEdges: Boolean): PageItem {
+        val preview = ImageDecoder.decode(file, 1000)
+        val corners = if (detectEdges) DocumentDetector.detect(preview) else null
+        val flat = if (corners != null) Perspective.warp(preview, corners) else preview
+        val recommended = runCatching { ImageFilters.recommend(flat) }.getOrNull()
+        if (flat !== preview) flat.recycle()
+        preview.recycle()
+        return PageItem(
+            ids.incrementAndGet(), source = -2, pageIndex = 0, image = file, corners = corners, recommended = recommended,
+            filter = if (scanned) recommended ?: ImageFilter.WHITEN else ImageFilter.ORIGINAL,
+        )
+    }
+
+    /** Sets the filter of one page, of the selection, or of every page when nothing is selected. */
+    fun setFilter(filter: ImageFilter?, onlyId: Long? = null) {
+        val targetAll = onlyId == null && selectedCount == 0
+        for (i in pages.indices) {
+            val p = pages[i]
+            if (targetAll || p.id == onlyId || (onlyId == null && p.selected)) {
+                // null means "each page's own suggestion".
+                pages[i] = p.copy(filter = filter ?: p.recommended ?: ImageFilter.ORIGINAL)
+            }
+        }
+    }
+
+    fun setFilterForAllPages(filter: ImageFilter) {
+        for (i in pages.indices) if (pages[i].filter != filter) pages[i] = pages[i].copy(filter = filter)
+    }
+
+    fun setCorners(id: Long, corners: List<Float>?) {
+        val i = pages.indexOfFirst { it.id == id }
+        if (i >= 0) pages[i] = pages[i].copy(corners = corners)
     }
 
     fun importOffice(uri: Uri) {
@@ -199,16 +264,6 @@ class ToolViewModel(application: Application, val tool: Tool) : AndroidViewModel
         for (i in pages.indices) if (pages[i].selected != selected) pages[i] = pages[i].copy(selected = selected)
     }
 
-    /** Selects pages typed as ranges ("1-3, 5"), positions as currently shown. */
-    fun selectRanges(text: String): Boolean = try {
-        val wanted = PageRanges.parsePages(text, pages.size).toSet()
-        for (i in pages.indices) pages[i] = pages[i].copy(selected = i in wanted)
-        true
-    } catch (e: PageRanges.InvalidRangeException) {
-        message = e.message
-        false
-    }
-
     /** Rotates the given pages, or the selection, or everything if nothing is selected. */
     fun rotate(delta: Int, onlyId: Long? = null) {
         val targetAll = onlyId == null && selectedCount == 0
@@ -249,16 +304,20 @@ class ToolViewModel(application: Application, val tool: Tool) : AndroidViewModel
         return w.toFloat() to h.toFloat()
     }
 
-    /** Pages as task data. Blank pages take the size of the document's first page. */
-    suspend fun pageDtos(items: List<PageItem> = pages.toList()): List<PageDto> {
+    /** Pages as task data; photos are handed to the task through [stage]. Blank pages take the size of the first page. */
+    suspend fun pageDtos(items: List<PageItem> = pages.toList(), stage: InputStager): List<PageDto> {
         val blank = blankPageSize()
         return items.map {
-            if (it.isBlank) PageDto(-1, 0, 0, blank.first, blank.second) else PageDto(it.source, it.pageIndex, it.rotation)
+            when {
+                it.image != null -> PageDto(-2, 0, it.rotation, image = stage.stage(it.image, it.image.name), filter = it.filter.name, corners = it.corners)
+                it.isBlank -> PageDto(-1, 0, 0, blank.first, blank.second)
+                else -> PageDto(it.source, it.pageIndex, it.rotation, filter = it.filter.name)
+            }
         }
     }
 
     /** True once the user has picked files or changed something worth protecting from an accidental back. */
-    val hasWork: Boolean get() = pdfs.isNotEmpty() || images.isNotEmpty() || office != null || editItems.isNotEmpty()
+    val hasWork: Boolean get() = pdfs.isNotEmpty() || pages.isNotEmpty() || images.isNotEmpty() || office != null || editItems.isNotEmpty()
 
     fun setFilterForAll(filter: ImageFilter) {
         for (i in images.indices) images[i] = images[i].copy(filter = filter)

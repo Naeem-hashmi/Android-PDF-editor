@@ -232,17 +232,21 @@ class TaskRunner(private val context: Context, private val outputs: OutputStore)
         step: (Int, Int, String) -> Unit,
         publish: suspend (File, String, String, String) -> SavedFile,
     ): RunResult {
-        val inputs = spec.images.map { ImageInput(File(it.path), it.rotation, ImageFilter.valueOf(it.filter)) }
+        val inputs = spec.images.map { ImageInput(File(it.path), it.rotation, ImageFilter.valueOf(it.filter), it.corners) }
         if (spec.saveAsImages) {
             val saved = inputs.mapIndexed { i, input ->
                 step(i, inputs.size, "Processing image ${i + 1} of ${inputs.size}")
-                val decoded = ImageDecoder.decode(input.file, 3000, input.rotation)
+                val decoded = ImageDecoder.decode(input.file, 3000, input.rotation, input.corners)
                 val filtered = ImageFilters.apply(decoded, input.filter)
-                val out = File(work, "${spec.outName.substringBeforeLast('.')}_${i + 1}.jpg")
-                out.outputStream().buffered().use { filtered.compress(android.graphics.Bitmap.CompressFormat.JPEG, 90, it) }
+                // Black & white text stays sharp as PNG; photos are JPEG.
+                val png = input.filter == ImageFilter.BLACK_WHITE
+                val out = File(work, "${spec.outName.substringBeforeLast('.')}_${i + 1}.${if (png) "png" else "jpg"}")
+                out.outputStream().buffered().use {
+                    filtered.compress(if (png) android.graphics.Bitmap.CompressFormat.PNG else android.graphics.Bitmap.CompressFormat.JPEG, 90, it)
+                }
                 if (filtered !== decoded) filtered.recycle()
                 decoded.recycle()
-                publish(out, spec.folder, out.name, "image/jpeg")
+                publish(out, spec.folder, out.name, if (png) "image/png" else "image/jpeg")
             }
             return RunResult("Saved ${saved.size} cleaned images.", saved)
         }
@@ -296,5 +300,8 @@ class TaskRunner(private val context: Context, private val outputs: OutputStore)
     }
 }
 
-private fun PageDto.toPageSpec(): PageSpec =
-    if (source < 0) PageSpec.Blank(blankW, blankH) else PageSpec.Source(source, page, rotation)
+private fun PageDto.toPageSpec(): PageSpec = when {
+    image != null -> PageSpec.Image(File(image), rotation, ImageFilter.valueOf(filter), corners)
+    source < 0 -> PageSpec.Blank(blankW, blankH)
+    else -> PageSpec.Source(source, page, rotation, ImageFilter.valueOf(filter))
+}

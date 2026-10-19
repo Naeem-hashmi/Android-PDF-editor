@@ -4,10 +4,32 @@ import android.graphics.Bitmap
 import android.graphics.BitmapFactory
 import android.graphics.Matrix
 import androidx.exifinterface.media.ExifInterface
+import com.naeemhashmi.pdfeditor.core.image.Corners
+import com.naeemhashmi.pdfeditor.core.image.Perspective
 import java.io.File
 
 /** Decodes photos memory-safely and upright (honours EXIF orientation from phone cameras). */
 object ImageDecoder {
+
+    /**
+     * Decodes upright, then flattens the page inside [corners] (fractions of the upright photo),
+     * then applies [extraRotation] and fits the result within [maxDimension].
+     */
+    fun decode(file: File, maxDimension: Int, extraRotation: Int = 0, corners: List<Float>?): Bitmap {
+        if (Corners.isFull(corners) || !Corners.valid(corners)) return decode(file, maxDimension, extraRotation)
+        // Decode with headroom: the crop keeps only part of the photo.
+        val upright = decode(file, (maxDimension * 1.4f).toInt())
+        val flat = Perspective.warp(upright, corners!!)
+        if (flat !== upright) upright.recycle()
+        val matrix = Matrix()
+        if (extraRotation != 0) matrix.postRotate(extraRotation.toFloat())
+        val longest = maxOf(flat.width, flat.height)
+        if (longest > maxDimension) matrix.postScale(maxDimension.toFloat() / longest, maxDimension.toFloat() / longest)
+        if (matrix.isIdentity) return flat
+        val result = Bitmap.createBitmap(flat, 0, 0, flat.width, flat.height, matrix, true)
+        if (result !== flat) flat.recycle()
+        return result
+    }
 
     fun decode(file: File, maxDimension: Int, extraRotation: Int = 0): Bitmap {
         val bounds = BitmapFactory.Options().apply { inJustDecodeBounds = true }

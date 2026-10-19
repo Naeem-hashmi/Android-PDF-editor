@@ -30,6 +30,16 @@ class AppSettings(context: Context) {
     val welcomeSeen: StateFlow<Boolean> = _welcomeSeen.asStateFlow()
     fun setWelcomeSeen(value: Boolean) { _welcomeSeen.value = value; prefs.edit { putBoolean("welcome_seen", value) } }
 
+    /** Off: the built-in camera with a manual shutter. On: Google's scanner (auto capture). */
+    private val _googleScanner = MutableStateFlow(prefs.getBoolean("google_scanner", false))
+    val googleScanner: StateFlow<Boolean> = _googleScanner.asStateFlow()
+    fun setGoogleScanner(value: Boolean) { _googleScanner.value = value; prefs.edit { putBoolean("google_scanner", value) } }
+
+    /** Auto capture in the built-in camera; off until the user turns it on. */
+    private val _autoCapture = MutableStateFlow(prefs.getBoolean("auto_capture", false))
+    val autoCapture: StateFlow<Boolean> = _autoCapture.asStateFlow()
+    fun setAutoCapture(value: Boolean) { _autoCapture.value = value; prefs.edit { putBoolean("auto_capture", value) } }
+
     fun setTheme(value: ThemeMode) { _theme.value = value; prefs.edit { putString("theme", value.name) } }
     fun setDynamicColor(value: Boolean) { _dynamicColor.value = value; prefs.edit { putBoolean("dynamic_color", value) } }
     fun setOcrLanguage(value: OcrLanguage) { _ocrLanguage.value = value; prefs.edit { putString("ocr_language", value.name) } }

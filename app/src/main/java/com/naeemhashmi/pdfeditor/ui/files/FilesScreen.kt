@@ -78,12 +78,18 @@ import com.naeemhashmi.pdfeditor.ui.common.formatDate
 import com.naeemhashmi.pdfeditor.ui.common.iconFor
 import com.naeemhashmi.pdfeditor.ui.common.openExternally
 import com.naeemhashmi.pdfeditor.ui.common.shareFiles
+import com.naeemhashmi.pdfeditor.ui.components.FilterGroup
+import com.naeemhashmi.pdfeditor.ui.components.FilterMenuButton
+import com.naeemhashmi.pdfeditor.ui.components.FilterOption
 import com.naeemhashmi.pdfeditor.ui.components.InfoNote
+import com.naeemhashmi.pdfeditor.ui.components.SearchHeader
 import com.naeemhashmi.pdfeditor.ui.components.PrimaryButton
 import kotlinx.coroutines.launch
 import java.io.File
 
-private enum class Source(val label: String) { APP("Saved"), RECENT("Recent"), DEVICE("On phone") }
+private enum class Source(val label: String, val title: String) {
+    APP("Saved", "Saved by Pagewell"), RECENT("Recent", "Recently opened"), DEVICE("On phone", "Everything on phone"),
+}
 
 private enum class TypeFilter(val label: String) { ALL("All"), PDF("PDF"), WORD("Word"), PPT("PowerPoint"), EXCEL("Excel"), IMAGE("Images"), TEXT("Text") }
 
@@ -118,7 +124,6 @@ fun FilesScreen(app: AppViewModel, onOpenPdf: (Uri, String) -> Unit, onUseTool: 
     var sort by rememberSaveable { mutableStateOf(SortOrder.NEWEST) }
     var query by rememberSaveable { mutableStateOf("") }
     var folder by rememberSaveable { mutableStateOf<String?>(null) }
-    var sortMenu by remember { mutableStateOf(false) }
     var files by remember { mutableStateOf<List<SavedFile>>(emptyList()) }
     var refresh by remember { mutableIntStateOf(0) }
     var renaming by remember { mutableStateOf<SavedFile?>(null) }
@@ -165,19 +170,20 @@ fun FilesScreen(app: AppViewModel, onOpenPdf: (Uri, String) -> Unit, onUseTool: 
         if (FileKind.of(file.mimeType, file.name) == FileKind.PDF) onOpenPdf(uri, file.name) else openExternally(context, uri, file.mimeType)
     }
 
+    val filtersActive = type != TypeFilter.ALL || folder != null || sort != SortOrder.NEWEST
+    val groups = buildList {
+        add(FilterGroup("Show", Source.entries.map { s -> FilterOption(s.title, source == s) { source = s; folder = null } }))
+        add(FilterGroup("Type", TypeFilter.entries.map { t -> FilterOption(t.label, type == t) { type = t } }))
+        if (folders.size > 1) add(FilterGroup("Folder", listOf(FilterOption("All folders", folder == null) { folder = null }) + folders.map { f -> FilterOption(f, folder == f) { folder = f } }))
+        add(FilterGroup("Sort", SortOrder.entries.map { o -> FilterOption(o.label, sort == o) { sort = o } }))
+    }
+
     Scaffold(
         topBar = {
-            TopAppBar(
-                title = { Text("Files", Modifier.semantics { heading() }) },
-                actions = {
-                    Box {
-                        IconButton(onClick = { sortMenu = true }) { Icon(Icons.AutoMirrored.Outlined.Sort, "Sort: ${sort.label}") }
-                        DropdownMenu(sortMenu, { sortMenu = false }) {
-                            SortOrder.entries.forEach { s -> DropdownMenuItem(text = { Text(s.label + if (s == sort) "  ✓" else "") }, onClick = { sort = s; sortMenu = false }) }
-                        }
-                    }
-                },
-            )
+            SearchHeader("Files", query, { query = it }, "Search files by name") {
+                IconButton(onClick = { openAny.launch(arrayOf("*/*")) }) { Icon(Icons.Outlined.FolderOpen, "Open a file from anywhere") }
+                FilterMenuButton(groups, active = filtersActive || source != Source.APP)
+            }
         },
     ) { padding ->
         LazyColumn(
@@ -185,30 +191,15 @@ fun FilesScreen(app: AppViewModel, onOpenPdf: (Uri, String) -> Unit, onUseTool: 
             verticalArrangement = Arrangement.spacedBy(8.dp),
         ) {
             item {
-                SingleChoiceSegmentedButtonRow(Modifier.fillMaxWidth()) {
-                    Source.entries.forEachIndexed { i, s ->
-                        SegmentedButton(selected = source == s, onClick = { source = s; folder = null }, shape = SegmentedButtonDefaults.itemShape(i, Source.entries.size)) { Text(s.label) }
-                    }
+                // One line saying what is shown; the choices themselves live in the filter menu.
+                Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+                    Text(
+                        listOfNotNull(source.title, type.takeIf { it != TypeFilter.ALL }?.label, folder, sort.label.takeIf { sort != SortOrder.NEWEST })
+                            .joinToString(" · ") + " · ${shown.size} file${if (shown.size == 1) "" else "s"}",
+                        style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.weight(1f),
+                    )
+                    if (filtersActive) TextButton(onClick = { type = TypeFilter.ALL; folder = null; sort = SortOrder.NEWEST }) { Text("Reset") }
                 }
-            }
-            item {
-                OutlinedTextField(query, { query = it }, leadingIcon = { Icon(Icons.Outlined.Search, null) }, label = { Text("Search by name") }, singleLine = true, modifier = Modifier.fillMaxWidth())
-            }
-            item {
-                LazyRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    items(TypeFilter.entries) { t ->
-                        FilterChip(type == t, { type = t }, label = { Text(t.label) }, modifier = Modifier.semantics { role = Role.RadioButton; selected = type == t })
-                    }
-                }
-            }
-            if (folders.size > 1) item {
-                LazyRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    item { FilterChip(folder == null, { folder = null }, label = { Text("All folders") }) }
-                    items(folders) { f -> FilterChip(folder == f, { folder = f }, label = { Text(f) }, leadingIcon = { Icon(Icons.Outlined.FolderOpen, null, Modifier.size(18.dp)) }) }
-                }
-            }
-            item {
-                TextButton(onClick = { openAny.launch(arrayOf("*/*")) }) { Icon(Icons.Outlined.FolderOpen, null); Text(" Open a file from anywhere") }
             }
             if (source == Source.DEVICE && !DeviceFiles.hasAllFilesAccess && DeviceFiles.canRequestAllFilesAccess) item {
                 Column {

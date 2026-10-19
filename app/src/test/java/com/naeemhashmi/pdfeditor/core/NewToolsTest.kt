@@ -53,6 +53,7 @@ import com.tom_roush.pdfbox.pdmodel.interactive.form.PDTextField
 import kotlinx.coroutines.test.runTest
 import kotlinx.serialization.json.Json
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertNull
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertTrue
@@ -130,6 +131,65 @@ class NewToolsTest {
         assertTrue("expected about 4 degrees, got $angle", abs(abs(angle) - 4f) <= 0.6f)
         val straight = Deskew.rotate(tilted, -angle)
         assertTrue(abs(Deskew.estimateAngle(straight)) <= 0.6f)
+    }
+
+    // ---------- Document edges & perspective ----------
+
+    /** A light sheet with text, photographed at an angle on a dark desk. */
+    private fun deskPhoto(): Pair<Bitmap, List<Float>> {
+        val w = 900; val h = 1200
+        val bmp = Bitmap.createBitmap(w, h, Bitmap.Config.ARGB_8888)
+        val c = Canvas(bmp)
+        c.drawColor(Color.rgb(90, 62, 40))
+        val corners = listOf(130f, 110f, 790f, 150f, 820f, 1100f, 90f, 1060f)
+        val path = android.graphics.Path().apply {
+            moveTo(corners[0], corners[1]); lineTo(corners[2], corners[3]); lineTo(corners[4], corners[5]); lineTo(corners[6], corners[7]); close()
+        }
+        c.drawPath(path, Paint().apply { color = Color.rgb(228, 222, 210) })
+        val ink = Paint().apply { color = Color.rgb(35, 35, 35) }
+        for (row in 0 until 20) c.drawRect(200f, 220f + row * 40f, 700f, 232f + row * 40f, ink)
+        return bmp to corners.mapIndexed { i, v -> v / if (i % 2 == 0) w else h }
+    }
+
+    @Test fun documentDetectorFindsThePageCorners() {
+        val (photo, expected) = deskPhoto()
+        val found = com.naeemhashmi.pdfeditor.core.image.DocumentDetector.detect(photo)
+        assertNotNull(found)
+        found!!.zip(expected).forEach { (a, b) -> assertTrue("corner off: $found vs $expected", abs(a - b) < 0.03f) }
+        // A photo with no sheet in it gives no outline.
+        val plain = Bitmap.createBitmap(400, 500, Bitmap.Config.ARGB_8888).apply { eraseColor(Color.rgb(120, 90, 60)) }
+        assertNull(com.naeemhashmi.pdfeditor.core.image.DocumentDetector.detect(plain))
+    }
+
+    @Test fun perspectiveFlattensThePageIntoARectangle() {
+        val (photo, corners) = deskPhoto()
+        val flat = com.naeemhashmi.pdfeditor.core.image.Perspective.warp(photo, corners)
+        // Portrait sheet about 700 x 950 px; the desk is gone, so the border is paper-light.
+        assertTrue("${flat.width} x ${flat.height}", flat.width in 640..760 && flat.height in 900..1000)
+        val edge = flat.getPixel(flat.width / 2, 6)
+        assertTrue("edge should be paper, was ${Color.red(edge)}", Color.red(edge) > 180)
+    }
+
+    @Test fun photoPagesKeepTheirFilterAndCropWhenAssembled() = runTest {
+        val (photo, corners) = deskPhoto()
+        val file = File(ApplicationProvider.getApplicationContext<Context>().cacheDir, "desk.jpg")
+        file.outputStream().use { photo.compress(Bitmap.CompressFormat.JPEG, 92, it) }
+        val out = File(file.parentFile, "assembled_photo.pdf")
+        com.naeemhashmi.pdfeditor.core.pdf.PdfEngine.assemble(
+            emptyList(),
+            listOf(
+                com.naeemhashmi.pdfeditor.core.pdf.PageSpec.Image(file, 0, ImageFilter.BLACK_WHITE, corners),
+                com.naeemhashmi.pdfeditor.core.pdf.PageSpec.Image(file, 90, ImageFilter.WHITEN, null),
+            ),
+            out,
+        )
+        com.tom_roush.pdfbox.pdmodel.PDDocument.load(out).use { doc ->
+            assertEquals(2, doc.numberOfPages)
+            val first = doc.getPage(0).mediaBox
+            assertTrue("cropped page is portrait: ${first.width} x ${first.height}", first.height > first.width)
+            val second = doc.getPage(1).mediaBox
+            assertTrue("rotated photo is landscape: ${second.width} x ${second.height}", second.width > second.height)
+        }
     }
 
     // ---------- Tables & Excel ----------

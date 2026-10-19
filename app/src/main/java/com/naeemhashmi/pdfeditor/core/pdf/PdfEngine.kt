@@ -3,6 +3,7 @@ package com.naeemhashmi.pdfeditor.core.pdf
 import android.graphics.Bitmap
 import com.naeemhashmi.pdfeditor.core.image.ImageFilter
 import com.naeemhashmi.pdfeditor.core.image.ImageFilters
+import com.naeemhashmi.pdfeditor.core.render.PdfPageRenderer
 import com.tom_roush.pdfbox.contentstream.operator.Operator
 import com.tom_roush.pdfbox.cos.COSName
 import com.tom_roush.pdfbox.io.MemoryUsageSetting
@@ -75,17 +76,24 @@ object PdfEngine {
     suspend fun assemble(sources: List<File>, pages: List<PageSpec>, output: File, progress: Progress = { _, _ -> }) {
         require(pages.isNotEmpty()) { "The new PDF must keep at least one page" }
         val docs = sources.map { load(it) }
+        val renderers = mutableMapOf<Int, PdfPageRenderer>()
         try {
             PDDocument(memory()).use { out ->
                 pages.forEachIndexed { i, spec ->
                     currentCoroutineContext().ensureActive()
-                    addPage(out, docs, spec)
+                    if (spec is PageSpec.Source && spec.filter != ImageFilter.ORIGINAL) {
+                        val renderer = renderers.getOrPut(spec.sourceIndex) { PdfPageRenderer(sources[spec.sourceIndex]) }
+                        addFilteredPage(out, renderer, spec)
+                    } else {
+                        addPage(out, docs, spec)
+                    }
                     progress(i + 1, pages.size)
                 }
                 out.save(output)
             }
         } finally {
             docs.forEach { it.close() }
+            renderers.values.forEach { it.close() }
         }
     }
 
@@ -114,9 +122,33 @@ object PdfEngine {
                 imported.rotation = normalizeRotation(source.rotation + spec.extraRotation)
             }
             is PageSpec.Blank -> out.addPage(PDPage(PDRectangle(spec.widthPt, spec.heightPt)))
-            is PageSpec.Image -> addImagePage(out, spec.file, ImagesToPdfOptions(), spec.extraRotation)
+            is PageSpec.Image -> addImagePage(out, ImageInput(spec.file, spec.extraRotation, spec.filter, spec.corners), ImagesToPdfOptions())
         }
     }
+
+    /** Renders a PDF page at 200 dpi, cleans it with the page's filter and adds it at the same size. */
+    private suspend fun addFilteredPage(out: PDDocument, renderer: PdfPageRenderer, spec: PageSpec.Source) {
+        val dpi = 200
+        val rendered = renderer.renderDpi(spec.pageIndex, dpi, maxSidePx = 3400)
+        val filtered = ImageFilters.apply(rendered, spec.filter)
+        if (filtered !== rendered) rendered.recycle()
+        try {
+            val scale = 72f / dpi
+            val rect = PDRectangle(filtered.width * scale, filtered.height * scale)
+            val page = PDPage(rect)
+            page.rotation = normalizeRotation(spec.extraRotation)
+            out.addPage(page)
+            val image = pdfImage(out, filtered, spec.filter, 0.9f)
+            PDPageContentStream(out, page).use { it.drawImage(image, 0f, 0f, rect.width, rect.height) }
+        } finally {
+            filtered.recycle()
+        }
+    }
+
+    /** Black & white pages are stored losslessly (sharp text, small files); photos as JPEG. */
+    private fun pdfImage(doc: PDDocument, bitmap: Bitmap, filter: ImageFilter, jpegQuality: Float) =
+        if (bitmap.hasAlpha() || filter == ImageFilter.BLACK_WHITE) LosslessFactory.createFromImage(doc, bitmap)
+        else JPEGFactory.createFromImage(doc, bitmap, jpegQuality)
 
     /**
      * One page per image. Each image is decoded upright, optionally filtered (scan clean-up), and
@@ -133,11 +165,11 @@ object PdfEngine {
         PDDocument(memory()).use { doc ->
             images.forEachIndexed { i, input ->
                 currentCoroutineContext().ensureActive()
-                val decoded = ImageDecoder.decode(input.file, options.maxImageDimension, input.rotation)
+                val decoded = ImageDecoder.decode(input.file, options.maxImageDimension, input.rotation, input.corners)
                 val bitmap = ImageFilters.apply(decoded, input.filter)
                 if (bitmap !== decoded) decoded.recycle()
                 try {
-                    val page = addImagePage(doc, bitmap, options)
+                    val page = addImagePage(doc, bitmap, options, input.filter)
                     onPage(doc, page, bitmap)
                 } finally {
                     bitmap.recycle()
@@ -148,21 +180,19 @@ object PdfEngine {
         }
     }
 
-    private fun addImagePage(doc: PDDocument, file: File, options: ImagesToPdfOptions, rotation: Int) {
-        val bitmap = ImageDecoder.decode(file, options.maxImageDimension, rotation)
+    private fun addImagePage(doc: PDDocument, input: ImageInput, options: ImagesToPdfOptions) {
+        val decoded = ImageDecoder.decode(input.file, options.maxImageDimension, input.rotation, input.corners)
+        val bitmap = ImageFilters.apply(decoded, input.filter)
+        if (bitmap !== decoded) decoded.recycle()
         try {
-            addImagePage(doc, bitmap, options)
+            addImagePage(doc, bitmap, options, input.filter)
         } finally {
             bitmap.recycle()
         }
     }
 
-    private fun addImagePage(doc: PDDocument, bitmap: Bitmap, options: ImagesToPdfOptions): PDPage {
-        val image = if (bitmap.hasAlpha()) {
-            LosslessFactory.createFromImage(doc, bitmap)
-        } else {
-            JPEGFactory.createFromImage(doc, bitmap, options.jpegQuality)
-        }
+    private fun addImagePage(doc: PDDocument, bitmap: Bitmap, options: ImagesToPdfOptions, filter: ImageFilter = ImageFilter.ORIGINAL): PDPage {
+        val image = pdfImage(doc, bitmap, filter, options.jpegQuality)
         val iw = bitmap.width.toFloat()
         val ih = bitmap.height.toFloat()
         val landscape = when (options.orientation) {
@@ -408,8 +438,11 @@ object PdfEngine {
     }
 }
 
-/** An image for Images to PDF / Scan: [rotation] in degrees, [filter] for scan clean-up. */
-data class ImageInput(val file: File, val rotation: Int = 0, val filter: ImageFilter = ImageFilter.ORIGINAL)
+/**
+ * An image for Images to PDF / Scan: [rotation] in degrees, [filter] for scan clean-up, [corners]
+ * to flatten the page out of the photo (see [com.naeemhashmi.pdfeditor.core.image.Corners]).
+ */
+data class ImageInput(val file: File, val rotation: Int = 0, val filter: ImageFilter = ImageFilter.ORIGINAL, val corners: List<Float>? = null)
 
 enum class PageSize { A4, LETTER, FIT }
 enum class PageOrientation { AUTO, PORTRAIT, LANDSCAPE }

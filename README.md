@@ -12,12 +12,24 @@ Every tool runs **on the phone**: the app has **no internet permission**. It is 
 **Bottom navigation:** Tools · Files · **Scan** (centre button) · Tasks · Settings
 
 * **Tools**: 31 tools in six groups, three per row, with search inside the header, plus the tasks currently running. Every tool header has a **?** button with friendly step-by-step help.
+* **Files** and **Tasks**: search lives in the header (a search icon that opens a field). Every filter and sort choice is in one filter menu in the header, so the list starts at the top of the screen.
 * **Files**: a small file manager. It has three sources:
   * files this app saved;
   * recently opened files;
   * every document on the phone (needs optional *All files access*, Android 11+).
   You can filter by type and folder, sort, search, open, share, rename, delete, or send a file to a tool.
-* **Scan**: Google's on-device document scanner, with automatic edges, crop and stain/finger removal. Then you choose a look once for the whole document (Original, Auto enhance, Clean paper (suggested), Grayscale, Black & white). After that a finishing screen offers name, format, rotate, reorder and delete, with no repeated filter choices. Extra scans get the same look. You save as a PDF, a searchable PDF (OCR) or JPG images. Without Google Play services the app falls back to the plain camera.
+* **Scan**: Pagewell's own document camera.
+  * The shutter is manual by default. **Auto capture** is an optional switch (off by default) that takes the photo once the page holds steady.
+  * A live green outline marks the detected page, and a spoken status line ("Page found…") guides TalkBack users. Torch included.
+  * Each photo is flattened from its detected corners (perspective correction). You can adjust the corners in **Crop** at any time.
+  * Every page gets **its own filter**, preset to the one recommended for it, so filters are never applied to the whole document unless you choose **Use for all pages**.
+  * Pages open in the shared page editor (below). You save as a PDF, a searchable PDF (OCR) or images.
+  * Google's scanner can be chosen in Settings instead; it always starts in auto capture.
+* **Page editor** (shared by Scan and Organize):
+  * a checkbox on every page, with Select all / Clear on top and page actions at the bottom (rotate, filter, copy, delete);
+  * tap a page to open the full-screen viewer: swipe or use Previous / Next, pinch to zoom;
+  * the viewer has per-page filters (with a *Recommended* mark), rotate, crop, retake, copy and delete;
+  * filters also work on PDF pages: a scanned PDF can be cleaned to white paper and crisp text.
 * **Tasks**: every job runs in the background (WorkManager + a progress notification) and keeps going if you leave the app.
   * Filter tasks by status or tool, and search them.
   * Retry failed tasks, cancel running ones.
@@ -80,13 +92,14 @@ Requirements: JDK 17+ and the Android SDK (platform 36). minSdk 29 (Android 10),
 ./gradlew assembleDebug            # per-ABI APKs in app/build/outputs/apk/debug/
 ./gradlew assembleRelease          # minified; signed with your key from keystore.properties, else the debug key
 ./gradlew bundleRelease            # .aab for Google Play
-./gradlew testDebugUnitTest        # 74 Robolectric tests
+./gradlew testDebugUnitTest        # 82 Robolectric tests
 ./gradlew lintDebug
 ```
 
 * Screenshots of key screens are written to `app/build/screenshots/`.
 * Office files and page renders from the tests are written to `app/build/test-office-output/`.
 * `tools/ocr-benchmark/` reproduces the Urdu OCR measurements.
+* `tools/filter-benchmark/` measures the scan filters. Tesseract's character error rate on synthetic phone photos fell from 22% to 0%; see its README.
 
 To avoid install warnings, see [`docs/INSTALL_WARNINGS.md`](docs/INSTALL_WARNINGS.md). Before publishing, see [`docs/PLAY_STORE.md`](docs/PLAY_STORE.md) (signing, Data safety, foreground service and All files access declarations) and [`docs/PRIVACY_POLICY.md`](docs/PRIVACY_POLICY.md).
 

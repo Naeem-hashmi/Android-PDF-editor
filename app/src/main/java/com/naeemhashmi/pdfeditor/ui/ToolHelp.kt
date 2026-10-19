@@ -47,13 +47,13 @@ val Tool.help: ToolHelp
             "Arrange your PDF exactly the way you like it, page by page.",
             listOf(
                 "Choose the PDF you want to arrange.",
-                "Tap any page to see it full size, and swipe to look through the others.",
+                "Tap any page to open it full size. Swipe, or use Previous and Next, to go through the pages. There you can rotate, crop, filter, copy or delete each page.",
                 "Touch and hold a page until the phone vibrates, then drag it to its new place.",
-                "Use the round button on a page to select it, then rotate, duplicate or delete the selected pages together.",
-                "Tap + to add a blank page, pages from another PDF, photos, or freshly scanned pages.",
+                "Tick the box on a page to select it (or Select all at the top), then use the buttons at the bottom for all selected pages together.",
+                "Tap + to add scanned pages, photos, pages from another PDF, or a blank page.",
                 "Tap Save PDF when everything looks right. $SAVED",
             ),
-            "With TalkBack, open the actions menu on a page to move it earlier, later, to the start or the end.",
+            "Filters work on PDF pages too: a scanned PDF can be cleaned to white paper and crisp text. With TalkBack, open the actions menu on a page to move it earlier, later, to the start or the end.",
         )
         Tool.MERGE -> ToolHelp(
             "Bring several PDFs together into one neat file.",
@@ -76,7 +76,7 @@ val Tool.help: ToolHelp
             "Take out the pages you don't need.",
             listOf(
                 "Choose the PDF.",
-                "Select the pages to remove with the round button, or type them, for example 2, 5-7.",
+                "Tick the box on each page you want to remove. Tap a page to see it full size.",
                 "Tap a page any time to check it full size.",
                 "Tap Remove. $SAVED",
             ),
@@ -121,11 +121,13 @@ val Tool.help: ToolHelp
         Tool.SCAN -> ToolHelp(
             "Turn paper into a clean PDF with your camera.",
             listOf(
-                "Tap Scan and point the camera at the page; the edges are found for you.",
-                "Choose the look you like best. It's applied to all pages at once.",
-                "Arrange, rotate or remove pages, give the file a name, and save.",
-                "Need more pages later? Open the PDF and tap + Add pages › Scan.",
+                "Hold the phone above the page. A green outline shows when the page is found, and TalkBack says \"Page found\".",
+                "Tap the big round button for each page, then tap Done. Turn on Auto capture at the top if you would like the photo taken for you.",
+                "Each page opens with the filter that suits it best (marked Recommended). Tap another filter to change just that page, or Use for all pages.",
+                "Swipe or use Previous and Next to check every page. Crop, rotate or retake any page you are not happy with.",
+                "Tap Save, give your scan a name and choose PDF, searchable PDF or images.",
             ),
+            "Black & white gives the sharpest print. Need more pages later? Tap + at the top, or open the PDF and tap + Add pages › Scan.",
         )
         Tool.IMAGES_TO_PDF -> ToolHelp(
             "Put photos together into a single PDF.",

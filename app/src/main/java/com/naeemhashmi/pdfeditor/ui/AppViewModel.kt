@@ -58,8 +58,8 @@ class AppViewModel(application: Application) : AndroidViewModel(application) {
     /** Files handed to the next tool screen (from the viewer, Files tab or a share). */
     private var handoff: List<Uri> = emptyList()
 
-    /** Images from the camera scanner (or shared photos) waiting for the scan review screen. */
-    var pendingScan: List<Uri> = emptyList()
+    /** Photos from the camera (or shared photos) waiting for the scan screen. */
+    var pendingScan: com.naeemhashmi.pdfeditor.ui.scan.ScanBatch? = null
 
     /** "+ Add pages" chosen in the viewer or a task; Organize runs it once the PDF has loaded. */
     var pendingAddPages: com.naeemhashmi.pdfeditor.ui.common.AddPagesAction? = null

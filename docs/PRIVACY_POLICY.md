@@ -13,7 +13,7 @@ When you choose a file, Android gives Pagewell access to that file only. The app
 ## 3. Optional permissions
 * **All files access** (optional): lets the Files tab list documents stored anywhere on your phone. It is only used to show and open documents you choose. You can withdraw it in Android settings at any time.
 * **Notifications** (optional): to tell you when a background task finishes.
-* **Camera**: used only by Google's on-device document scanner (part of Google Play services) when you choose to scan. Images stay on your device.
+* **Camera**: used only while you scan, by Pagewell's document camera (or Google's on-device scanner if you choose it in Settings). Photos are processed and kept on your device only; they are never uploaded.
 
 ## 4. Text recognition (OCR)
 Text recognition uses Google ML Kit's on-device model and Tesseract, both running entirely on your phone. Google Play services' document scanner and ML Kit may collect anonymous usage statistics under Google's own policies; because Pagewell has no internet permission, Pagewell itself cannot transmit them.

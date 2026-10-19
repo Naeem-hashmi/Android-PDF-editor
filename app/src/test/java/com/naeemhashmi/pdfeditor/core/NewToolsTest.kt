@@ -109,13 +109,39 @@ class NewToolsTest {
         assertTrue("ink should stay dark, was ${Color.red(ink)}", Color.red(ink) < 90)
     }
 
+    /** Shaded paper with real lines of text and, optionally, a printed grey photo. */
+    private fun textPhoto(withPhoto: Boolean = false): Bitmap {
+        val w = 800; val h = 1000
+        val bmp = paperPhoto(w, h).also { it.eraseColor(Color.TRANSPARENT) }.copy(Bitmap.Config.ARGB_8888, true)
+        val c = Canvas(bmp)
+        for (y in 0 until h) {
+            val shade = 205 - (y * 60 / h)
+            c.drawRect(0f, y.toFloat(), w.toFloat(), y + 1f, Paint().apply { color = Color.rgb(shade, shade, shade - 10) })
+        }
+        val ink = Paint(Paint.ANTI_ALIAS_FLAG).apply { color = Color.rgb(30, 30, 40); textSize = 20f }
+        for (row in 0 until 18) c.drawText("Allama Iqbal Open University assignment ${row + 1}: research notes", 50f, 70f + row * 30f, ink)
+        if (withPhoto) {
+            for (x in 0 until 300) c.drawRect(250f + x, 650f, 251f + x, 900f, Paint().apply { val v = 60 + x / 2; color = Color.rgb(v, v, v) })
+        }
+        return bmp
+    }
+
     @Test fun blackAndWhiteIsBlackAndWhiteWithSoftEdgesOnly() {
-        val bw = ImageFilters.apply(paperPhoto(), ImageFilter.BLACK_WHITE)
+        val bw = ImageFilters.apply(textPhoto(), ImageFilter.BLACK_WHITE)
         val px = IntArray(bw.width * bw.height).also { bw.getPixels(it, 0, bw.width, 0, 0, bw.width, bw.height) }
         assertTrue(px.all { Color.red(it) == Color.green(it) && Color.green(it) == Color.blue(it) })
         // Only the one-pixel anti-aliased edges of strokes are grey.
-        assertTrue(px.count { Color.red(it) in 16..239 } < px.size / 20)
-        assertTrue(px.count { Color.red(it) < 16 } > px.size / 50)
+        assertTrue("too much grey: ${px.count { Color.red(it) in 16..239 }}", px.count { Color.red(it) in 16..239 } < px.size / 20)
+        assertTrue(px.count { Color.red(it) < 16 } > px.size / 100)
+    }
+
+    @Test fun blackAndWhiteKeepsPicturesAsGreyscale() {
+        val bw = ImageFilters.apply(textPhoto(withPhoto = true), ImageFilter.BLACK_WHITE)
+        // Inside the printed photo the grey ramp survives instead of turning into black and white
+        // specks. (Its far end is as light as the paper itself, so there it may turn white.)
+        val greys = (270 until 320 step 10).map { Color.red(bw.getPixel(it, 775)) }
+        assertTrue("photo should keep mid-greys: $greys", greys.all { it in 40..215 })
+        assertTrue("photo should get lighter left to right: $greys", greys.zipWithNext().all { (a, b) -> b >= a - 3 })
     }
 
     @Test fun recommendsBlackAndWhiteForPlainTextAndColorForColoredInk() {

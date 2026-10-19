@@ -1,0 +1,230 @@
+"""Visual-quality benchmark for the scan filters.
+
+A digital A4 page (headings, text, a colour portrait, a food photo, a blue pen signature, a
+colour bar) is "photographed": warm paper, uneven light, a hand shadow, paper wrinkles, blur,
+sensor noise and JPEG. Each filter's output is compared with the original digital page:
+
+  SSIM       structural similarity of the whole page (1 = identical), the standard
+             perceptual image-quality score
+  photo dE   mean CIEDE2000 colour difference inside the photos (< 3 hardly visible, > 10 obvious)
+  photo SSIM structure kept inside the photos (faces, detail)
+  paper      share of bare paper that is pure white, and its unevenness (std, lower = flatter)
+  ink        mean grey of text strokes (0 = black)
+  CER        Tesseract character error rate on the text (a readability check)
+
+`python3 visual_bench.py` prototypes; `--score-kotlin` scores the app's output written by
+FilterBenchmarkTest (see README)."""
+import difflib, os, subprocess, sys, tempfile
+import numpy as np, cv2
+from PIL import Image, ImageDraw, ImageFont
+from skimage import data
+from skimage.color import rgb2lab, deltaE_ciede2000
+from skimage.metrics import structural_similarity
+
+np.random.seed(5)
+HERE = os.path.dirname(os.path.abspath(__file__))
+OUT = os.path.join(HERE, "out", "visual"); os.makedirs(OUT, exist_ok=True)
+SERIF = "/usr/share/fonts/truetype/dejavu/DejaVuSerif.ttf"
+BOLD = "/usr/share/fonts/truetype/dejavu/DejaVuSerif-Bold.ttf"
+TEXT = ("Allama Iqbal Open University students submit two assignments for every course. Each assignment "
+        "needs the roll number, course code and semester on the first page. Research reports include a "
+        "title page, abstract, references and appendices. Keep a copy of your work for the workshop.").split()
+
+def render_page():
+    W, H = 2480, 3508
+    img = Image.new("RGB", (W, H), "white"); d = ImageDraw.Draw(img)
+    d.text((200, 180), "Research Report", font=ImageFont.truetype(BOLD, 72), fill=(170, 20, 30))
+    serif = ImageFont.truetype(SERIF, 40)
+    lines, line = [], ""
+    for w in TEXT * 3:
+        t = (line + " " + w).strip()
+        if d.textlength(t, font=serif) > W - 400: lines.append(line); line = w
+        else: line = t
+    lines.append(line)
+    y = 330
+    for l in lines: d.text((200, y), l, font=serif, fill=(20, 20, 20)); y += 62
+    text_end = y
+    # Colour portrait and food photo.
+    face = Image.fromarray(data.astronaut()).resize((1000, 1000), Image.LANCZOS)
+    food = Image.fromarray(data.coffee()).resize((900, 600), Image.LANCZOS)
+    py = y + 80
+    img.paste(face, (200, py)); img.paste(food, (1360, py + 200))
+    boxes = [(200, py, 1200, py + 1000), (1360, py + 200, 2260, py + 800)]
+    # Colour bar (chart-like), pen signature, caption.
+    for k, c in enumerate([(220, 50, 50), (240, 170, 30), (40, 150, 70), (40, 90, 200), (120, 60, 160)]):
+        d.rectangle((1360 + k * 180, py + 900, 1520 + k * 180, py + 1000), fill=c)
+    for k in range(5): d.arc((300 + k * 60, py + 1150, 650 + k * 60, py + 1400), 200, 340, fill=(25, 45, 170), width=7)
+    d.text((1360, py + 1100), "Figure 1: Field visit, 2026", font=ImageFont.truetype(SERIF, 36), fill=(60, 60, 60))
+    boxes.append((1360, py + 900, 2260, py + 1000))
+    return img, "Research Report " + " ".join(lines), text_end, boxes
+
+def photograph(page, shadow=0.4, wrinkles=True):
+    a = np.asarray(page).astype(np.float32) / 255
+    H, W = a.shape[:2]
+    a = a * np.array([0.93, 0.89, 0.81], np.float32)
+    yy, xx = np.mgrid[0:H, 0:W].astype(np.float32)
+    light = 1.0 - 0.28 * (xx / W) * (yy / H) - 0.08 * (yy / H)
+    hand = np.clip((xx - W * 0.62) / 220, 0, 1) * np.clip((H * 0.30 - yy) / 220, 0, 1)
+    light *= 1 - shadow * cv2.GaussianBlur(hand, (0, 0), 60)
+    if wrinkles:
+        rng = np.random.default_rng(7)
+        crease = np.zeros((H, W), np.float32)
+        for _ in range(6):  # folds: a bright and a dark side along a line
+            x0, y0 = rng.uniform(0, W), rng.uniform(0, H); ang = rng.uniform(0, np.pi)
+            dist = (xx - x0) * np.sin(ang) - (yy - y0) * np.cos(ang)
+            crease += np.tanh(dist / 25) * np.exp(-(dist / 60) ** 2) * rng.uniform(0.04, 0.09)
+        # Crumpled paper: soft random bumps.
+        bumps = cv2.GaussianBlur(rng.normal(0, 1, (H // 16, W // 16)).astype(np.float32), (0, 0), 3)
+        crease += cv2.resize(bumps / max(np.abs(bumps).max(), 1e-6) * 0.04, (W, H), interpolation=cv2.INTER_CUBIC)
+        light *= 1 + crease
+    a = a * light[..., None]
+    a = cv2.GaussianBlur(a, (0, 0), 1.4)
+    a = cv2.resize(a, (int(W * 0.55), int(H * 0.55)), interpolation=cv2.INTER_AREA)
+    a = a + np.random.normal(0, 0.02, a.shape).astype(np.float32)
+    a = np.clip(a * 255, 0, 255).astype(np.uint8)
+    _, enc = cv2.imencode(".jpg", cv2.cvtColor(a, cv2.COLOR_RGB2BGR), [cv2.IMWRITE_JPEG_QUALITY, 88])
+    return cv2.cvtColor(cv2.imdecode(enc, 1), cv2.COLOR_BGR2RGB)
+
+def luma(a): return a[..., 0] * 0.299 + a[..., 1] * 0.587 + a[..., 2] * 0.114
+
+def ocr(img):
+    with tempfile.NamedTemporaryFile(suffix=".png") as f:
+        Image.fromarray(img).save(f.name)
+        return subprocess.run(["tesseract", f.name, "-", "--psm", "6", "-l", "eng"], capture_output=True, text=True).stdout
+
+def cer(ref, hyp):
+    ref = " ".join(ref.split()); hyp = " ".join(hyp.split())
+    # True edit distance; difflib mis-aligns long repetitive text and over-counts errors.
+    from rapidfuzz.distance import Levenshtein
+    return Levenshtein.distance(ref, hyp) / max(len(ref), 1)
+
+class Truth:
+    def __init__(self):
+        self.page, self.text, self.text_end, self.boxes = render_page()
+    def at(self, w, h):
+        ideal = cv2.resize(np.asarray(self.page), (w, h), interpolation=cv2.INTER_AREA)
+        s = w / self.page.width
+        boxes = [tuple(int(v * s) for v in b) for b in self.boxes]
+        return ideal, s, boxes
+
+def score(out, truth):
+    h, w = out.shape[:2]
+    ideal, s, boxes = truth.at(w, h)
+    gi, go = luma(ideal.astype(np.float32)), luma(out.astype(np.float32))
+    ssim = structural_similarity(gi, go, data_range=255)
+    photo_mask = np.zeros((h, w), bool)
+    for x0, y0, x1, y1 in boxes: photo_mask[y0 + 6:y1 - 6, x0 + 6:x1 - 6] = True
+    de = deltaE_ciede2000(rgb2lab(ideal[photo_mask][None] / 255.0), rgb2lab(out[photo_mask][None] / 255.0)).mean()
+    x0, y0, x1, y1 = boxes[0]
+    pss = structural_similarity(gi[y0:y1, x0:x1], go[y0:y1, x0:x1], data_range=255)
+    paper = cv2.erode((gi > 252).astype(np.uint8), np.ones((9, 9), np.uint8)) > 0
+    paper &= ~cv2.dilate(photo_mask.astype(np.uint8), np.ones((15, 15), np.uint8)).astype(bool)
+    ink = (gi < 60) & ~photo_mask
+    return dict(ssim=ssim, de=de, pssim=pss, white=(go[paper] > 245).mean(), flat=go[paper].std(),
+                ink=go[ink].mean(), cer=cer(truth.text, ocr(out[: int(truth.text_end * s)])))
+
+def report(name, r):
+    print(f"{name:14s} SSIM {r['ssim']:.3f}  photo dE {r['de']:5.1f}  photo SSIM {r['pssim']:.3f}  "
+          f"paper white {r['white']*100:5.1f}% std {r['flat']:4.1f}  ink {r['ink']:5.1f}  CER {r['cer']*100:4.1f}%", flush=True)
+
+# ---------------- filters ----------------
+sys.path.insert(0, HERE)
+import bench as v4  # the v0.4 prototypes
+
+def photo_mask_v05(img, paper_bg, grow=False):
+    """Pictures and filled areas: after ink removal they are still clearly darker or more colourful
+    than the paper around them. Small specks are dropped; edges are feathered for blending."""
+    h, w = img.shape[:2]
+    sw = v4.SMALL; sh = max(8, round(h * sw / w))
+    # Max pooling: every cell of a text block still holds some bare paper, so text vanishes,
+    # while a cell inside a picture keeps the picture's colour.
+    k = max(1, w // sw)
+    hh, ww = (h // k) * k, (w // k) * k
+    s = img[:hh, :ww].astype(np.float32).reshape(hh // k, k, ww // k, k, 3).max(axis=(1, 3))
+    s = cv2.resize(s, (sw, sh), interpolation=cv2.INTER_AREA)
+    bg = cv2.medianBlur(s.astype(np.uint8), 3).astype(np.float32)
+    paper = cv2.resize(paper_bg, (sw, sh), interpolation=cv2.INTER_AREA)
+    n = bg / np.maximum(paper, 1)
+    L = luma(n); chroma = n.max(2) - n.min(2)
+    m = ((L < 0.80) | (chroma > 0.12)).astype(np.uint8)
+    m = cv2.morphologyEx(m, cv2.MORPH_OPEN, np.ones((3, 3), np.uint8))
+    num, lab, stats, _ = cv2.connectedComponentsWithStats(m, connectivity=8)
+    keep = np.zeros_like(m)
+    for i in range(1, num):
+        if stats[i, cv2.CC_STAT_AREA] >= sw * sh * 0.0005: keep[lab == i] = 1  # about 5 mm square and up
+    # Pictures are solid: fill enclosed holes (white cups, sky) so they get the picture tone too.
+    flood = keep.copy(); ff = np.zeros((sh + 2, sw + 2), np.uint8)
+    cv2.floodFill(flood, ff, (0, 0), 1)
+    keep = keep | (flood == 0).astype(np.uint8)
+    if grow: keep = cv2.dilate(keep, np.ones((3, 3), np.uint8))  # black & white: no ragged picture edges
+    # Feather inwards only, so the paper around a picture stays pure white (no glow).
+    soft = cv2.GaussianBlur(keep.astype(np.float32), (0, 0), 1.0) * keep
+    return np.clip(cv2.resize(soft, (w, h), interpolation=cv2.INTER_LINEAR), 0, 1)
+
+def clean_v05(img, gray=False):
+    """Text and paper: flat white paper, deep ink. Pictures: only the light is corrected, their
+    own contrast and colours are kept (gentle levels, no clipping)."""
+    paper_bg = v4.paper_v04(img)
+    n = np.clip(img.astype(np.float32) / np.maximum(paper_bg, 24), 0, 1.25)
+    mask = photo_mask_v05(img, paper_bg)[..., None]
+    if gray: n = np.repeat(luma(n)[..., None], 3, 2)
+    # Text/paper tone (as v0.4): paper (>= 0.90) white, ink stretched to black, colours boosted a little.
+    y = luma(n)[..., None]
+    nt = n if gray else y + (n - y) * 1.25
+    text = v4.tone(nt, white=0.90, black=0.25, gamma=1.25)
+    # Picture tone: light corrected only; a soft knee so highlights never clip harshly.
+    pic = np.clip(n / 0.97, 0, None)
+    pic = np.where(pic > 0.85, 0.85 + (1 - np.exp(-(pic - 0.85) / 0.15)) * 0.15, pic)
+    pic = np.clip(pic, 0, 1) ** 1.1  # slightly deeper midtones (best dE and SSIM in tuning)
+    out = text * (1 - mask) + pic * mask
+    # Sharpen luminance only, less inside pictures (no halos on faces).
+    Y = luma(out)
+    det = Y - cv2.GaussianBlur(Y, (0, 0), 1.2)
+    out = out + (det * (0.6 - 0.35 * mask[..., 0]))[..., None]
+    return (np.clip(out, 0, 1) * 255 + 0.5).astype(np.uint8)
+
+def bw_v05(img):
+    """Text is black & white; pictures stay as clean greyscale instead of becoming specks."""
+    text = v4.bw_v04(img).astype(np.float32)
+    paper_bg = v4.paper_v04(img)
+    mask = photo_mask_v05(img, paper_bg, grow=True)[..., None]
+    grey = clean_v05(img, gray=True).astype(np.float32)
+    return (text * (1 - mask) + grey * mask + 0.5).astype(np.uint8)
+
+def enhance_v05(img):
+    """Natural look: shadows, wrinkles and uneven light are removed completely, but nothing is
+    forced to pure white or black. Paper keeps a hint of its own tone; ink gets deeper, colours
+    a little livelier. The gentle choice for photos, certificates and coloured pages."""
+    paper_bg = v4.paper_v04(img)
+    n = np.clip(img.astype(np.float32) / np.maximum(paper_bg, 24), 0, 1.2)
+    ref = np.median(paper_bg.reshape(-1, 3), axis=0) / 255
+    tint = 0.96 + 0.04 * ref / ref.max()                       # a faint trace of the paper colour
+    lo = np.percentile(luma(n), 0.5)
+    out = np.clip((n - lo) / (1 - lo), 0, 1) ** 1.12
+    # Soft white knee: near-paper tones (creases, grain) ease towards white without clipping.
+    out = np.where(out > 0.82, 0.82 + (1 - np.exp(-(out - 0.82) / 0.06)) * 0.18, out) * tint
+    y = luma(out)[..., None]; out = np.clip(y + (out - y) * 1.12, 0, 1)
+    Y = luma(out); out = out + (0.45 * (Y - cv2.GaussianBlur(Y, (0, 0), 1.2)))[..., None]
+    return (np.clip(out, 0, 1) * 255 + 0.5).astype(np.uint8)
+
+FILTERS = [("photo", lambda x: x), ("clean_v04", v4.clean_v04), ("clean_v05", clean_v05),
+           ("gray_v04", lambda x: v4.clean_v04(x, True)), ("gray_v05", lambda x: clean_v05(x, True)),
+           ("bw_v04", v4.bw_v04), ("bw_v05", bw_v05), ("enhance_v04", v4.enhance_v04), ("enhance_v05", enhance_v05)]
+
+def main():
+    truth = Truth()
+    shot = photograph(truth.page)
+    Image.fromarray(shot).save(f"{OUT}/visual_photo.jpg")
+    for name, fn in FILTERS:
+        out = fn(shot)
+        if name != "photo": Image.fromarray(out).save(f"{OUT}/{name}.png")
+        report(name, score(out, truth))
+
+def score_kotlin():
+    truth = Truth()
+    for name in ("ENHANCE", "WHITEN", "GRAYSCALE", "BLACK_WHITE"):
+        out = np.asarray(Image.open(f"{OUT}/kotlin/visual_{name}.png").convert("RGB"))
+        report(name, score(out, truth))
+
+if __name__ == "__main__":
+    score_kotlin() if "--score-kotlin" in sys.argv else main()

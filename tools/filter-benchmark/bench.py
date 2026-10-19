@@ -184,8 +184,9 @@ def ocr(img):
 
 def cer(ref, hyp):
     ref = " ".join(ref.split()); hyp = " ".join(hyp.split())
-    sm = difflib.SequenceMatcher(None, ref, hyp, autojunk=False)
-    return 1 - sum(b.size for b in sm.get_matching_blocks()) / max(len(ref), 1)
+    # True edit distance; difflib mis-aligns long repetitive text and over-counts errors.
+    from rapidfuzz.distance import Levenshtein
+    return Levenshtein.distance(ref, hyp) / max(len(ref), 1)
 
 FILTERS = [
     ("photo", lambda x: x),

@@ -263,7 +263,8 @@ private fun ViewerAction(icon: ImageVector, label: String, description: String, 
 
 @Composable
 private fun ZoomablePage(vm: ToolViewModel, page: PageItem, description: String) {
-    val bitmap: Bitmap? = if (page.isBlank) null else rememberPageBitmap(vm, page, 1800)
+    val image = if (page.isBlank) null else rememberPageImage(vm, page, 1800)
+    val bitmap: Bitmap? = image?.bitmap
     var scale by remember { mutableFloatStateOf(1f) }
     var offset by remember { mutableStateOf(Offset.Zero) }
     val state = rememberTransformableState { zoom, pan, _ ->
@@ -280,14 +281,20 @@ private fun ZoomablePage(vm: ToolViewModel, page: PageItem, description: String)
         when {
             page.isBlank -> Box(Modifier.fillMaxSize(0.8f).aspectRatio(0.707f).graphicsLayer { rotationZ = page.rotation.toFloat() }.background(Color.White))
             bitmap == null -> CircularProgressIndicator(color = Color.White)
-            else -> Image(
-                bitmap.asImageBitmap(), contentDescription = null, contentScale = ContentScale.Fit,
-                modifier = Modifier.fillMaxSize().padding(8.dp).graphicsLayer {
-                    scaleX = scale; scaleY = scale
-                    translationX = offset.x; translationY = offset.y
-                    rotationZ = page.rotation.toFloat()
-                },
-            )
+            else -> Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
+                Image(
+                    bitmap.asImageBitmap(), contentDescription = null, contentScale = ContentScale.Fit,
+                    modifier = Modifier.fillMaxSize().padding(8.dp).graphicsLayer {
+                        scaleX = scale; scaleY = scale
+                        translationX = offset.x; translationY = offset.y
+                        rotationZ = page.rotation.toFloat()
+                    },
+                )
+                // The new filter is being applied: the previous look stays until it is ready.
+                if (image?.current == false) CircularProgressIndicator(
+                    color = Color.White, modifier = Modifier.size(40.dp).semantics { contentDescription = "Applying filter" },
+                )
+            }
         }
     }
 }

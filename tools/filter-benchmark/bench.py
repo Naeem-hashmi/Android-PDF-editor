@@ -135,8 +135,9 @@ def paper_v04(img, edge_aware=True):
     bg = cv2.GaussianBlur(bg, (0, 0), 1.5)
     return cv2.resize(bg, (w, h), interpolation=cv2.INTER_CUBIC)
 
-def normalized(img, edge_aware=True):
-    return np.clip(img.astype(np.float32) / np.maximum(paper_v04(img, edge_aware), 24), 0, 1.25)
+def normalized(img, edge_aware=True, paper=None):
+    p = paper(img) if paper else paper_v04(img, edge_aware)
+    return np.clip(img.astype(np.float32) / np.maximum(p, 24), 0, 1.25)
 
 def tone(x, white=0.90, black=0.25, gamma=1.25):
     """Paper (>= white) becomes pure white; ink stretched to near black, mid-tones gently darkened."""
@@ -154,10 +155,10 @@ def clean_v04(img, gray=False, edge_aware=True):
     out = unsharp(tone(n), 0.7, 1.2)
     return (out * 255 + 0.5).astype(np.uint8)
 
-def bw_v04(img):
+def bw_v04(img, paper=None):
     """Flatten, denoise and sharpen, then a threshold that follows the page locally (Sauvola-style) but
     never calls bright paper ink; edges keep a 1-px anti-aliased ramp so text prints crisp."""
-    g = unsharp(cv2.GaussianBlur(np.clip(luma(normalized(img)), 0, 1), (0, 0), 0.8), 0.8, 1.5)
+    g = unsharp(cv2.GaussianBlur(np.clip(luma(normalized(img, paper=paper)), 0, 1), (0, 0), 0.8), 0.8, 1.5)
     win = max(15, (img.shape[1] // 60) | 1)
     m = cv2.boxFilter(g, -1, (win, win)); m2 = cv2.boxFilter(g * g, -1, (win, win))
     sd = np.sqrt(np.maximum(m2 - m * m, 0))

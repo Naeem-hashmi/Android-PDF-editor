@@ -55,10 +55,12 @@ def render_page():
         d.rectangle((1360 + k * 180, py + 900, 1520 + k * 180, py + 1000), fill=c)
     for k in range(5): d.arc((300 + k * 60, py + 1150, 650 + k * 60, py + 1400), 200, 340, fill=(25, 45, 170), width=7)
     d.text((1360, py + 1100), "Figure 1: Field visit, 2026", font=ImageFont.truetype(SERIF, 36), fill=(60, 60, 60))
+    # Faint pencil note: should become clearly readable in the text filters.
+    d.text((200, py + 1450), "Pencil note: check references before submission", font=ImageFont.truetype(SERIF, 38), fill=(150, 150, 158))
     boxes.append((1360, py + 900, 2260, py + 1000))
     return img, "Research Report " + " ".join(lines), text_end, boxes
 
-def photograph(page, shadow=0.4, wrinkles=True):
+def photograph(page, shadow=0.4, wrinkles=True, crumple=1.0):
     a = np.asarray(page).astype(np.float32) / 255
     H, W = a.shape[:2]
     a = a * np.array([0.93, 0.89, 0.81], np.float32)
@@ -69,10 +71,10 @@ def photograph(page, shadow=0.4, wrinkles=True):
     if wrinkles:
         rng = np.random.default_rng(7)
         crease = np.zeros((H, W), np.float32)
-        for _ in range(6):  # folds: a bright and a dark side along a line
+        for _ in range(int(6 * crumple)):  # folds: a bright and a dark side along a line
             x0, y0 = rng.uniform(0, W), rng.uniform(0, H); ang = rng.uniform(0, np.pi)
             dist = (xx - x0) * np.sin(ang) - (yy - y0) * np.cos(ang)
-            crease += np.tanh(dist / 25) * np.exp(-(dist / 60) ** 2) * rng.uniform(0.04, 0.09)
+            crease += np.tanh(dist / 25) * np.exp(-(dist / 60) ** 2) * rng.uniform(0.04, 0.09) * crumple
         # Crumpled paper: soft random bumps.
         bumps = cv2.GaussianBlur(rng.normal(0, 1, (H // 16, W // 16)).astype(np.float32), (0, 0), 3)
         crease += cv2.resize(bumps / max(np.abs(bumps).max(), 1e-6) * 0.04, (W, H), interpolation=cv2.INTER_CUBIC)
@@ -120,16 +122,45 @@ def score(out, truth):
     paper = cv2.erode((gi > 252).astype(np.uint8), np.ones((9, 9), np.uint8)) > 0
     paper &= ~cv2.dilate(photo_mask.astype(np.uint8), np.ones((15, 15), np.uint8)).astype(bool)
     ink = (gi < 60) & ~photo_mask
-    return dict(ssim=ssim, de=de, pssim=pss, white=(go[paper] > 245).mean(), flat=go[paper].std(),
+    faint = (gi > 130) & (gi < 170) & ~photo_mask
+    faint &= np.arange(h)[:, None] > int((truth.boxes[0][3] + 300) * s)
+    # Crease visibility: local (5 mm scale) brightness changes left on bare paper.
+    pm = paper.astype(np.float32)
+    local = cv2.GaussianBlur(go * pm, (0, 0), 12) / np.maximum(cv2.GaussianBlur(pm, (0, 0), 12), 1e-3)
+    hp = np.abs(go - local)
+    return dict(ssim=ssim, de=de, pssim=pss, white=(go[paper] > 245).mean(), flat=go[paper].std(), crease=hp[paper].mean(),
+                paper_level=go[paper].mean(), faint=go[faint].mean(),
                 ink=go[ink].mean(), cer=cer(truth.text, ocr(out[: int(truth.text_end * s)])))
 
 def report(name, r):
     print(f"{name:14s} SSIM {r['ssim']:.3f}  photo dE {r['de']:5.1f}  photo SSIM {r['pssim']:.3f}  "
-          f"paper white {r['white']*100:5.1f}% std {r['flat']:4.1f}  ink {r['ink']:5.1f}  CER {r['cer']*100:4.1f}%", flush=True)
+          f"paper {r['paper_level']:5.1f} white {r['white']*100:5.1f}% std {r['flat']:4.1f} crease {r['crease']:4.2f}  ink {r['ink']:5.1f} faint {r['faint']:5.1f}  CER {r['cer']*100:4.1f}%", flush=True)
 
 # ---------------- filters ----------------
 sys.path.insert(0, HERE)
 import bench as v4  # the v0.4 prototypes
+
+def paper_v06(img):
+    """Two-scale paper estimate. The coarse map (v0.4/v0.5) is reliable but too smooth to follow
+    sharp folds. A fine map (768 px, ink removed by a small max filter) follows creases, and is
+    trusted only where it stays within ~15% of the coarse map: creases change the paper's
+    brightness a little, while headings, photos or leftover ink are much darker and are ignored.
+    Parameters (768 px, 5 px max filter, trust up to 16% then fading by 26%) won a sweep on a
+    heavily crumpled page."""
+    coarse = v4.paper_v04(img).astype(np.float32)
+    h, w = img.shape[:2]
+    fw = min(768, w); fh = max(8, round(h * fw / w))
+    s = cv2.resize(img, (fw, fh), interpolation=cv2.INTER_AREA).astype(np.float32)
+    fine = cv2.dilate(s, cv2.getStructuringElement(cv2.MORPH_ELLIPSE, (5, 5)))
+    fine = cv2.medianBlur(fine.astype(np.uint8), 5).astype(np.float32)
+    fine = cv2.GaussianBlur(fine, (0, 0), 1.0)
+    c = cv2.resize(coarse, (fw, fh), interpolation=cv2.INTER_AREA)
+    ratio = luma(fine) / np.maximum(luma(c), 1)
+    trust = np.clip(1 - (np.abs(ratio - 1) - 0.16) / 0.10, 0, 1)  # best in the parameter sweep
+    trust = cv2.GaussianBlur(trust, (0, 0), 1.0)
+    corr = 1 + trust * (ratio - 1)                        # brightness correction only; tint from coarse
+    corr = cv2.resize(corr, (w, h), interpolation=cv2.INTER_CUBIC)
+    return coarse * corr[..., None]
 
 def photo_mask_v05(img, paper_bg, grow=False):
     """Pictures and filled areas: after ink removal they are still clearly darker or more colourful
@@ -161,10 +192,10 @@ def photo_mask_v05(img, paper_bg, grow=False):
     soft = cv2.GaussianBlur(keep.astype(np.float32), (0, 0), 1.0) * keep
     return np.clip(cv2.resize(soft, (w, h), interpolation=cv2.INTER_LINEAR), 0, 1)
 
-def clean_v05(img, gray=False):
+def clean_v05(img, gray=False, paper=None):
     """Text and paper: flat white paper, deep ink. Pictures: only the light is corrected, their
     own contrast and colours are kept (gentle levels, no clipping)."""
-    paper_bg = v4.paper_v04(img)
+    paper_bg = (paper or v4.paper_v04)(img)
     n = np.clip(img.astype(np.float32) / np.maximum(paper_bg, 24), 0, 1.25)
     mask = photo_mask_v05(img, paper_bg)[..., None]
     if gray: n = np.repeat(luma(n)[..., None], 3, 2)
@@ -183,19 +214,19 @@ def clean_v05(img, gray=False):
     out = out + (det * (0.6 - 0.35 * mask[..., 0]))[..., None]
     return (np.clip(out, 0, 1) * 255 + 0.5).astype(np.uint8)
 
-def bw_v05(img):
+def bw_v05(img, paper=None):
     """Text is black & white; pictures stay as clean greyscale instead of becoming specks."""
-    text = v4.bw_v04(img).astype(np.float32)
-    paper_bg = v4.paper_v04(img)
+    text = v4.bw_v04(img, paper=paper).astype(np.float32)
+    paper_bg = (paper or v4.paper_v04)(img)
     mask = photo_mask_v05(img, paper_bg, grow=True)[..., None]
-    grey = clean_v05(img, gray=True).astype(np.float32)
+    grey = clean_v05(img, gray=True, paper=paper).astype(np.float32)
     return (text * (1 - mask) + grey * mask + 0.5).astype(np.uint8)
 
-def enhance_v05(img):
+def enhance_v05(img, paper=None):
     """Natural look: shadows, wrinkles and uneven light are removed completely, but nothing is
     forced to pure white or black. Paper keeps a hint of its own tone; ink gets deeper, colours
     a little livelier. The gentle choice for photos, certificates and coloured pages."""
-    paper_bg = v4.paper_v04(img)
+    paper_bg = (paper or v4.paper_v04)(img)
     n = np.clip(img.astype(np.float32) / np.maximum(paper_bg, 24), 0, 1.2)
     ref = np.median(paper_bg.reshape(-1, 3), axis=0) / 255
     tint = 0.96 + 0.04 * ref / ref.max()                       # a faint trace of the paper colour
@@ -207,24 +238,74 @@ def enhance_v05(img):
     Y = luma(out); out = out + (0.45 * (Y - cv2.GaussianBlur(Y, (0, 0), 1.2)))[..., None]
     return (np.clip(out, 0, 1) * 255 + 0.5).astype(np.uint8)
 
+clean_v06 = lambda x, gray=False: clean_v05(x, gray, paper=paper_v06)
+
+def grey_paper_v06(img):
+    """Grey paper: an even light-grey page (no glare) with black text; pictures in grey."""
+    out = clean_v05(img, gray=True, paper=paper_v06).astype(np.float32) / 255
+    return (out * 0.88 * 255 + 0.5).astype(np.uint8)            # paper 224, black stays black
+
+def bold_text_v06(img):
+    """Bold text: white paper, deep black text. Faint pencil and faded print are pulled down hard
+    and strokes thickened by about half a pixel; pictures stay clean grey."""
+    paper_bg = paper_v06(img)
+    n = np.clip(luma(img.astype(np.float32) / np.maximum(paper_bg, 24)), 0, 1.25)
+    t = v4.tone(n, white=0.90, black=0.62, gamma=1.3)            # anything clearly darker than paper -> near black
+    thick = cv2.erode(t, np.ones((3, 3), np.uint8))               # dark strokes grow by one pixel
+    t = 0.65 * t + 0.35 * thick
+    t = np.clip(t + 0.5 * (t - cv2.GaussianBlur(t, (0, 0), 1.0)), 0, 1)
+    mask = photo_mask_v05(img, paper_bg, grow=True)
+    grey = luma(clean_v05(img, gray=True, paper=paper_v06).astype(np.float32)) / 255
+    out = t * (1 - mask) + grey * mask
+    return np.repeat((out * 255 + 0.5).astype(np.uint8)[..., None], 3, 2)
+
+def bright_color_v06(img):
+    """Bright colour: white paper, vivid pen and highlighter colours, darker text."""
+    paper_bg = paper_v06(img)
+    n = np.clip(img.astype(np.float32) / np.maximum(paper_bg, 24), 0, 1.25)
+    mask = photo_mask_v05(img, paper_bg)[..., None]
+    y = luma(n)[..., None]
+    text = v4.tone(y + (n - y) * 1.7, white=0.90, black=0.28, gamma=1.35)
+    pic = vb_pic(n)
+    py = luma(pic)[..., None]; pic = np.clip(py + (pic - py) * 1.15, 0, 1)
+    out = text * (1 - mask) + pic * mask
+    Y = luma(out); out = out + ((Y - cv2.GaussianBlur(Y, (0, 0), 1.2)) * (0.7 - 0.4 * mask[..., 0]))[..., None]
+    return (np.clip(out, 0, 1) * 255 + 0.5).astype(np.uint8)
+
+def vb_pic(n):
+    pic = np.clip(n / 0.97, 0, None)
+    pic = np.where(pic > 0.85, 0.85 + (1 - np.exp(-(pic - 0.85) / 0.15)) * 0.15, pic)
+    return np.clip(pic, 0, 1) ** 1.1
+enhance_v06 = lambda x: enhance_v05(x, paper=paper_v06)
+bw_v06 = lambda x: bw_v05(x, paper=paper_v06)
+
 FILTERS = [("photo", lambda x: x), ("clean_v04", v4.clean_v04), ("clean_v05", clean_v05),
            ("gray_v04", lambda x: v4.clean_v04(x, True)), ("gray_v05", lambda x: clean_v05(x, True)),
-           ("bw_v04", v4.bw_v04), ("bw_v05", bw_v05), ("enhance_v04", v4.enhance_v04), ("enhance_v05", enhance_v05)]
+           ("bw_v04", v4.bw_v04), ("bw_v05", bw_v05), ("enhance_v04", v4.enhance_v04), ("enhance_v05", enhance_v05),
+           ("clean_v06", clean_v06), ("enhance_v06", enhance_v06), ("bw_v06", bw_v06),
+           ("gray_v06", lambda x: clean_v06(x, True)), ("grey_paper_v06", grey_paper_v06), ("bold_text_v06", bold_text_v06), ("bright_color_v06", bright_color_v06)]
 
 def main():
     truth = Truth()
-    shot = photograph(truth.page)
-    Image.fromarray(shot).save(f"{OUT}/visual_photo.jpg")
-    for name, fn in FILTERS:
-        out = fn(shot)
-        if name != "photo": Image.fromarray(out).save(f"{OUT}/{name}.png")
-        report(name, score(out, truth))
+    for tag, crumple in (("", 1.0), ("crumpled_", 2.5)):
+        shot = photograph(truth.page, crumple=crumple)
+        Image.fromarray(shot).save(f"{OUT}/{tag}visual_photo.jpg")
+        print(f"--- {tag or 'creased_'}page")
+        for name, fn in FILTERS:
+            if only and name not in only and name != "photo": continue
+            out = fn(shot)
+            if name != "photo": Image.fromarray(out).save(f"{OUT}/{tag}{name}.png")
+            report(name, score(out, truth))
+
+only = [a for a in sys.argv[1:] if not a.startswith("--")]
 
 def score_kotlin():
     truth = Truth()
-    for name in ("ENHANCE", "WHITEN", "GRAYSCALE", "BLACK_WHITE"):
-        out = np.asarray(Image.open(f"{OUT}/kotlin/visual_{name}.png").convert("RGB"))
-        report(name, score(out, truth))
+    for tag in ("", "crumpled_"):
+        print(f"--- Kotlin, {tag or 'creased_'}page (recommended: {open(f'{OUT}/kotlin/{tag}visual_recommended.txt').read()})")
+        for name in ("ENHANCE", "WHITEN", "VIVID", "GRAYSCALE", "GREY_PAPER", "BOLD_TEXT", "BLACK_WHITE"):
+            out = np.asarray(Image.open(f"{OUT}/kotlin/{tag}visual_{name}.png").convert("RGB"))
+            report(name, score(out, truth))
 
 if __name__ == "__main__":
     score_kotlin() if "--score-kotlin" in sys.argv else main()

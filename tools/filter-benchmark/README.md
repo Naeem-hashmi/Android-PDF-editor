@@ -16,6 +16,33 @@ python3 bench.py                                  # Python prototypes, writes ou
 python3 bench.py --score-kotlin                   # scores the app's output
 ```
 
+## Flat paper (v0.6): creases and the new filters
+
+v0.6 is about flat paper and clear text, not OCR. `visual_bench.py` also runs a **heavily crumpled** copy of the page (2.5× the folds), and measures:
+
+* **crease**: brightness changes left on bare paper at a 5 mm scale (0 = perfectly flat);
+* **paper**: paper level and unevenness;
+* **faint**: how dark a faint pencil note (grey 150) ends up.
+
+**Two-scale paper map.** The coarse map (256 px) cannot follow sharp folds. A fine map (768 px, ink removed by a small max filter) is trusted only where it stays within 16% of the coarse map, fading out by 26%. Creases move the paper's brightness a little, while headings, photos and ink are far darker and are ignored. The parameters won a sweep over map size (768 / 1024), trust range (8–26%) and max-filter size (5 / 7), scored on crease and white paper with no loss of ink darkness.
+
+| App filter (Kotlin), crumpled page | Page SSIM | Paper | White | Crease | Ink | Faint pencil |
+|---|---|---|---|---|---|---|
+| Untouched photo | 0.806 | 190 | 2% | 3.51 | 59 | 147 |
+| v0.5 Clean color | 0.928 | 255 | 96.4% | 1.01 | 10 | 152 |
+| **v0.6 Clean color** | **0.958** | 255 | **100%** | **0.03** | 13 | 153 |
+| **v0.6 Bright color** (new) | 0.955 | 255 | 99.9% | 0.04 | **10** | 138 |
+| **v0.6 Clean grey** | 0.956 | 255 | 100% | 0.02 | 10 | 153 |
+| **v0.6 Grey paper** (new) | 0.950 | **224 (even grey)** | n/a | 0.02 | 9 | 135 |
+| **v0.6 Bold text** (new) | 0.917 | 255 | 99.9% | 0.08 | **2** | **46** |
+| **v0.6 Black & white** | 0.937 | 255 | 100% | 0.00 | 2 | 55 |
+| v0.5 Auto enhance | 0.897 | 251 | 88.1% | 2.15 | 46 | 165 |
+| **v0.6 Auto enhance** | **0.932** | 251 | **98.8%** | **1.10** | 49 | 166 |
+
+Bold text deliberately turns faint pencil (147) into dark, readable strokes (46) and thickens text a little; that lowers SSIM against the thin original but is the point of the filter. Grey paper's "white" share is not applicable: its paper is an even 224 by design.
+
+Speed: on a 2200 × 3000 photo, each filter takes 2.6–4.6 s in the JVM test (`FilterBenchmarkTest.filterTimings`). The paper map is about 0.9 s of that.
+
 ## Visual benchmark (v0.5): `visual_bench.py`
 
 A research-report page with a **colour portrait** (NASA's public-domain astronaut photo), a food photo, colour boxes, a blue pen signature and text. It is photographed with warm paper, uneven light, a hand shadow, **paper creases**, blur, noise and JPEG. Every output is compared with the original digital page:

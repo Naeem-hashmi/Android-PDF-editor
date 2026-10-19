@@ -26,8 +26,9 @@ Every tool runs **on the phone**: the app has **no internet permission**. It is 
   * The shutter is manual by default. A gallery button beside it adds photos you already have. **Auto capture** is an optional switch (off by default) that takes the photo once the page holds steady.
   * A live green outline marks the detected page, and a spoken status line ("Page found…") guides TalkBack users. Torch included.
   * Each photo is flattened from its detected corners (perspective correction). You can adjust the corners in **Crop** at any time.
+  * Filters: Original, Auto enhance, Clean color, Bright color, Clean grey, Grey paper, Bold text, Black & white. All but Original flatten shadows and creases.
   * Every page gets **its own filter**, preset to the one recommended for it, so filters are never applied to the whole document unless you choose **Use for all pages**.
-  * Pages open in the shared page editor (below). You save as a PDF, a searchable PDF (OCR) or images.
+  * Pages open in the shared page editor (below). You save as a PDF or as images; text can be made searchable later with OCR PDF.
   * Google's scanner can be chosen in Settings instead; it always starts in auto capture.
 * **Page editor** (shared by Scan and Organize):
   * a checkbox on every page, with Select all / Clear on top and page actions at the bottom (rotate, filter, copy, delete);

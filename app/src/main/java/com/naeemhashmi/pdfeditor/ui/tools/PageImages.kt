@@ -35,20 +35,31 @@ import kotlinx.coroutines.withContext
  * [maxSide] px. [filter] overrides the page's own filter, for filter previews.
  */
 @Composable
-fun rememberPageBitmap(vm: ToolViewModel, page: PageItem, maxSide: Int, filter: ImageFilter = page.filter): Bitmap? {
+fun rememberPageBitmap(vm: ToolViewModel, page: PageItem, maxSide: Int, filter: ImageFilter = page.filter): Bitmap? =
+    rememberPageImage(vm, page, maxSide, filter).bitmap
+
+/** A page picture and whether it already shows the latest filter, crop and page ([current]). */
+class PageImage(val bitmap: Bitmap?, val current: Boolean)
+
+@Composable
+fun rememberPageImage(vm: ToolViewModel, page: PageItem, maxSide: Int, filter: ImageFilter = page.filter): PageImage {
     val renderer = if (page.isImage || page.isBlank) null else vm.renderer(page.source)
     val key = when {
         page.image != null -> "page:${page.image.path}:${page.corners?.hashCode()}:${filter.name}:$maxSide"
         renderer != null -> "page:${renderer.file.path}#${page.pageIndex}:${filter.name}:$maxSide"
         else -> null
     }
-    val bitmap by produceState(key?.let { ThumbnailCache.get(it) }, key) {
-        if (value != null || key == null) return@produceState
-        value = withContext(Dispatchers.Default) {
+    // produceState keeps the previous bitmap when the key changes (new filter, crop or page), so
+    // always look the new key up: the old picture stays on screen only until the new one is ready.
+    val loaded by produceState(key to key?.let { ThumbnailCache.get(it) }, key) {
+        if (key == null) { value = null to null; return@produceState }
+        ThumbnailCache.get(key)?.let { value = key to it; return@produceState }
+        val fresh = withContext(Dispatchers.Default) {
             runCatching { renderPage(page, renderer, maxSide, filter) }.getOrNull()
         }?.also { ThumbnailCache.put(key, it) }
+        value = key to (fresh ?: value.second)
     }
-    return bitmap
+    return PageImage(loaded.second, current = loaded.first == key && loaded.second != null)
 }
 
 private suspend fun renderPage(page: PageItem, renderer: PdfPageRenderer?, maxSide: Int, filter: ImageFilter): Bitmap? {

@@ -123,9 +123,9 @@ val Tool.help: ToolHelp
             listOf(
                 "Hold the phone above the page. A green outline shows when the page is found, and TalkBack says \"Page found\".",
                 "Tap the big round button for each page, then tap Done. Turn on Auto capture at the top if you would like the photo taken for you. The gallery button beside the shutter adds photos you already have.",
-                "Each page opens with the filter that suits it best (marked Recommended). Tap another filter to change just that page, or Use for all pages.",
+                "Each page opens with the filter that suits it best (marked Recommended). Tap another filter to change just that page, or Use for all pages. Clean color, Bright color, Clean grey, Grey paper, Bold text and Black & white all flatten wrinkles and shadows.",
                 "Swipe or use Previous and Next to check every page. Crop, rotate or retake any page you are not happy with.",
-                "Tap Save, give your scan a name and choose PDF, searchable PDF or images.",
+                "Tap Save, give your scan a name and keep PDF (or choose Images). To make the text searchable later, use the OCR PDF tool.",
             ),
             "Black & white gives the sharpest print. Need more pages later? Tap + at the top, or open the PDF and tap + Add pages › Scan.",
         )

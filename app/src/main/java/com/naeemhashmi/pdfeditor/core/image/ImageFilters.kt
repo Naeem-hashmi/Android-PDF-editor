@@ -20,18 +20,22 @@ import kotlin.math.sqrt
 enum class ImageFilter(val label: String, val description: String) {
     ORIGINAL("Original", "The photo exactly as taken"),
     ENHANCE("Auto enhance", "Natural look: shadows and creases removed, colours livelier"),
-    WHITEN("Clean color", "White paper, dark text, colors and pictures kept. No shadows"),
-    GRAYSCALE("Clean grey", "White paper and dark text in shades of grey, pictures kept"),
+    WHITEN("Clean color", "Flat white paper, dark text, colours and pictures kept"),
+    VIVID("Bright color", "Flat white paper, darker text, vivid pen and highlighter colours"),
+    GRAYSCALE("Clean grey", "Flat white paper, dark text, everything in grey"),
+    GREY_PAPER("Grey paper", "Even soft-grey page with black text, easy on the eyes"),
+    BOLD_TEXT("Bold text", "White paper, deep black text; faint pencil and faded print made dark"),
     BLACK_WHITE("Black & white", "Sharpest text for printing; pictures stay in grey"),
 }
 
 /**
- * Document-photo filters, computed on the device. Measured with tools/filter-benchmark
- * (synthetic phone photos of printed pages): the clean filters bring Tesseract's character error
- * rate from 22% (previous filters) to 0%, with pure white paper and near-black ink.
+ * Document-photo filters, computed on the device and measured with tools/filter-benchmark
+ * (synthetic phone photos of printed pages with a colour portrait, creases and a hand shadow,
+ * compared with the original page by SSIM, CIEDE2000 colour difference and paper flatness).
  *
- * All clean filters start from [PaperMap]: the colour of the bare paper under every pixel. Dividing
- * by it removes shadows, uneven light and paper tint while keeping printed photos intact.
+ * All filters start from [PaperMap]: the colour of the bare paper under every pixel, including
+ * creases. Dividing by it flattens shadows, wrinkles, uneven light and paper tint; pictures are
+ * found separately and keep their own tones.
  */
 object ImageFilters {
 
@@ -39,7 +43,10 @@ object ImageFilters {
         ImageFilter.ORIGINAL -> source
         ImageFilter.ENHANCE -> enhance(source)
         ImageFilter.WHITEN -> clean(source, gray = false)
+        ImageFilter.VIVID -> clean(source, gray = false, vivid = true)
         ImageFilter.GRAYSCALE -> clean(source, gray = true)
+        ImageFilter.GREY_PAPER -> greyPaper(source)
+        ImageFilter.BOLD_TEXT -> boldText(source)
         ImageFilter.BLACK_WHITE -> blackAndWhite(source)
     }
 
@@ -89,12 +96,15 @@ object ImageFilters {
      * (photos, faces, charts, coloured boxes): only the light is corrected, so they keep their own
      * contrast and colours. The two are blended with a soft mask found by [PaperMap].
      */
-    private fun clean(source: Bitmap, gray: Boolean, sharpen: Boolean = true): Bitmap {
+    private fun clean(source: Bitmap, gray: Boolean, sharpen: Boolean = true, vivid: Boolean = false): Bitmap {
         val w = source.width
         val h = source.height
         val px = pixels(source)
         val paper = PaperMap.of(px, w, h)
-        val tone = toneCurve()
+        // Bright color: stronger colour and darker text; pictures get a little more colour too.
+        val tone = if (vivid) toneCurve(black = 0.28f, white = 0.90f, gamma = 1.35f) else toneCurve()
+        val boost = if (vivid) 1.7f else 1.25f
+        val picSat = if (vivid) 1.15f else 1f
         val y = FloatArray(px.size)
         val mask = FloatArray(px.size)
         val chroma = if (gray) null else FloatArray(px.size * 3)
@@ -104,9 +114,14 @@ object ImageFilters {
             val l = 0.299f * r + 0.587f * g + 0.114f * b
             if (gray) { r = l; g = l; b = l }
             // Text tone (colours boosted a little: normalisation washes them out) and picture tone.
-            val fr = tone(l + (r - l) * 1.25f) * (1 - m) + pictureTone(r) * m
-            val fg = tone(l + (g - l) * 1.25f) * (1 - m) + pictureTone(g) * m
-            val fb = tone(l + (b - l) * 1.25f) * (1 - m) + pictureTone(b) * m
+            var pr2 = pictureTone(r); var pg2 = pictureTone(g); var pb2 = pictureTone(b)
+            if (picSat != 1f) {
+                val pl = 0.299f * pr2 + 0.587f * pg2 + 0.114f * pb2
+                pr2 = (pl + (pr2 - pl) * picSat).coerceIn(0f, 1f); pg2 = (pl + (pg2 - pl) * picSat).coerceIn(0f, 1f); pb2 = (pl + (pb2 - pl) * picSat).coerceIn(0f, 1f)
+            }
+            val fr = tone(l + (r - l) * boost) * (1 - m) + pr2 * m
+            val fg = tone(l + (g - l) * boost) * (1 - m) + pg2 * m
+            val fb = tone(l + (b - l) * boost) * (1 - m) + pb2 * m
             val fy = 0.299f * fr + 0.587f * fg + 0.114f * fb
             y[i] = fy
             mask[i] = m
@@ -115,13 +130,61 @@ object ImageFilters {
         // Sharpen luminance; gently inside pictures so faces get no halos.
         if (sharpen) {
             val blurred = Blur.gaussian(y, w, h, 1.2f)
-            for (i in y.indices) y[i] = (y[i] + (0.6f - 0.35f * mask[i]) * (y[i] - blurred[i])).coerceIn(0f, 1f)
+            val amount = if (vivid) 0.7f else 0.6f
+            for (i in y.indices) y[i] = (y[i] + (amount - (if (vivid) 0.4f else 0.35f) * mask[i]) * (y[i] - blurred[i])).coerceIn(0f, 1f)
         }
         for (i in px.indices) {
             val l = y[i]
             px[i] = if (chroma == null) {
                 val v = to255(l); Color.rgb(v, v, v)
             } else Color.rgb(to255(l + chroma[i * 3]), to255(l + chroma[i * 3 + 1]), to255(l + chroma[i * 3 + 2]))
+        }
+        return toBitmap(px, w, h)
+    }
+
+    /** Grey paper: Clean grey on an even 88% grey page; black stays black (no glare when reading). */
+    private fun greyPaper(source: Bitmap): Bitmap {
+        val clean = clean(source, gray = true)
+        val px = pixels(clean)
+        clean.recycle()
+        for (i in px.indices) { val v = (Color.red(px[i]) * 0.88f + 0.5f).toInt(); px[i] = Color.rgb(v, v, v) }
+        return toBitmap(px, source.width, source.height)
+    }
+
+    /**
+     * Bold text: white paper and deep black text. Anything clearly darker than the paper (faint
+     * pencil, faded print) is pulled down hard and strokes grow by about a third of a pixel, then
+     * sharpened. Pictures stay as clean grey.
+     */
+    private fun boldText(source: Bitmap): Bitmap {
+        val w = source.width
+        val h = source.height
+        val px = pixels(source)
+        val paper = PaperMap.of(px, w, h, growPictures = true)
+        val tone = toneCurve(black = 0.62f, white = 0.90f, gamma = 1.3f)
+        val t = FloatArray(px.size)
+        val mask = FloatArray(px.size)
+        paper.forEachPixel { i, pr, pg, pb, m ->
+            val c = px[i]
+            val l = 0.299f * norm(Color.red(c), pr) + 0.587f * norm(Color.green(c), pg) + 0.114f * norm(Color.blue(c), pb)
+            t[i] = tone(l)
+            mask[i] = m
+        }
+        // Thicken: blend with a 3×3 minimum (dark strokes grow by one pixel).
+        val thick = FloatArray(t.size)
+        for (y in 0 until h) for (x in 0 until w) {
+            var mn = 1f
+            for (dy in -1..1) { val yy = (y + dy).coerceIn(0, h - 1); for (dx in -1..1) { val v = t[yy * w + (x + dx).coerceIn(0, w - 1)]; if (v < mn) mn = v } }
+            thick[y * w + x] = mn
+        }
+        for (i in t.indices) t[i] = 0.65f * t[i] + 0.35f * thick[i]
+        unsharp(t, w, h, amount = 0.5f, sigma = 1.0f)
+        val hasPictures = mask.any { it > 0f }
+        val grey = if (hasPictures) clean(source, gray = true).let { b -> pixels(b).also { b.recycle() } } else null
+        for (i in px.indices) {
+            val m = mask[i]
+            val v = if (grey == null || m <= 0f) t[i] else t[i] * (1 - m) + Color.red(grey[i]) / 255f * m
+            val b = to255(v); px[i] = Color.rgb(b, b, b)
         }
         return toBitmap(px, w, h)
     }
@@ -245,11 +308,8 @@ object ImageFilters {
     private fun norm(v: Int, paper: Float): Float = min(v / max(paper, 24f), 1.25f)
 
     /** Everything at least 90% as bright as the paper is paper; ink is stretched to black. */
-    private fun toneCurve(): (Float) -> Float {
-        val black = 0.25f
-        val white = 0.90f
-        return { x -> ((x - black) / (white - black)).coerceIn(0f, 1f).pow(1.25f) }
-    }
+    private fun toneCurve(black: Float = 0.25f, white: Float = 0.90f, gamma: Float = 1.25f): (Float) -> Float =
+        { x -> ((x - black) / (white - black)).coerceIn(0f, 1f).pow(gamma) }
 
     private fun to255(v: Float): Int = (v * 255f + 0.5f).toInt().coerceIn(0, 255)
 
@@ -376,6 +436,8 @@ internal object Blur {
 internal class PaperMap private constructor(
     private val sw: Int, private val sh: Int, private val w: Int, private val h: Int,
     private val planes: Array<FloatArray>,
+    /** Brightness correction for creases, on a finer grid ([fw] × [fh]); 1 = no change. */
+    private val fine: FloatArray, private val fw: Int, private val fh: Int,
     /** Pictures and filled areas, 0..1, feathered inwards. */
     private val pictures: FloatArray,
     /** The page's paper colour (median of the map), 0..255 per channel. */
@@ -386,21 +448,30 @@ internal class PaperMap private constructor(
     inline fun forEachPixel(block: (i: Int, r: Float, g: Float, b: Float, picture: Float) -> Unit) {
         val (pr, pg, pb) = planesForInline()
         val pm = picturesForInline()
+        val cf = fineForInline()
         val fx = sw.toFloat() / w
         val fy = sh.toFloat() / h
+        val gx = fwForInline().toFloat() / w
+        val gy = fhForInline().toFloat() / h
+        val gw = fwForInline(); val gh = fhForInline()
         for (y in 0 until h) {
             val sy = ((y + 0.5f) * fy - 0.5f).coerceIn(0f, sh - 1f)
             val y0 = sy.toInt(); val y1 = min(y0 + 1, sh - 1); val ty = sy - y0
+            val qy = ((y + 0.5f) * gy - 0.5f).coerceIn(0f, gh - 1f)
+            val v0 = qy.toInt(); val v1 = min(v0 + 1, gh - 1); val tv = qy - v0
             for (x in 0 until w) {
                 val sx = ((x + 0.5f) * fx - 0.5f).coerceIn(0f, sw - 1f)
                 val x0 = sx.toInt(); val x1 = min(x0 + 1, sw - 1); val tx = sx - x0
                 val a = y0 * sw + x0; val b = y0 * sw + x1; val c = y1 * sw + x0; val d = y1 * sw + x1
                 val w00 = (1 - tx) * (1 - ty); val w01 = tx * (1 - ty); val w10 = (1 - tx) * ty; val w11 = tx * ty
+                val qx = ((x + 0.5f) * gx - 0.5f).coerceIn(0f, gw - 1f)
+                val u0 = qx.toInt(); val u1 = min(u0 + 1, gw - 1); val tu = qx - u0
+                val k = (cf[v0 * gw + u0] * (1 - tu) + cf[v0 * gw + u1] * tu) * (1 - tv) + (cf[v1 * gw + u0] * (1 - tu) + cf[v1 * gw + u1] * tu) * tv
                 block(
                     y * w + x,
-                    pr[a] * w00 + pr[b] * w01 + pr[c] * w10 + pr[d] * w11,
-                    pg[a] * w00 + pg[b] * w01 + pg[c] * w10 + pg[d] * w11,
-                    pb[a] * w00 + pb[b] * w01 + pb[c] * w10 + pb[d] * w11,
+                    (pr[a] * w00 + pr[b] * w01 + pr[c] * w10 + pr[d] * w11) * k,
+                    (pg[a] * w00 + pg[b] * w01 + pg[c] * w10 + pg[d] * w11) * k,
+                    (pb[a] * w00 + pb[b] * w01 + pb[c] * w10 + pb[d] * w11) * k,
                     pm[a] * w00 + pm[b] * w01 + pm[c] * w10 + pm[d] * w11,
                 )
             }
@@ -409,6 +480,9 @@ internal class PaperMap private constructor(
 
     @PublishedApi internal fun planesForInline(): Array<FloatArray> = planes
     @PublishedApi internal fun picturesForInline(): FloatArray = pictures
+    @PublishedApi internal fun fineForInline(): FloatArray = fine
+    @PublishedApi internal fun fwForInline(): Int = fw
+    @PublishedApi internal fun fhForInline(): Int = fh
 
     companion object {
         private const val SMALL = 256
@@ -472,7 +546,52 @@ internal class PaperMap private constructor(
             }
             bg = Array(3) { Blur.gaussian(bg[it], sw, sh, 1.5f) }
             val reference = FloatArray(3) { ch -> bg[ch].sortedArray()[n / 2] }
-            return PaperMap(sw, sh, w, h, bg, pictureMask(px, w, h, sw, sh, bg, growPictures), reference)
+            val (fine, fw, fh) = creaseCorrection(px, w, h, sw, sh, bg)
+            return PaperMap(sw, sh, w, h, bg, fine, fw, fh, pictureMask(px, w, h, sw, sh, bg, growPictures), reference)
+        }
+
+        /**
+         * The coarse map is reliable but too smooth to follow sharp folds. A finer map (768 px wide,
+         * ink removed by a small max filter) follows creases; it is trusted only where it stays
+         * within ~16% of the coarse map (fading out by 26%). Creases change the paper's brightness a
+         * little, while headings, photos or leftover ink are much darker and are ignored. These
+         * values won a parameter sweep on a heavily crumpled page (tools/filter-benchmark).
+         */
+        private fun creaseCorrection(px: IntArray, w: Int, h: Int, sw: Int, sh: Int, bg: Array<FloatArray>): Triple<FloatArray, Int, Int> {
+            val fw = min(768, w)
+            val fh = max(8, (h.toLong() * fw / w).toInt()).coerceAtMost(h)
+            val n = fw * fh
+            // Area-average luma at the fine size.
+            val acc = DoubleArray(n)
+            val cnt = IntArray(n)
+            for (y in 0 until h) {
+                val row = (y.toLong() * fh / h).toInt() * fw
+                for (x in 0 until w) {
+                    val i = row + (x.toLong() * fw / w).toInt()
+                    acc[i] += ImageFilters.luma(px[y * w + x]).toDouble(); cnt[i]++
+                }
+            }
+            var fine = FloatArray(n) { (acc[it] / max(cnt[it], 1)).toFloat() }
+            fine = Blur.gaussian(median5(maxFilter(fine, fw, fh, 2, round = true), fw, fh), fw, fh, 1f)
+            // The coarse map's brightness at the same points.
+            val coarseL = FloatArray(sw * sh) { 0.299f * bg[0][it] + 0.587f * bg[1][it] + 0.114f * bg[2][it] }
+            val trust = FloatArray(n)
+            val ratio = FloatArray(n)
+            for (y in 0 until fh) {
+                val sy = ((y + 0.5f) * sh / fh - 0.5f).coerceIn(0f, sh - 1f)
+                val y0 = sy.toInt(); val y1 = min(y0 + 1, sh - 1); val ty = sy - y0
+                for (x in 0 until fw) {
+                    val sx = ((x + 0.5f) * sw / fw - 0.5f).coerceIn(0f, sw - 1f)
+                    val x0 = sx.toInt(); val x1 = min(x0 + 1, sw - 1); val tx = sx - x0
+                    val c = (coarseL[y0 * sw + x0] * (1 - tx) + coarseL[y0 * sw + x1] * tx) * (1 - ty) +
+                        (coarseL[y1 * sw + x0] * (1 - tx) + coarseL[y1 * sw + x1] * tx) * ty
+                    val i = y * fw + x
+                    ratio[i] = fine[i] / max(c, 1f)
+                    trust[i] = (1f - (abs(ratio[i] - 1f) - 0.16f) / 0.10f).coerceIn(0f, 1f)
+                }
+            }
+            val smoothTrust = Blur.gaussian(trust, fw, fh, 1f)
+            return Triple(FloatArray(n) { 1f + smoothTrust[it] * (ratio[it] - 1f) }, fw, fh)
         }
 
         /**

@@ -29,7 +29,6 @@ import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
-import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -45,7 +44,6 @@ import com.google.mlkit.vision.documentscanner.GmsDocumentScannerOptions
 import com.google.mlkit.vision.documentscanner.GmsDocumentScanning
 import com.google.mlkit.vision.documentscanner.GmsDocumentScanningResult
 import com.naeemhashmi.pdfeditor.PdfEditorApp
-import com.naeemhashmi.pdfeditor.core.ocr.OcrLanguage
 import com.naeemhashmi.pdfeditor.core.pdf.PageOrientation
 import com.naeemhashmi.pdfeditor.core.pdf.PageSize
 import com.naeemhashmi.pdfeditor.core.tasks.Folders
@@ -177,7 +175,7 @@ fun ScanReviewScreen(app: AppViewModel, onBack: () -> Unit, onStarted: (String) 
         }
     }
 
-    if (saving) SaveScanDialog(app, onDismiss = { saving = false }) { name, mode, language ->
+    if (saving) SaveScanDialog(onDismiss = { saving = false }) { name, asImages ->
         saving = false
         val pages = vm.pages.toList()
         app.start(onStarted = onStarted) { stage ->
@@ -185,32 +183,30 @@ fun ScanReviewScreen(app: AppViewModel, onBack: () -> Unit, onStarted: (String) 
                 Tool.SCAN.name, "Scan: $name",
                 pages.mapNotNull { p -> p.image?.let { ImageDto(stage.stage(it, it.name), p.rotation, p.filter.name, p.corners) } },
                 PageSize.FIT.name, PageOrientation.AUTO.name, 0f, "$name.pdf", Folders.SCANS,
-                ocrLanguage = if (mode == 1) language.name else null, saveAsImages = mode == 2,
+                saveAsImages = asImages,
             )
         }
     }
 }
 
-/** Name and format, asked only when saving so the page editor stays uncluttered. */
+/**
+ * Name and format, asked only when saving so the page editor stays uncluttered. A scan becomes a
+ * PDF (or images); making its text searchable is a separate step in the OCR PDF tool.
+ */
 @Composable
-private fun SaveScanDialog(app: AppViewModel, onDismiss: () -> Unit, onSave: (String, Int, OcrLanguage) -> Unit) {
-    val savedLanguage by app.settings.ocrLanguage.collectAsState()
+private fun SaveScanDialog(onDismiss: () -> Unit, onSave: (String, Boolean) -> Unit) {
     var name by rememberSaveable { mutableStateOf("Scan " + SimpleDateFormat("yyyy-MM-dd HH.mm", Locale.US).format(Date())) }
-    var output by rememberSaveable { mutableStateOf(0) }
-    var language by remember { mutableStateOf(savedLanguage) }
+    var asImages by rememberSaveable { mutableStateOf(false) }
     AlertDialog(
         onDismissRequest = onDismiss,
         title = { Text("Save scan") },
         text = {
             Column(Modifier.verticalScroll(rememberScrollState())) {
                 OutlinedTextField(name, { name = it }, label = { Text("File name") }, singleLine = true, modifier = Modifier.fillMaxWidth())
-                ChoiceChips("Save as", listOf(0, 1, 2), output, { output = it }) {
-                    when (it) { 0 -> "PDF"; 1 -> "Searchable PDF"; else -> "Images" }
-                }
-                if (output == 1) ChoiceChips("Document language", OcrLanguage.entries, language, { language = it; app.settings.setOcrLanguage(it) }) { it.label }
+                ChoiceChips("Save as", listOf(false, true), asImages, { asImages = it }) { if (it) "Images" else "PDF" }
             }
         },
-        confirmButton = { TextButton(onClick = { onSave(name.trim().ifEmpty { "Scan" }, output, language) }) { Text("Save") } },
+        confirmButton = { TextButton(onClick = { onSave(name.trim().ifEmpty { "Scan" }, asImages) }) { Text("Save") } },
         dismissButton = { TextButton(onClick = onDismiss) { Text("Cancel") } },
     )
 }

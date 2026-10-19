@@ -319,6 +319,8 @@ fun InfoNote(text: String) {
 fun PdfThumbnail(renderer: PdfPageRenderer?, pageIndex: Int, rotation: Int, modifier: Modifier = Modifier) {
     val key = renderer?.let { "${it.file.path}#$pageIndex" }
     val bitmap by produceState<Bitmap?>(key?.let { ThumbnailCache.get(it) }, key) {
+        // A new key (another page) must never keep showing the previous page's picture.
+        value = key?.let { ThumbnailCache.get(it) }
         if (value == null && renderer != null && key != null) {
             value = runCatching { renderer.renderFit(pageIndex, 360) }.getOrNull()?.also { ThumbnailCache.put(key, it) }
         }
@@ -330,6 +332,7 @@ fun PdfThumbnail(renderer: PdfPageRenderer?, pageIndex: Int, rotation: Int, modi
 fun ImageThumbnail(file: File, rotation: Int, modifier: Modifier = Modifier) {
     val key = "img:${file.path}"
     val bitmap by produceState<Bitmap?>(ThumbnailCache.get(key), key) {
+        value = ThumbnailCache.get(key)
         if (value == null) {
             value = withContext(Dispatchers.IO) { runCatching { ImageDecoder.decode(file, 360) }.getOrNull() }
                 ?.also { ThumbnailCache.put(key, it) }

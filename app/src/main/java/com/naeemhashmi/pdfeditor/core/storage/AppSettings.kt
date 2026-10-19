@@ -16,7 +16,7 @@ class AppSettings(context: Context) {
     private val _theme = MutableStateFlow(enumOr(prefs.getString("theme", null), ThemeMode.SYSTEM))
     val theme: StateFlow<ThemeMode> = _theme.asStateFlow()
 
-    private val _dynamicColor = MutableStateFlow(prefs.getBoolean("dynamic_color", true))
+    private val _dynamicColor = MutableStateFlow(prefs.getBoolean("dynamic_color", false))
     val dynamicColor: StateFlow<Boolean> = _dynamicColor.asStateFlow()
 
     private val _ocrLanguage = MutableStateFlow(enumOr(prefs.getString("ocr_language", null), OcrLanguage.ENGLISH))

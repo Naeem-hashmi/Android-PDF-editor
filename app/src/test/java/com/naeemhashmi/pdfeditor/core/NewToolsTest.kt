@@ -108,11 +108,20 @@ class NewToolsTest {
         assertTrue("ink should stay dark, was ${Color.red(ink)}", Color.red(ink) < 90)
     }
 
-    @Test fun blackAndWhiteHasOnlyTwoColours() {
+    @Test fun blackAndWhiteIsBlackAndWhiteWithSoftEdgesOnly() {
         val bw = ImageFilters.apply(paperPhoto(), ImageFilter.BLACK_WHITE)
         val px = IntArray(bw.width * bw.height).also { bw.getPixels(it, 0, bw.width, 0, 0, bw.width, bw.height) }
-        assertTrue(px.all { it == Color.BLACK || it == Color.WHITE })
-        assertTrue(px.count { it == Color.BLACK } > px.size / 50)
+        assertTrue(px.all { Color.red(it) == Color.green(it) && Color.green(it) == Color.blue(it) })
+        // Only the one-pixel anti-aliased edges of strokes are grey.
+        assertTrue(px.count { Color.red(it) in 16..239 } < px.size / 20)
+        assertTrue(px.count { Color.red(it) < 16 } > px.size / 50)
+    }
+
+    @Test fun recommendsBlackAndWhiteForPlainTextAndColorForColoredInk() {
+        assertEquals(ImageFilter.BLACK_WHITE, ImageFilters.recommend(paperPhoto()))
+        val colored = paperPhoto().copy(Bitmap.Config.ARGB_8888, true)
+        Canvas(colored).drawRect(Rect(100, 300, 500, 600), Paint().apply { color = Color.rgb(30, 90, 200) })
+        assertEquals(ImageFilter.WHITEN, ImageFilters.recommend(colored))
     }
 
     @Test fun deskewFindsAndCorrectsTilt() {

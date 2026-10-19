@@ -29,6 +29,7 @@ import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.filled.Check
 import androidx.compose.material.icons.outlined.Info
 import androidx.compose.material3.Button
+import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.CircularProgressIndicator
@@ -84,6 +85,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.window.Dialog
 import androidx.compose.ui.window.DialogProperties
 import com.naeemhashmi.pdfeditor.core.pdf.ImageDecoder
+import com.naeemhashmi.pdfeditor.ui.theme.LocalCtaColors
 import com.naeemhashmi.pdfeditor.ui.ToolHelp
 import androidx.compose.material.icons.automirrored.outlined.HelpOutline
 import androidx.compose.foundation.rememberScrollState
@@ -202,7 +204,11 @@ fun ActionBar(content: @Composable () -> Unit) {
 
 @Composable
 fun PrimaryButton(text: String, onClick: () -> Unit, enabled: Boolean = true, icon: ImageVector? = null) {
-    Button(onClick = onClick, enabled = enabled, modifier = Modifier.fillMaxWidth().heightIn(min = 56.dp)) {
+    val cta = LocalCtaColors.current
+    Button(
+        onClick = onClick, enabled = enabled, modifier = Modifier.fillMaxWidth().heightIn(min = 56.dp),
+        colors = if (cta == null) ButtonDefaults.buttonColors() else ButtonDefaults.buttonColors(containerColor = cta.container, contentColor = cta.content),
+    ) {
         if (icon != null) {
             Icon(icon, contentDescription = null)
             Spacer(Modifier.width(8.dp))

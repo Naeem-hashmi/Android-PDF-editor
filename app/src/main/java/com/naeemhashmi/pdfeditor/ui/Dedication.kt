@@ -19,10 +19,12 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Favorite
 import androidx.compose.material3.Icon
+import androidx.compose.material3.LocalContentColor
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Brush
@@ -72,6 +74,8 @@ fun WelcomeScreen(onStart: () -> Unit) {
     Box(
         Modifier.fillMaxSize().background(Brush.verticalGradient(listOf(colors.primaryContainer, colors.surface))),
     ) {
+        // A plain Box sets no content color, so text would stay black on the dark theme.
+        CompositionLocalProvider(LocalContentColor provides colors.onSurface) {
         Column(
             Modifier.fillMaxSize().statusBarsPadding().navigationBarsPadding().verticalScroll(rememberScrollState()).padding(28.dp),
             horizontalAlignment = Alignment.CenterHorizontally,
@@ -107,6 +111,7 @@ fun WelcomeScreen(onStart: () -> Unit) {
                 "A special edition for ${Dedication.FOR}",
                 style = MaterialTheme.typography.labelMedium, color = colors.onSurfaceVariant,
             )
+        }
         }
     }
 }

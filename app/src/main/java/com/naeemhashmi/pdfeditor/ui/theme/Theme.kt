@@ -9,6 +9,8 @@ import androidx.compose.material3.dynamicDarkColorScheme
 import androidx.compose.material3.dynamicLightColorScheme
 import androidx.compose.material3.lightColorScheme
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
@@ -69,6 +71,12 @@ private val AppTypography = Typography().let { t ->
     )
 }
 
+/** Main buttons keep the brand red in both themes; white text on it passes AA (5.6:1 and 6.4:1). */
+data class CtaColors(val container: Color, val content: Color)
+
+/** Null with wallpaper colors, so buttons follow the wallpaper palette instead. */
+val LocalCtaColors = staticCompositionLocalOf<CtaColors?> { null }
+
 @Composable
 fun PdfEditorTheme(
     darkTheme: Boolean = isSystemInDarkTheme(),
@@ -83,5 +91,9 @@ fun PdfEditorTheme(
         darkTheme -> Dark
         else -> Light
     }
-    MaterialTheme(colorScheme = colors, typography = AppTypography, content = content)
+    val dynamic = dynamicColor && Build.VERSION.SDK_INT >= Build.VERSION_CODES.S
+    val cta = if (dynamic) null else CtaColors(if (darkTheme) Color(0xFFC62828) else Color(0xFFB3261E), Color.White)
+    CompositionLocalProvider(LocalCtaColors provides cta) {
+        MaterialTheme(colorScheme = colors, typography = AppTypography, content = content)
+    }
 }

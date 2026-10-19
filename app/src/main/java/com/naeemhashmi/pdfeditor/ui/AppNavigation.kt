@@ -65,6 +65,7 @@ import com.naeemhashmi.pdfeditor.ui.files.FilesScreen
 import com.naeemhashmi.pdfeditor.ui.home.HomeScreen
 import com.naeemhashmi.pdfeditor.ui.reader.ReaderScreen
 import com.naeemhashmi.pdfeditor.ui.scan.ScanReviewScreen
+import com.naeemhashmi.pdfeditor.ui.theme.LocalCtaColors
 import com.naeemhashmi.pdfeditor.ui.scan.rememberScanLauncher
 import com.naeemhashmi.pdfeditor.ui.settings.LicensesScreen
 import com.naeemhashmi.pdfeditor.ui.settings.PrivacyScreen
@@ -172,8 +173,9 @@ fun AppNavigation(app: AppViewModel, nav: NavHostController = rememberNavControl
                             NavigationBarItem(
                                 selected = false, onClick = startScan,
                                 icon = {
-                                    Surface(shape = RoundedCornerShape(16.dp), color = MaterialTheme.colorScheme.primary, modifier = Modifier.size(width = 56.dp, height = 40.dp)) {
-                                        Box(contentAlignment = Alignment.Center) { Icon(tab.icon, null, tint = MaterialTheme.colorScheme.onPrimary) }
+                                    val cta = LocalCtaColors.current
+                                    Surface(shape = RoundedCornerShape(16.dp), color = cta?.container ?: MaterialTheme.colorScheme.primary, modifier = Modifier.size(width = 56.dp, height = 40.dp)) {
+                                        Box(contentAlignment = Alignment.Center) { Icon(tab.icon, null, tint = cta?.content ?: MaterialTheme.colorScheme.onPrimary) }
                                     }
                                 },
                                 label = { Text(tab.label) },

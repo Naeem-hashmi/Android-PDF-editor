@@ -32,6 +32,8 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.outlined.MoreVert
 import androidx.compose.material.icons.outlined.Add
 import com.naeemhashmi.pdfeditor.ui.common.AddPagesAction
+import com.naeemhashmi.pdfeditor.ui.theme.LocalCtaColors
+import androidx.compose.material3.ExtendedFloatingActionButton
 import com.naeemhashmi.pdfeditor.ui.common.AddPagesMenuItems
 import androidx.compose.material.icons.outlined.Search
 import androidx.compose.material.icons.outlined.Share
@@ -213,12 +215,6 @@ fun ViewerScreen(
         onMessageShown = { vm.message = null },
         actions = {
             if (renderer != null) {
-                Box {
-                    IconButton(onClick = { addMenu = true }) { Icon(Icons.Outlined.Add, "Add pages") }
-                    DropdownMenu(addMenu, { addMenu = false }) {
-                        AddPagesMenuItems { action -> addMenu = false; vm.workingFile?.let { onAddPages(action, it) } }
-                    }
-                }
                 IconButton(onClick = { showSearch = true }) { Icon(Icons.Outlined.Search, "Search in document") }
                 IconButton(onClick = { vm.uriValue?.let { shareFiles(context, listOf(it), listOf("application/pdf")) } }) { Icon(Icons.Outlined.Share, "Share") }
                 Box {
@@ -230,6 +226,22 @@ fun ViewerScreen(
                         DropdownMenuItem(text = { Text("Rename") }, onClick = { menu = false; renaming = true })
                         DropdownMenuItem(text = { Text("Open with another app") }, onClick = { menu = false; vm.uriValue?.let { openExternally(context, it, "application/pdf") } })
                     }
+                }
+            }
+        },
+        // Always at hand while reading: add scanned pages, photos, another PDF or a blank page.
+        floatingActionButton = {
+            if (renderer != null) Box {
+                val cta = LocalCtaColors.current
+                ExtendedFloatingActionButton(
+                    onClick = { addMenu = true },
+                    icon = { Icon(Icons.Outlined.Add, null) },
+                    text = { Text("Add pages") },
+                    containerColor = cta?.container ?: MaterialTheme.colorScheme.primaryContainer,
+                    contentColor = cta?.content ?: MaterialTheme.colorScheme.onPrimaryContainer,
+                )
+                DropdownMenu(addMenu, { addMenu = false }) {
+                    AddPagesMenuItems { action -> addMenu = false; vm.workingFile?.let { onAddPages(action, it) } }
                 }
             }
         },

@@ -21,6 +21,15 @@ import androidx.compose.material.icons.automirrored.outlined.MenuBook
 import androidx.compose.material.icons.outlined.Cancel
 import androidx.compose.material.icons.outlined.Add
 import androidx.compose.material3.DropdownMenu
+import com.naeemhashmi.pdfeditor.ui.common.ItemAction
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.material3.AlertDialog
+import com.naeemhashmi.pdfeditor.ui.common.SelectableCard
+import com.naeemhashmi.pdfeditor.ui.common.SelectionHeader
+import androidx.compose.material.icons.outlined.Info
+import androidx.compose.material.icons.outlined.PlaylistRemove
+import androidx.compose.runtime.rememberCoroutineScope
+import kotlinx.coroutines.launch
 import com.naeemhashmi.pdfeditor.ui.components.FilterGroup
 import com.naeemhashmi.pdfeditor.ui.components.FilterMenuButton
 import com.naeemhashmi.pdfeditor.ui.components.FilterOption
@@ -120,7 +129,16 @@ private fun StatusIcon(status: TaskStatus, modifier: Modifier = Modifier) {
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-fun TasksScreen(app: AppViewModel, onOpen: (String) -> Unit) {
+fun TasksScreen(
+    app: AppViewModel,
+    onOpen: (String) -> Unit,
+    onOpenPdf: (SavedFile) -> Unit = {},
+    onArrangePages: (SavedFile) -> Unit = {},
+) {
+    val context = LocalContext.current
+    val scope = rememberCoroutineScope()
+    val selected = remember { androidx.compose.runtime.mutableStateListOf<String>() }
+    var deleting by remember { mutableStateOf<List<TaskRecord>?>(null) }
     val tasks by app.taskList.collectAsStateWithLifecycle()
     var filter by rememberSaveable { mutableStateOf(TaskFilter.ALL) }
     var query by rememberSaveable { mutableStateOf("") }
@@ -149,8 +167,50 @@ fun TasksScreen(app: AppViewModel, onOpen: (String) -> Unit) {
     }
     val filtersActive = filter != TaskFilter.ALL || toolFilter != null
 
+    LaunchedEffect(shown.map { it.id }) { selected.retainAll(shown.map { it.id }.toSet()) }
+    androidx.activity.compose.BackHandler(enabled = selected.isNotEmpty()) { selected.clear() }
+    fun toggle(task: TaskRecord) { if (!selected.remove(task.id)) selected += task.id }
+    val chosen = shown.filter { it.id in selected }
+
+    /** A finished task opens its file straight away; anything else shows the task. */
+    fun open(task: TaskRecord) {
+        val only = task.outputs.singleOrNull()
+        when {
+            task.status != TaskStatus.DONE || only == null -> onOpen(task.id)
+            only.mimeType == PDF -> onOpenPdf(only)
+            else -> openExternally(context, Uri.parse(only.uri), only.mimeType)
+        }
+    }
+
+    fun actionsFor(task: TaskRecord): List<ItemAction> = buildList {
+        val only = task.outputs.singleOrNull()
+        if (task.status == TaskStatus.DONE && only != null) {
+            add(ItemAction("Open with another app", Icons.AutoMirrored.Outlined.OpenInNew) { openExternally(context, Uri.parse(only.uri), only.mimeType) })
+        }
+        if (task.outputs.isNotEmpty()) add(ItemAction("Share", Icons.Outlined.Share) { shareFiles(context, task.outputs.map { Uri.parse(it.uri) }, task.outputs.map { it.mimeType }) })
+        if (only?.mimeType == PDF) add(ItemAction("Add or arrange pages", Icons.Outlined.Add) { onArrangePages(only) })
+        add(ItemAction("Task details", Icons.Outlined.Info) { onOpen(task.id) })
+        if (task.status.isActive) add(ItemAction("Cancel task", Icons.Outlined.Cancel) { app.tasks.cancel(task.id) })
+        if (task.status == TaskStatus.FAILED || task.status == TaskStatus.CANCELLED) add(ItemAction("Try again", Icons.Outlined.Refresh) { app.tasks.retry(task.id) })
+        if (task.outputs.isNotEmpty()) add(ItemAction("Delete file from phone", Icons.Outlined.Delete, destructive = true) { deleting = listOf(task) })
+        if (!task.status.isActive) add(ItemAction("Remove from list (keep file)", Icons.Outlined.PlaylistRemove) { app.tasks.delete(task.id) })
+    }
+
     Scaffold(topBar = {
-        SearchHeader("Tasks", query, { query = it }, "Search tasks and files") { FilterMenuButton(groups, filtersActive) }
+        if (selected.isNotEmpty()) SelectionHeader(
+            count = chosen.size, total = shown.size,
+            onClear = { selected.clear() }, onSelectAll = { selected.clear(); selected += shown.map { it.id } },
+            actions = listOf(
+                ItemAction("Share files", Icons.Outlined.Share) {
+                    val files = chosen.flatMap { it.outputs }
+                    shareFiles(context, files.map { Uri.parse(it.uri) }, files.map { it.mimeType })
+                },
+                ItemAction("Delete files from phone", Icons.Outlined.Delete, destructive = true) { deleting = chosen },
+                ItemAction("Remove from list (keep files)", Icons.Outlined.PlaylistRemove) {
+                    chosen.filter { !it.status.isActive }.forEach { app.tasks.delete(it.id) }; selected.clear()
+                },
+            ),
+        ) else SearchHeader("Tasks", query, { query = it }, "Search tasks and files") { FilterMenuButton(groups, filtersActive) }
     }) { padding ->
         LazyColumn(
             contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = padding.calculateTopPadding(), bottom = padding.calculateBottomPadding() + 16.dp),
@@ -173,35 +233,58 @@ fun TasksScreen(app: AppViewModel, onOpen: (String) -> Unit) {
                     Text("Everything you create appears here. Tasks keep running when you leave the app.", style = MaterialTheme.typography.bodyMedium)
                 }
             }
-            items(shown, key = { it.id }) { task -> TaskCard(task) { onOpen(task.id) } }
+            items(shown, key = { it.id }) { task ->
+                TaskCard(task, selected = task.id in selected, selecting = selected.isNotEmpty(), actions = actionsFor(task), onOpen = { open(task) }, onToggle = { toggle(task) })
+            }
         }
+    }
+
+    deleting?.let { list ->
+        val files = list.flatMap { it.outputs }
+        AlertDialog(
+            onDismissRequest = { deleting = null },
+            title = { Text(if (files.size == 1) "Delete ${files[0].name}?" else "Delete ${files.size} files?") },
+            text = { Text("The saved file${if (files.size == 1) " is" else "s are"} removed from your phone and the task${if (list.size == 1) " is" else "s are"} removed from this list. This cannot be undone.") },
+            confirmButton = {
+                TextButton(onClick = {
+                    scope.launch {
+                        files.forEach { app.outputStore.delete(Uri.parse(it.uri)) }
+                        list.forEach { if (!it.status.isActive) app.tasks.delete(it.id) }
+                        selected.clear(); deleting = null
+                    }
+                }) { Text("Delete", color = MaterialTheme.colorScheme.error) }
+            },
+            dismissButton = { TextButton(onClick = { deleting = null }) { Text("Cancel") } },
+        )
     }
 }
 
+private const val PDF = "application/pdf"
+
 @Composable
-private fun TaskCard(task: TaskRecord, onClick: () -> Unit) {
+private fun TaskCard(task: TaskRecord, selected: Boolean, selecting: Boolean, actions: List<ItemAction>, onOpen: () -> Unit, onToggle: () -> Unit) {
     val tool = task.tool()
-    Card(
-        onClick = onClick,
-        modifier = Modifier.fillMaxWidth().semantics(mergeDescendants = true) { },
-        colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceVariant),
-    ) {
-        Row(Modifier.padding(16.dp), verticalAlignment = Alignment.CenterVertically) {
+    val openLabel = when {
+        task.status == TaskStatus.DONE && task.outputs.singleOrNull()?.mimeType == PDF -> "Open PDF"
+        task.status == TaskStatus.DONE && task.outputs.size == 1 -> "Open file"
+        else -> "Show task"
+    }
+    SelectableCard(
+        selected = selected, selecting = selecting, openLabel = openLabel,
+        moreDescription = "More actions for ${task.spec.title}", actions = actions, onOpen = onOpen, onToggle = onToggle,
+        leading = {
             Surface(shape = RoundedCornerShape(12.dp), color = MaterialTheme.colorScheme.primaryContainer, modifier = Modifier.size(44.dp)) {
                 Box(contentAlignment = Alignment.Center) { tool?.let { Icon(it.icon, null, tint = MaterialTheme.colorScheme.onPrimaryContainer) } }
             }
-            Spacer(Modifier.width(12.dp))
-            Column(Modifier.weight(1f)) {
-                Text(task.spec.title, style = MaterialTheme.typography.titleSmall, maxLines = 2)
-                Text(statusText(task), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 2)
-                if (task.status.isActive) {
-                    val p = task.progress
-                    if (p != null) LinearProgressIndicator(progress = { p }, modifier = Modifier.fillMaxWidth().padding(top = 6.dp))
-                    else LinearProgressIndicator(Modifier.fillMaxWidth().padding(top = 6.dp))
-                }
-            }
-            Spacer(Modifier.width(8.dp))
-            StatusIcon(task.status)
+        },
+        trailing = { StatusIcon(task.status) },
+    ) {
+        Text(task.spec.title, style = MaterialTheme.typography.titleSmall, maxLines = 2)
+        Text(statusText(task), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 2)
+        if (task.status.isActive) {
+            val p = task.progress
+            if (p != null) LinearProgressIndicator(progress = { p }, modifier = Modifier.fillMaxWidth().padding(top = 6.dp))
+            else LinearProgressIndicator(Modifier.fillMaxWidth().padding(top = 6.dp))
         }
     }
 }
@@ -300,10 +383,29 @@ fun TaskDetailScreen(
                 }
             }
             item {
-                TextButton(onClick = { app.tasks.delete(task.id); onBack() }) {
-                    Icon(Icons.Outlined.Delete, null); Text(" Remove from task list")
+                var confirmDelete by remember { mutableStateOf(false) }
+                val scope = rememberCoroutineScope()
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    if (!task.status.isActive) TextButton(onClick = { app.tasks.delete(task.id); onBack() }) {
+                        Icon(Icons.Outlined.PlaylistRemove, null); Text(" Remove from list")
+                    }
+                    if (task.outputs.isNotEmpty()) TextButton(onClick = { confirmDelete = true }) {
+                        Icon(Icons.Outlined.Delete, null, tint = MaterialTheme.colorScheme.error)
+                        Text(if (task.outputs.size == 1) " Delete file from phone" else " Delete files from phone", color = MaterialTheme.colorScheme.error)
+                    }
                 }
-                Text("Removing a task keeps its saved files in Documents.", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                Text("Remove from list keeps the saved file in Documents.", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                if (confirmDelete) AlertDialog(
+                    onDismissRequest = { confirmDelete = false },
+                    title = { Text(if (task.outputs.size == 1) "Delete ${task.outputs[0].name}?" else "Delete ${task.outputs.size} files?") },
+                    text = { Text("The saved file is removed from your phone. This cannot be undone.") },
+                    confirmButton = {
+                        TextButton(onClick = {
+                            scope.launch { task.outputs.forEach { app.outputStore.delete(Uri.parse(it.uri)) }; app.tasks.delete(task.id); confirmDelete = false; onBack() }
+                        }) { Text("Delete", color = MaterialTheme.colorScheme.error) }
+                    },
+                    dismissButton = { TextButton(onClick = { confirmDelete = false }) { Text("Cancel") } },
+                )
             }
         }
     }

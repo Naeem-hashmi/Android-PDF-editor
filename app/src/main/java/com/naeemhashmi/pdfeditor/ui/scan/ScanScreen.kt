@@ -70,8 +70,13 @@ import java.text.SimpleDateFormat
 import java.util.Date
 import java.util.Locale
 
-/** Photos from a scan. [detectEdges]: raw camera photos whose page outline still has to be found. */
-data class ScanBatch(val uris: List<Uri>, val detectEdges: Boolean)
+/**
+ * Photos from a scan, in page order. [detectEdges]: raw camera photos whose page outline still has
+ * to be found; [fromGallery] were picked from the gallery and are kept whole.
+ */
+data class ScanBatch(val uris: List<Uri>, val detectEdges: Boolean, val fromGallery: Set<Uri> = emptySet()) {
+    fun detects(uri: Uri) = detectEdges && uri !in fromGallery
+}
 
 /**
  * Starts a scan with the built-in camera (manual shutter by default), or with Google's document
@@ -82,8 +87,8 @@ data class ScanBatch(val uris: List<Uri>, val detectEdges: Boolean)
 fun rememberScanLauncher(maxPages: Int = 100, onScanned: (ScanBatch) -> Unit): () -> Unit {
     val context = LocalContext.current
     val settings = (context.applicationContext as PdfEditorApp).settings
-    val camera = rememberLauncherForActivityResult(CameraActivity.Contract()) { uris ->
-        if (uris.isNotEmpty()) onScanned(ScanBatch(uris, detectEdges = true))
+    val camera = rememberLauncherForActivityResult(CameraActivity.Contract()) { result ->
+        if (result.uris.isNotEmpty()) onScanned(ScanBatch(result.uris, detectEdges = true, result.fromGallery))
     }
     val google = rememberLauncherForActivityResult(ActivityResultContracts.StartIntentSenderForResult()) { result ->
         if (result.resultCode == Activity.RESULT_OK) {
@@ -118,14 +123,14 @@ fun ScanReviewScreen(app: AppViewModel, onBack: () -> Unit, onStarted: (String) 
     val application = LocalContext.current.applicationContext as Application
     val vm: ToolViewModel = viewModel(key = "scan") { ToolViewModel(application, Tool.SCAN) }
     var openAt by remember { mutableStateOf<Int?>(null) }
-    fun add(batch: ScanBatch) = vm.importImagesAsPages(batch.uris, scanned = true, detectEdges = batch.detectEdges) { first -> openAt = first }
+    fun add(batch: ScanBatch) = vm.importImagesAsPages(batch, scanned = true) { first -> openAt = first }
     LaunchedEffect(Unit) { app.pendingScan?.let { app.pendingScan = null; add(it) } }
     val scanMore = rememberScanLauncher { add(it) }
     val photos = rememberPhotoPicker { uris -> add(ScanBatch(uris, detectEdges = false)) }
     var retakeId by remember { mutableStateOf<Long?>(null) }
     val retake = rememberScanLauncher(maxPages = 1) { batch ->
         val id = retakeId ?: return@rememberScanLauncher
-        batch.uris.firstOrNull()?.let { vm.replaceImage(id, it, batch.detectEdges) }
+        batch.uris.firstOrNull()?.let { vm.replaceImage(id, it, batch.detects(it)) }
     }
     var menuOpen by remember { mutableStateOf(false) }
     var saving by remember { mutableStateOf(false) }

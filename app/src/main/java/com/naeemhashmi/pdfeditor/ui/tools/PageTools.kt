@@ -73,12 +73,12 @@ fun OrganizeScreen(host: ToolHost, vm: ToolViewModel) {
     var showFilters by remember { mutableStateOf(false) }
     val pickPhotos = rememberPhotoPicker { vm.importImagesAsPages(it) }
     val scanPages = rememberScanLauncher { batch ->
-        vm.importImagesAsPages(batch.uris, scanned = true, detectEdges = batch.detectEdges) { first -> showFilters = true; openAt = first }
+        vm.importImagesAsPages(batch, scanned = true) { first -> showFilters = true; openAt = first }
     }
     var retakeId by remember { mutableStateOf<Long?>(null) }
     val retake = rememberScanLauncher(maxPages = 1) { batch ->
         val id = retakeId ?: return@rememberScanLauncher
-        batch.uris.firstOrNull()?.let { vm.replaceImage(id, it, batch.detectEdges) }
+        batch.uris.firstOrNull()?.let { vm.replaceImage(id, it, batch.detects(it)) }
     }
     var menuOpen by remember { mutableStateOf(false) }
     fun add(action: AddPagesAction) = when (action) {

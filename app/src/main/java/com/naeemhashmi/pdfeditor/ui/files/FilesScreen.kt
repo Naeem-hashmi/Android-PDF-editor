@@ -74,6 +74,16 @@ import com.naeemhashmi.pdfeditor.ui.FileKind
 import com.naeemhashmi.pdfeditor.ui.Tool
 import com.naeemhashmi.pdfeditor.ui.ToolInput
 import com.naeemhashmi.pdfeditor.ui.common.ToolPickerDialog
+import com.naeemhashmi.pdfeditor.ui.common.ItemAction
+import com.naeemhashmi.pdfeditor.ui.common.SelectableCard
+import com.naeemhashmi.pdfeditor.ui.common.SelectionHeader
+import androidx.compose.material.icons.automirrored.outlined.OpenInNew
+import androidx.compose.material.icons.outlined.Add
+import androidx.compose.material.icons.outlined.Build
+import androidx.compose.material.icons.outlined.Delete
+import androidx.compose.material.icons.outlined.DriveFileRenameOutline
+import androidx.compose.material.icons.outlined.History
+import androidx.compose.material.icons.outlined.Share
 import com.naeemhashmi.pdfeditor.ui.common.formatDate
 import com.naeemhashmi.pdfeditor.ui.common.iconFor
 import com.naeemhashmi.pdfeditor.ui.common.openExternally
@@ -129,6 +139,8 @@ fun FilesScreen(app: AppViewModel, onOpenPdf: (Uri, String) -> Unit, onUseTool: 
     var renaming by remember { mutableStateOf<SavedFile?>(null) }
     var deleting by remember { mutableStateOf<SavedFile?>(null) }
     var toolsFor by remember { mutableStateOf<SavedFile?>(null) }
+    val selected = remember { androidx.compose.runtime.mutableStateListOf<String>() }
+    var deletingMany by remember { mutableStateOf(false) }
     val recent by app.recentFiles.items.collectAsStateWithLifecycle()
     val tasks by app.taskList.collectAsStateWithLifecycle()
     val finished = tasks.count { it.status == TaskStatus.DONE }
@@ -178,9 +190,38 @@ fun FilesScreen(app: AppViewModel, onOpenPdf: (Uri, String) -> Unit, onUseTool: 
         add(FilterGroup("Sort", SortOrder.entries.map { o -> FilterOption(o.label, sort == o) { sort = o } }))
     }
 
+    // Selection survives only for files still shown.
+    LaunchedEffect(shown.map { it.uri }) { selected.retainAll(shown.map { it.uri }.toSet()) }
+    fun toggle(file: SavedFile) { if (!selected.remove(file.uri)) selected += file.uri }
+    val chosen = shown.filter { it.uri in selected }
+    androidx.activity.compose.BackHandler(enabled = selected.isNotEmpty()) { selected.clear() }
+
+    fun actionsFor(file: SavedFile): List<ItemAction> = buildList {
+        val uri = Uri.parse(file.uri)
+        add(ItemAction("Open with another app", Icons.AutoMirrored.Outlined.OpenInNew) { openExternally(context, uri, file.mimeType) })
+        add(ItemAction("Share", Icons.Outlined.Share) { shareFiles(context, listOf(uri), listOf(file.mimeType)) })
+        if (FileKind.of(file.mimeType, file.name) == FileKind.PDF) add(ItemAction("Add or arrange pages", Icons.Outlined.Add) { onUseTool(Tool.ORGANIZE, uri) })
+        add(ItemAction("Use a tool…", Icons.Outlined.Build) { toolsFor = file })
+        if (source != Source.RECENT) {
+            add(ItemAction("Rename", Icons.Outlined.DriveFileRenameOutline) { renaming = file })
+            add(ItemAction("Delete from phone", Icons.Outlined.Delete, destructive = true) { deleting = file })
+        } else {
+            add(ItemAction("Remove from recent", Icons.Outlined.History) { app.recentFiles.remove(file.uri) })
+        }
+    }
+
     Scaffold(
         topBar = {
-            SearchHeader("Files", query, { query = it }, "Search files by name") {
+            if (selected.isNotEmpty()) SelectionHeader(
+                count = chosen.size, total = shown.size,
+                onClear = { selected.clear() }, onSelectAll = { selected.clear(); selected += shown.map { it.uri } },
+                actions = buildList {
+                    add(ItemAction("Share", Icons.Outlined.Share) { shareFiles(context, chosen.map { Uri.parse(it.uri) }, chosen.map { it.mimeType }) })
+                    if (source != Source.RECENT) add(ItemAction("Delete from phone", Icons.Outlined.Delete, destructive = true) { deletingMany = true })
+                    else add(ItemAction("Remove from recent", Icons.Outlined.History) { chosen.forEach { app.recentFiles.remove(it.uri) }; selected.clear() })
+                    chosen.singleOrNull()?.let { one -> addAll(actionsFor(one).filter { it.label != "Share" && !it.destructive && it.label != "Remove from recent" }) }
+                },
+            ) else SearchHeader("Files", query, { query = it }, "Search files by name") {
                 IconButton(onClick = { openAny.launch(arrayOf("*/*")) }) { Icon(Icons.Outlined.FolderOpen, "Open a file from anywhere") }
                 FilterMenuButton(groups, active = filtersActive || source != Source.APP)
             }
@@ -221,15 +262,7 @@ fun FilesScreen(app: AppViewModel, onOpenPdf: (Uri, String) -> Unit, onUseTool: 
                 }
             }
             items(shown, key = { it.uri }) { file ->
-                FileRow(
-                    file, source,
-                    onOpen = { open(file) },
-                    onShare = { shareFiles(context, listOf(Uri.parse(file.uri)), listOf(file.mimeType)) },
-                    onTools = { toolsFor = file },
-                    onRename = if (source != Source.RECENT) ({ renaming = file }) else null,
-                    onDelete = if (source != Source.RECENT) ({ deleting = file }) else null,
-                    onForget = if (source == Source.RECENT) ({ app.recentFiles.remove(file.uri) }) else null,
-                )
+                FileRow(file, source, selected = file.uri in selected, selecting = selected.isNotEmpty(), actions = actionsFor(file), onOpen = { open(file) }, onToggle = { toggle(file) })
             }
         }
     }
@@ -250,6 +283,20 @@ fun FilesScreen(app: AppViewModel, onOpenPdf: (Uri, String) -> Unit, onUseTool: 
                 }) { Text("Rename") }
             },
             dismissButton = { TextButton(onClick = { renaming = null }) { Text("Cancel") } },
+        )
+    }
+    if (deletingMany) {
+        AlertDialog(
+            onDismissRequest = { deletingMany = false },
+            title = { Text("Delete ${chosen.size} file${if (chosen.size == 1) "" else "s"}?") },
+            text = { Text("They will be removed from your phone. This cannot be undone.") },
+            confirmButton = {
+                TextButton(onClick = {
+                    val gone = chosen.toList()
+                    scope.launch { gone.forEach { app.outputStore.delete(Uri.parse(it.uri)) }; selected.clear(); deletingMany = false; refresh++ }
+                }) { Text("Delete", color = MaterialTheme.colorScheme.error) }
+            },
+            dismissButton = { TextButton(onClick = { deletingMany = false }) { Text("Cancel") } },
         )
     }
     deleting?.let { file ->
@@ -281,37 +328,20 @@ fun requestAllFilesAccess(context: android.content.Context) {
 }
 
 @Composable
-private fun FileRow(
-    file: SavedFile, source: Source,
-    onOpen: () -> Unit, onShare: () -> Unit, onTools: () -> Unit,
-    onRename: (() -> Unit)?, onDelete: (() -> Unit)?, onForget: (() -> Unit)?,
-) {
-    var menu by remember { mutableStateOf(false) }
-    Card(onClick = onOpen, modifier = Modifier.fillMaxWidth(), colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceVariant)) {
-        Row(Modifier.padding(start = 16.dp, top = 10.dp, bottom = 10.dp, end = 4.dp), verticalAlignment = Alignment.CenterVertically) {
-            Icon(iconFor(file.mimeType, file.name), null, tint = MaterialTheme.colorScheme.primary)
-            Spacer(Modifier.width(12.dp))
-            Column(Modifier.weight(1f)) {
-                Text(file.name, style = MaterialTheme.typography.titleSmall, maxLines = 2)
-                val details = listOfNotNull(
-                    file.sizeBytes.takeIf { it > 0 }?.let(FileStore::formatSize),
-                    formatDate(file.modifiedMillis),
-                    file.folder.takeIf { source == Source.APP && it.isNotBlank() },
-                    File(file.relativePath).path.takeIf { source == Source.DEVICE && it.isNotBlank() },
-                ).joinToString(" · ")
-                Text(details, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
-            }
-            Box {
-                IconButton(onClick = { menu = true }) { Icon(Icons.Outlined.MoreVert, "More actions for ${file.name}") }
-                DropdownMenu(menu, { menu = false }) {
-                    DropdownMenuItem(text = { Text("Open") }, onClick = { menu = false; onOpen() })
-                    DropdownMenuItem(text = { Text("Use a tool…") }, onClick = { menu = false; onTools() })
-                    DropdownMenuItem(text = { Text("Share") }, onClick = { menu = false; onShare() })
-                    onRename?.let { DropdownMenuItem(text = { Text("Rename") }, onClick = { menu = false; it() }) }
-                    onDelete?.let { DropdownMenuItem(text = { Text("Delete") }, onClick = { menu = false; it() }) }
-                    onForget?.let { DropdownMenuItem(text = { Text("Remove from recent") }, onClick = { menu = false; it() }) }
-                }
-            }
-        }
+private fun FileRow(file: SavedFile, source: Source, selected: Boolean, selecting: Boolean, actions: List<ItemAction>, onOpen: () -> Unit, onToggle: () -> Unit) {
+    SelectableCard(
+        selected = selected, selecting = selecting,
+        openLabel = "Open", moreDescription = "More actions for ${file.name}",
+        actions = actions, onOpen = onOpen, onToggle = onToggle,
+        leading = { Icon(iconFor(file.mimeType, file.name), null, tint = MaterialTheme.colorScheme.primary) },
+    ) {
+        Text(file.name, style = MaterialTheme.typography.titleSmall, maxLines = 2)
+        val details = listOfNotNull(
+            file.sizeBytes.takeIf { it > 0 }?.let(FileStore::formatSize),
+            formatDate(file.modifiedMillis),
+            file.folder.takeIf { source == Source.APP && it.isNotBlank() },
+            File(file.relativePath).path.takeIf { source == Source.DEVICE && it.isNotBlank() },
+        ).joinToString(" · ")
+        Text(details, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
     }
 }

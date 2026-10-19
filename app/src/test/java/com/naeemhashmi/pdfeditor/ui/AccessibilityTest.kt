@@ -22,6 +22,8 @@ import androidx.compose.ui.test.hasSetTextAction
 import androidx.compose.ui.test.performTextInput
 import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.junit4.createComposeRule
+import androidx.compose.material3.Text
+import androidx.compose.material.icons.outlined.Share
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performScrollToNode
@@ -166,5 +168,37 @@ class AccessibilityTest {
         compose.onNode(hasScrollAction()).performScrollToNode(hasText("Let's begin"))
         compose.onNodeWithText("Let's begin").performClick()
         assertTrue(started)
+    }
+
+    @Test fun fileRowsOfferTheirActionsToTalkBackAndSelectOnLongPress() {
+        val done = mutableListOf<String>()
+        var selected by mutableStateOf(false)
+        compose.setContent {
+            PdfEditorTheme(dynamicColor = false) {
+                com.naeemhashmi.pdfeditor.ui.common.SelectableCard(
+                    selected = selected, selecting = selected, openLabel = "Open", moreDescription = "More actions for Notes.pdf",
+                    actions = listOf(
+                        com.naeemhashmi.pdfeditor.ui.common.ItemAction("Open with another app", androidx.compose.material.icons.Icons.Outlined.Share) { done += "open with" },
+                        com.naeemhashmi.pdfeditor.ui.common.ItemAction("Delete from phone", androidx.compose.material.icons.Icons.Outlined.Share, destructive = true) { done += "delete" },
+                    ),
+                    onOpen = { done += "open" }, onToggle = { selected = !selected },
+                    leading = {},
+                ) { Text("Notes.pdf") }
+            }
+        }
+        val row = hasText("Notes.pdf")
+        val labels = actionLabels(row)
+        assertTrue(labels.toString(), labels.containsAll(listOf("Open with another app", "Delete from phone", "Select")))
+        assertEquals("Open", compose.onNode(row).fetchSemanticsNode().config[SemanticsActions.OnClick].label)
+        compose.runOnIdle { compose.onNode(row).fetchSemanticsNode().config[SemanticsActions.CustomActions].first { it.label == "Open with another app" }.action() }
+        assertEquals(listOf("open with"), done)
+        // Long-press selects; then a tap toggles instead of opening.
+        compose.onNode(row).performSemanticsAction(SemanticsActions.OnLongClick)
+        assertTrue(selected)
+        compose.onNode(row).assert(SemanticsMatcher.expectValue(SemanticsProperties.StateDescription, "Selected"))
+        compose.onNode(row).performClick()
+        assertTrue(!selected)
+        // The ⋮ menu is its own button.
+        compose.onNode(hasContentDescription("More actions for Notes.pdf")).assertHasClickAction()
     }
 }

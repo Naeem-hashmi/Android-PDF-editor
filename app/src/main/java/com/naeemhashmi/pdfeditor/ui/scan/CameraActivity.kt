@@ -17,6 +17,7 @@ import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
 import androidx.activity.result.contract.ActivityResultContract
 import androidx.activity.result.contract.ActivityResultContracts
+import androidx.activity.result.PickVisualMediaRequest
 import androidx.camera.core.Camera
 import androidx.camera.core.CameraSelector
 import androidx.camera.core.ImageAnalysis
@@ -52,6 +53,7 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.outlined.FlashOff
 import androidx.compose.material.icons.outlined.FlashOn
+import androidx.compose.material.icons.outlined.PhotoLibrary
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
@@ -72,6 +74,7 @@ import androidx.compose.runtime.mutableStateListOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.produceState
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -101,6 +104,7 @@ import com.naeemhashmi.pdfeditor.ui.components.rememberDragReadyVibration
 import com.naeemhashmi.pdfeditor.ui.theme.PdfEditorTheme
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
+import kotlinx.coroutines.launch
 import java.io.File
 import java.util.concurrent.Executors
 import kotlin.math.abs
@@ -121,8 +125,12 @@ class CameraActivity : ComponentActivity() {
             PdfEditorTheme(darkTheme = true, dynamicColor = false) {
                 CameraScreen(
                     maxPages = maxPages,
-                    onDone = { files ->
-                        setResult(RESULT_OK, Intent().putStringArrayListExtra(EXTRA_URIS, ArrayList(files.map { Uri.fromFile(it).toString() })))
+                    onDone = { files, fromGallery ->
+                        setResult(
+                            RESULT_OK,
+                            Intent().putStringArrayListExtra(EXTRA_URIS, ArrayList(files.map { Uri.fromFile(it).toString() }))
+                                .putStringArrayListExtra(EXTRA_GALLERY, ArrayList(files.filter { it in fromGallery }.map { Uri.fromFile(it).toString() })),
+                        )
                         finish()
                     },
                     onCancel = { setResult(RESULT_CANCELED); finish() },
@@ -131,16 +139,24 @@ class CameraActivity : ComponentActivity() {
         }
     }
 
-    /** Input: the most pages to take (1 for a retake). Output: the photos. */
-    class Contract : ActivityResultContract<Int, List<Uri>>() {
+    /** Photos in page order; [fromGallery] were picked from the gallery rather than taken. */
+    data class Result(val uris: List<Uri>, val fromGallery: Set<Uri>)
+
+    /** Input: the most pages to take (1 for a retake). */
+    class Contract : ActivityResultContract<Int, Result>() {
         override fun createIntent(context: Context, input: Int) = Intent(context, CameraActivity::class.java).putExtra(EXTRA_MAX_PAGES, input)
-        override fun parseResult(resultCode: Int, intent: Intent?): List<Uri> =
-            if (resultCode != Activity.RESULT_OK) emptyList() else intent?.getStringArrayListExtra(EXTRA_URIS).orEmpty().map(Uri::parse)
+        override fun parseResult(resultCode: Int, intent: Intent?): Result =
+            if (resultCode != Activity.RESULT_OK) Result(emptyList(), emptySet())
+            else Result(
+                intent?.getStringArrayListExtra(EXTRA_URIS).orEmpty().map(Uri::parse),
+                intent?.getStringArrayListExtra(EXTRA_GALLERY).orEmpty().map(Uri::parse).toSet(),
+            )
     }
 
     companion object {
         private const val EXTRA_MAX_PAGES = "max_pages"
         private const val EXTRA_URIS = "uris"
+        private const val EXTRA_GALLERY = "gallery"
     }
 }
 
@@ -152,7 +168,7 @@ private enum class FrameStatus(val message: String) {
 }
 
 @Composable
-private fun CameraScreen(maxPages: Int, onDone: (List<File>) -> Unit, onCancel: () -> Unit) {
+private fun CameraScreen(maxPages: Int, onDone: (List<File>, Set<File>) -> Unit, onCancel: () -> Unit) {
     val context = LocalContext.current
     val lifecycleOwner = LocalLifecycleOwner.current
     val settings = (context.applicationContext as PdfEditorApp).settings
@@ -164,6 +180,30 @@ private fun CameraScreen(maxPages: Int, onDone: (List<File>) -> Unit, onCancel: 
     LaunchedEffect(Unit) { if (!granted) askPermission.launch(Manifest.permission.CAMERA) }
 
     val shots = remember { mutableStateListOf<File>() }
+    val fromGallery = remember { mutableSetOf<File>() }
+    val scope = rememberCoroutineScope()
+    fun finishWith() = onDone(shots.toList(), fromGallery.toSet())
+    // Gallery photos are copied in right away, so they stay readable after this screen closes.
+    val gallery = rememberLauncherForActivityResult(
+        if (maxPages > 1) ActivityResultContracts.PickMultipleVisualMedia(maxPages) else ActivityResultContracts.PickMultipleVisualMedia(2),
+    ) { uris ->
+        if (uris.isEmpty()) return@rememberLauncherForActivityResult
+        scope.launch {
+            val dir = File(context.cacheDir, "camera").apply { mkdirs() }
+            val copies = withContext(Dispatchers.IO) {
+                uris.take(maxPages - shots.size).mapIndexedNotNull { i, uri ->
+                    runCatching {
+                        val file = File(dir, "gallery_${System.currentTimeMillis()}_$i.jpg")
+                        context.contentResolver.openInputStream(uri)!!.use { input -> file.outputStream().use { input.copyTo(it) } }
+                        file
+                    }.getOrNull()
+                }
+            }
+            shots += copies
+            fromGallery += copies
+            if (shots.size >= maxPages) finishWith()
+        }
+    }
     var corners by remember { mutableStateOf<List<Float>?>(null) }
     var status by remember { mutableStateOf(FrameStatus.STARTING) }
     var torch by remember { mutableStateOf(false) }
@@ -193,7 +233,7 @@ private fun CameraScreen(maxPages: Int, onDone: (List<File>) -> Unit, onCancel: 
                     busy = false
                     buzz()
                     shots += file
-                    if (shots.size >= maxPages) onDone(shots.toList())
+                    if (shots.size >= maxPages) finishWith()
                 }
                 override fun onError(exception: ImageCaptureException) { busy = false }
             },
@@ -282,7 +322,11 @@ private fun CameraScreen(maxPages: Int, onDone: (List<File>) -> Unit, onCancel: 
 
             // Bottom bar: last photo, shutter, done.
             Row(Modifier.fillMaxWidth().padding(16.dp), verticalAlignment = Alignment.CenterVertically) {
-                Box(Modifier.weight(1f), contentAlignment = Alignment.CenterStart) {
+                Row(Modifier.weight(1f), verticalAlignment = Alignment.CenterVertically) {
+                    IconButton(
+                        onClick = { gallery.launch(PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly)) },
+                        enabled = shots.size < maxPages,
+                    ) { Icon(Icons.Outlined.PhotoLibrary, "Add photos from gallery", tint = Color.White) }
                     shots.lastOrNull()?.let { LastShot(it, shots.size) }
                 }
                 Surface(
@@ -295,7 +339,7 @@ private fun CameraScreen(maxPages: Int, onDone: (List<File>) -> Unit, onCancel: 
                 }
                 Box(Modifier.weight(1f), contentAlignment = Alignment.CenterEnd) {
                     Button(
-                        onClick = { onDone(shots.toList()) }, enabled = shots.isNotEmpty(),
+                        onClick = { finishWith() }, enabled = shots.isNotEmpty(),
                         colors = ButtonDefaults.buttonColors(containerColor = Color(0xFFC62828), contentColor = Color.White),
                     ) { Text(if (shots.isEmpty()) "Done" else "Done · ${shots.size}") }
                 }
@@ -308,7 +352,7 @@ private fun CameraScreen(maxPages: Int, onDone: (List<File>) -> Unit, onCancel: 
             onDismissRequest = { askDiscard = false },
             title = { Text("Discard ${shots.size} photo${if (shots.size == 1) "" else "s"}?") },
             text = { Text("Tap Keep to use the photos you have taken.") },
-            confirmButton = { TextButton(onClick = { askDiscard = false; onDone(shots.toList()) }) { Text("Keep") } },
+            confirmButton = { TextButton(onClick = { askDiscard = false; finishWith() }) { Text("Keep") } },
             dismissButton = { TextButton(onClick = { askDiscard = false; onCancel() }) { Text("Discard") } },
         )
     }

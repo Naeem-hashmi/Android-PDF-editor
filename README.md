@@ -13,13 +13,17 @@ Every tool runs **on the phone**: the app has **no internet permission**. It is 
 
 * **Tools**: 31 tools in six groups, three per row, with search inside the header, plus the tasks currently running. Every tool header has a **?** button with friendly step-by-step help.
 * **Files** and **Tasks**: search lives in the header (a search icon that opens a field). Every filter and sort choice is in one filter menu in the header, so the list starts at the top of the screen.
+  * Each row has a ⋮ menu: Open with another app, Share, Add or arrange pages, Use a tool, Rename, Delete from phone. The same actions are TalkBack actions on the row.
+  * Long-press (or the Select action) starts multi-select. The header then offers Select all, Share and Delete.
+  * Tapping a finished task opens its PDF straight away. Deleting a task's file removes it from the phone, not just from the list.
+* **PDF viewer**: an **Add pages** button is fixed at the bottom right.
 * **Files**: a small file manager. It has three sources:
   * files this app saved;
   * recently opened files;
   * every document on the phone (needs optional *All files access*, Android 11+).
   You can filter by type and folder, sort, search, open, share, rename, delete, or send a file to a tool.
 * **Scan**: Pagewell's own document camera.
-  * The shutter is manual by default. **Auto capture** is an optional switch (off by default) that takes the photo once the page holds steady.
+  * The shutter is manual by default. A gallery button beside it adds photos you already have. **Auto capture** is an optional switch (off by default) that takes the photo once the page holds steady.
   * A live green outline marks the detected page, and a spoken status line ("Page found…") guides TalkBack users. Torch included.
   * Each photo is flattened from its detected corners (perspective correction). You can adjust the corners in **Crop** at any time.
   * Every page gets **its own filter**, preset to the one recommended for it, so filters are never applied to the whole document unless you choose **Use for all pages**.
@@ -99,7 +103,7 @@ Requirements: JDK 17+ and the Android SDK (platform 36). minSdk 29 (Android 10),
 * Screenshots of key screens are written to `app/build/screenshots/`.
 * Office files and page renders from the tests are written to `app/build/test-office-output/`.
 * `tools/ocr-benchmark/` reproduces the Urdu OCR measurements.
-* `tools/filter-benchmark/` measures the scan filters. Tesseract's character error rate on synthetic phone photos fell from 22% to 0%; see its README.
+* `tools/filter-benchmark/` measures the scan filters visually against the original page, using SSIM and CIEDE2000 colour difference on a page with a colour portrait, creases and a shadow, plus OCR. See its README.
 
 To avoid install warnings, see [`docs/INSTALL_WARNINGS.md`](docs/INSTALL_WARNINGS.md). Before publishing, see [`docs/PLAY_STORE.md`](docs/PLAY_STORE.md) (signing, Data safety, foreground service and All files access declarations) and [`docs/PRIVACY_POLICY.md`](docs/PRIVACY_POLICY.md).
 

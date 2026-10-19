@@ -120,6 +120,7 @@ fun ToolScaffold(
     help: ToolHelp? = null,
     actions: @Composable RowScope.() -> Unit = {},
     bottomBar: @Composable () -> Unit = {},
+    floatingActionButton: @Composable () -> Unit = {},
     content: @Composable (PaddingValues) -> Unit,
 ) {
     val snackbar = remember { SnackbarHostState() }
@@ -161,6 +162,7 @@ fun ToolScaffold(
         },
         snackbarHost = { SnackbarHost(snackbar) },
         bottomBar = bottomBar,
+        floatingActionButton = floatingActionButton,
         content = content,
     )
 }
@@ -181,10 +183,6 @@ fun HelpDialog(toolTitle: String, help: ToolHelp, onDismiss: () -> Unit) {
                     }
                 }
                 help.tip?.let { InfoNote(it) }
-                Text(
-                    "Take your time, Arzo. Everything stays safely on your phone.",
-                    style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant,
-                )
             }
         },
         confirmButton = { TextButton(onClick = onDismiss) { Text("Got it") } },

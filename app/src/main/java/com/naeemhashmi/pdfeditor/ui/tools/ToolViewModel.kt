@@ -126,14 +126,19 @@ class ToolViewModel(application: Application, val tool: Tool) : AndroidViewModel
      * from the gallery stay as they are); [detectEdges] finds the sheet of paper in camera photos.
      * Returns the index of the first new page through [onAdded].
      */
-    fun importImagesAsPages(uris: List<Uri>, scanned: Boolean = false, detectEdges: Boolean = false, onAdded: (Int) -> Unit = {}) {
+    fun importImagesAsPages(uris: List<Uri>, scanned: Boolean = false, detectEdges: Boolean = false, onAdded: (Int) -> Unit = {}) =
+        importImagesAsPages(com.naeemhashmi.pdfeditor.ui.scan.ScanBatch(uris, detectEdges), scanned, onAdded)
+
+    /** A scan: camera photos have their page outline found; gallery photos are kept whole. */
+    fun importImagesAsPages(batch: com.naeemhashmi.pdfeditor.ui.scan.ScanBatch, scanned: Boolean, onAdded: (Int) -> Unit = {}) {
+        val uris = batch.uris
         if (uris.isEmpty()) return
         viewModelScope.launch {
             importing = true
             try {
                 val first = pages.size
                 for (uri in uris) {
-                    val page = withContext(Dispatchers.Default) { photoPage(store.import(uri).file, scanned, detectEdges) }
+                    val page = withContext(Dispatchers.Default) { photoPage(store.import(uri).file, scanned, batch.detects(uri)) }
                     pages += page
                 }
                 onAdded(first)

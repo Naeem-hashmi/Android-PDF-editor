@@ -123,7 +123,7 @@ fun GreetingCard(modifier: Modifier = Modifier) {
         Column(Modifier.padding(horizontal = 14.dp, vertical = 10.dp)) {
             Text(Dedication.greeting(), style = MaterialTheme.typography.titleSmall, color = MaterialTheme.colorScheme.onPrimaryContainer)
             Text(
-                "Made only for you, with love from ${Dedication.BY}. Everything stays on your phone.",
+                "Made only for you, with love from ${Dedication.BY}.",
                 style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onPrimaryContainer,
             )
         }

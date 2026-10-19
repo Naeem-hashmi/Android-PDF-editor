@@ -207,7 +207,14 @@ fun AppNavigation(app: AppViewModel, nav: NavHostController = rememberNavControl
             composable(Routes.FILES) {
                 FilesScreen(app, onOpenPdf = { uri, name -> nav.navigate(Routes.viewer(uri, name)) }, onUseTool = { tool, uri -> openTool(tool, listOf(uri)) })
             }
-            composable(Routes.TASKS) { TasksScreen(app) { nav.navigate(Routes.task(it)) } }
+            composable(Routes.TASKS) {
+                TasksScreen(
+                    app,
+                    onOpen = { nav.navigate(Routes.task(it)) },
+                    onOpenPdf = { nav.navigate(Routes.viewer(Uri.parse(it.uri), it.name)) },
+                    onArrangePages = { openTool(Tool.ORGANIZE, listOf(Uri.parse(it.uri))) },
+                )
+            }
             composable(Routes.SETTINGS) { SettingsScreen(app, onPrivacy = { nav.navigate(Routes.PRIVACY) }, onLicenses = { nav.navigate(Routes.LICENSES) }) }
             composable(Routes.PRIVACY) { PrivacyScreen { nav.popBackStack() } }
             composable(Routes.LICENSES) { LicensesScreen { nav.popBackStack() } }

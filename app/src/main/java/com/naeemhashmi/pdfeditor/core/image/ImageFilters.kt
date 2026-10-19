@@ -19,10 +19,10 @@ import kotlin.math.sqrt
 
 enum class ImageFilter(val label: String, val description: String) {
     ORIGINAL("Original", "The photo exactly as taken"),
-    ENHANCE("Auto enhance", "Brighter and clearer, keeps the look of the photo"),
+    ENHANCE("Auto enhance", "Natural look: shadows and creases removed, colours livelier"),
     WHITEN("Clean color", "White paper, dark text, colors and pictures kept. No shadows"),
     GRAYSCALE("Clean grey", "White paper and dark text in shades of grey, pictures kept"),
-    BLACK_WHITE("Black & white", "Sharpest text for printing and the smallest files"),
+    BLACK_WHITE("Black & white", "Sharpest text for printing; pictures stay in grey"),
 }
 
 /**

@@ -129,7 +129,7 @@ class ScreenshotTest {
         repo.add(TaskRecord("a", MergeSpec("MERGE", "Merge 3 PDFs", emptyList(), "m.pdf"), TaskStatus.FAILED, error = "The file could not be read."))
         repo.add(TaskRecord("b", CompressSpec("COMPRESS", "Compress Scan 2026-10-18.pdf", "", "RECOMMENDED", ""), TaskStatus.DONE, 1f, "Done", "Reduced from 8.4 MB to 1.1 MB, 87% smaller.", finishedMillis = 1_760_800_000_000))
         repo.add(TaskRecord("c", ExtractTextSpec("PDF_TO_TEXT", "Read Urdu book.pdf", "", "AUTO", "URDU", "READER", "book"), TaskStatus.RUNNING, 0.3f, "Scanned page 4 of 12: recognising text"))
-        shoot("06_tasks") { TasksScreen(viewModel()) {} }
+        shoot("06_tasks") { TasksScreen(viewModel(), onOpen = {}) }
     }
 
     @Test fun taskDone() {

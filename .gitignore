@@ -12,3 +12,4 @@ keystore.properties
 *.jks
 *.keystore
 __pycache__/
+tools/ocr-train/work/

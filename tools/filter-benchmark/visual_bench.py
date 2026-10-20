@@ -58,7 +58,22 @@ def render_page():
     # Faint pencil note: should become clearly readable in the text filters.
     d.text((200, py + 1450), "Pencil note: check references before submission", font=ImageFont.truetype(SERIF, 38), fill=(150, 150, 158))
     boxes.append((1360, py + 900, 2260, py + 1000))
-    return img, "Research Report " + " ".join(lines), text_end, boxes
+    # Print that cleaning must not damage: pale fills, highlighter, coloured and small text.
+    small = ImageFont.truetype(SERIF, 34); tiny = ImageFont.truetype(SERIF, 26)
+    y0 = py + 1560
+    prints = {}
+    d.rectangle((200, y0, 2280, y0 + 80), fill=(205, 222, 250)); d.text((220, y0 + 18), "Course code      Title of the course      Marks", font=small, fill=(15, 15, 15))
+    prints["pale blue header"] = (200, y0, 2280, y0 + 80)
+    d.rectangle((200, y0 + 130, 1300, y0 + 330), fill=(232, 232, 232)); d.text((230, y0 + 210), "Note in a light grey box", font=small, fill=(15, 15, 15))
+    prints["light grey box"] = (200, y0 + 130, 1300, y0 + 330)
+    d.rectangle((200, y0 + 380, 1500, y0 + 440), fill=(255, 243, 130)); d.text((210, y0 + 388), "Highlighted line of important text", font=small, fill=(15, 15, 15))
+    prints["highlighter"] = (200, y0 + 380, 1500, y0 + 440)
+    for k, (c, words) in enumerate([((30, 60, 200), "Blue printed text for the definitions"), ((20, 120, 40), "Green printed text for the examples"), ((190, 20, 30), "Red printed text for the warnings")]):
+        d.text((200, y0 + 490 + k * 60), words, font=small, fill=c)
+        prints[f"text {('blue', 'green', 'red')[k]}"] = (200, y0 + 490 + k * 60, 1100, y0 + 535 + k * 60)
+    d.text((200, y0 + 690), "Small print: page 2 of 14, submitted 12 March, roll number 0123456", font=tiny, fill=(20, 20, 20))
+    prints["small black text"] = (200, y0 + 685, 1500, y0 + 725)
+    return img, "Research Report " + " ".join(lines), text_end, boxes, prints
 
 def photograph(page, shadow=0.4, wrinkles=True, crumple=1.0):
     a = np.asarray(page).astype(np.float32) / 255
@@ -102,12 +117,16 @@ def cer(ref, hyp):
 
 class Truth:
     def __init__(self):
-        self.page, self.text, self.text_end, self.boxes = render_page()
+        self.page, self.text, self.text_end, self.boxes, self.prints = render_page()
     def at(self, w, h):
         ideal = cv2.resize(np.asarray(self.page), (w, h), interpolation=cv2.INTER_AREA)
         s = w / self.page.width
         boxes = [tuple(int(v * s) for v in b) for b in self.boxes]
         return ideal, s, boxes
+
+    def print_regions(self, w):
+        s = w / self.page.width
+        return {k: tuple(int(v * s) for v in b) for k, b in self.prints.items()}
 
 def score(out, truth):
     h, w = out.shape[:2]
@@ -128,9 +147,21 @@ def score(out, truth):
     pm = paper.astype(np.float32)
     local = cv2.GaussianBlur(go * pm, (0, 0), 12) / np.maximum(cv2.GaussianBlur(pm, (0, 0), 12), 1e-3)
     hp = np.abs(go - local)
-    return dict(ssim=ssim, de=de, pssim=pss, white=(go[paper] > 245).mean(), flat=go[paper].std(), crease=hp[paper].mean(),
+    # Print fidelity: colour difference of each print element, and SSIM of the small text.
+    pr = {}
+    for k, (x0, y0, x1, y1) in truth.print_regions(w).items():
+        a = ideal[y0:y1, x0:x1].astype(np.float32) / 255; b = out[y0:y1, x0:x1].astype(np.float32) / 255
+        m = luma(a) < 0.7 if (k.startswith("text") or k.startswith("small")) else luma(a) > 0.5  # strokes, or the fill
+        pr[k] = deltaE_ciede2000(rgb2lab(a[m][None]), rgb2lab(b[m][None])).mean() if m.any() else 0
+    x0, y0, x1, y1 = truth.print_regions(w)["small black text"]
+    pr["small text SSIM"] = structural_similarity(gi[y0:y1, x0:x1], go[y0:y1, x0:x1], data_range=255)
+    return dict(ssim=ssim, de=de, pssim=pss, prints=pr, white=(go[paper] > 245).mean(), flat=go[paper].std(), crease=hp[paper].mean(),
                 paper_level=go[paper].mean(), faint=go[faint].mean(),
                 ink=go[ink].mean(), cer=cer(truth.text, ocr(out[: int(truth.text_end * s)])))
+
+def report_prints(name, r):
+    p = r["prints"]
+    print(f"{name:16s} " + "  ".join(f"{k} {v:4.2f}" if "SSIM" in k else f"{k} {v:4.1f}" for k, v in p.items()), flush=True)
 
 def report(name, r):
     print(f"{name:14s} SSIM {r['ssim']:.3f}  photo dE {r['de']:5.1f}  photo SSIM {r['pssim']:.3f}  "
@@ -140,14 +171,14 @@ def report(name, r):
 sys.path.insert(0, HERE)
 import bench as v4  # the v0.4 prototypes
 
-def paper_v06(img):
+def paper_v06(img, coarse_fn=None, no_trust=None):
     """Two-scale paper estimate. The coarse map (v0.4/v0.5) is reliable but too smooth to follow
     sharp folds. A fine map (768 px, ink removed by a small max filter) follows creases, and is
     trusted only where it stays within ~15% of the coarse map: creases change the paper's
     brightness a little, while headings, photos or leftover ink are much darker and are ignored.
     Parameters (768 px, 5 px max filter, trust up to 16% then fading by 26%) won a sweep on a
     heavily crumpled page."""
-    coarse = v4.paper_v04(img).astype(np.float32)
+    coarse = (coarse_fn or v4.paper_v04)(img).astype(np.float32)
     h, w = img.shape[:2]
     fw = min(768, w); fh = max(8, round(h * fw / w))
     s = cv2.resize(img, (fw, fh), interpolation=cv2.INTER_AREA).astype(np.float32)
@@ -156,13 +187,58 @@ def paper_v06(img):
     fine = cv2.GaussianBlur(fine, (0, 0), 1.0)
     c = cv2.resize(coarse, (fw, fh), interpolation=cv2.INTER_AREA)
     ratio = luma(fine) / np.maximum(luma(c), 1)
+    # Creases keep the paper's tint; coloured fills (pale headers, highlighter) do not.
+    tint = np.abs(fine / np.maximum(luma(fine), 1)[..., None] - c / np.maximum(luma(c), 1)[..., None]).max(axis=2)
     trust = np.clip(1 - (np.abs(ratio - 1) - 0.16) / 0.10, 0, 1)  # best in the parameter sweep
+    if TINT_GATE[0]: trust *= np.clip(1 - (tint - 0.03) / 0.03, 0, 1)
+    if no_trust is not None: trust[cv2.resize(no_trust.astype(np.uint8), (fw, fh), interpolation=cv2.INTER_NEAREST) > 0] = 0
     trust = cv2.GaussianBlur(trust, (0, 0), 1.0)
     corr = 1 + trust * (ratio - 1)                        # brightness correction only; tint from coarse
     corr = cv2.resize(corr, (w, h), interpolation=cv2.INTER_CUBIC)
     return coarse * corr[..., None]
 
-def photo_mask_v05(img, paper_bg, grow=False):
+def fills_v07(img):
+    """Neutral printed fills (light-grey boxes): regions enclosed by steep edges on the ink-free
+    page at 768 px. A printed edge is a step, ~2x steeper than a normal crease. A region counts
+    when it is not the main paper, covers 0.08-30% of the page and is at least 3% darker than the
+    paper just around it. When creases break the edges the box is simply not found (same result
+    as before). Coloured fills are handled by the tint test in the paper map instead."""
+    h, w = img.shape[:2]
+    fw = min(768, w); fh = max(8, round(h * fw / w))
+    s = cv2.resize(img, (fw, fh), interpolation=cv2.INTER_AREA).astype(np.float32)
+    bg = cv2.dilate(s, cv2.getStructuringElement(cv2.MORPH_ELLIPSE, (5, 5)))
+    L = luma(cv2.medianBlur(bg.astype(np.uint8), 5).astype(np.float32))
+    gx = cv2.Sobel(L, cv2.CV_32F, 1, 0, ksize=3) / 8; gy = cv2.Sobel(L, cv2.CV_32F, 0, 1, ksize=3) / 8
+    edge = (np.hypot(gx, gy) / np.maximum(L, 1)) > FILL_EDGE[0]
+    edge = cv2.dilate(edge.astype(np.uint8), np.ones((3, 3), np.uint8)) > 0
+    n, lab, stats, _ = cv2.connectedComponentsWithStats((~edge).astype(np.uint8), connectivity=4)
+    fills = np.zeros((fh, fw), bool)
+    if n <= 2: return fills
+    main = 1 + np.argmax(stats[1:, cv2.CC_STAT_AREA])
+    for i in range(1, n):
+        a = stats[i, cv2.CC_STAT_AREA]
+        if i == main or a < fw * fh * 0.0008 or a > fw * fh * 0.30: continue
+        comp = lab == i
+        ring = (cv2.dilate(comp.astype(np.uint8), np.ones((9, 9), np.uint8)) > 0) & ~comp & ~edge
+        if ring.sum() < 10: continue
+        if np.median(L[comp]) < 0.97 * np.median(L[ring]): fills |= comp
+    return cv2.dilate(fills.astype(np.uint8), np.ones((5, 5), np.uint8)) > 0
+
+FILL_EDGE = [0.022]
+TINT_GATE = [False]
+
+def paper_v07(img):
+    """v0.6 two-scale paper map plus: the fine map never follows a change of tint (coloured
+    fills), and neutral printed fills are neither paper nor crease."""
+    fills = fills_v07(img)
+    h, w = img.shape[:2]
+    full = cv2.resize(fills.astype(np.uint8), (w, h), interpolation=cv2.INTER_NEAREST)
+    coarse_fn = lambda x: v4.paper_v04(x, extra_content=full)
+    TINT_GATE[0] = True
+    try: return paper_v06(img, coarse_fn=coarse_fn, no_trust=fills)
+    finally: TINT_GATE[0] = False
+
+def photo_mask_v05(img, paper_bg, grow=False, fills=None):
     """Pictures and filled areas: after ink removal they are still clearly darker or more colourful
     than the paper around them. Small specks are dropped; edges are feathered for blending."""
     h, w = img.shape[:2]
@@ -187,22 +263,25 @@ def photo_mask_v05(img, paper_bg, grow=False):
     flood = keep.copy(); ff = np.zeros((sh + 2, sw + 2), np.uint8)
     cv2.floodFill(flood, ff, (0, 0), 1)
     keep = keep | (flood == 0).astype(np.uint8)
+    if fills is not None:  # printed fills count as pictures: they keep their own tone
+        keep |= (cv2.resize(fills.astype(np.uint8), (sw, sh), interpolation=cv2.INTER_AREA) > 0).astype(np.uint8)
     if grow: keep = cv2.dilate(keep, np.ones((3, 3), np.uint8))  # black & white: no ragged picture edges
     # Feather inwards only, so the paper around a picture stays pure white (no glow).
     soft = cv2.GaussianBlur(keep.astype(np.float32), (0, 0), 1.0) * keep
     return np.clip(cv2.resize(soft, (w, h), interpolation=cv2.INTER_LINEAR), 0, 1)
 
-def clean_v05(img, gray=False, paper=None):
+TEXT_WHITE = [0.90]
+def clean_v05(img, gray=False, paper=None, fills=None):
     """Text and paper: flat white paper, deep ink. Pictures: only the light is corrected, their
     own contrast and colours are kept (gentle levels, no clipping)."""
     paper_bg = (paper or v4.paper_v04)(img)
     n = np.clip(img.astype(np.float32) / np.maximum(paper_bg, 24), 0, 1.25)
-    mask = photo_mask_v05(img, paper_bg)[..., None]
+    mask = photo_mask_v05(img, paper_bg, fills=fills)[..., None]
     if gray: n = np.repeat(luma(n)[..., None], 3, 2)
     # Text/paper tone (as v0.4): paper (>= 0.90) white, ink stretched to black, colours boosted a little.
     y = luma(n)[..., None]
     nt = n if gray else y + (n - y) * 1.25
-    text = v4.tone(nt, white=0.90, black=0.25, gamma=1.25)
+    text = v4.tone(nt, white=TEXT_WHITE[0], black=0.25, gamma=1.25)
     # Picture tone: light corrected only; a soft knee so highlights never clip harshly.
     pic = np.clip(n / 0.97, 0, None)
     pic = np.where(pic > 0.85, 0.85 + (1 - np.exp(-(pic - 0.85) / 0.15)) * 0.15, pic)
@@ -239,6 +318,7 @@ def enhance_v05(img, paper=None):
     return (np.clip(out, 0, 1) * 255 + 0.5).astype(np.uint8)
 
 clean_v06 = lambda x, gray=False: clean_v05(x, gray, paper=paper_v06)
+clean_v07 = lambda x, gray=False: clean_v05(x, gray, paper=paper_v07, fills=fills_v07(x))
 
 def grey_paper_v06(img):
     """Grey paper: an even light-grey page (no glare) with black text; pictures in grey."""
@@ -283,6 +363,7 @@ FILTERS = [("photo", lambda x: x), ("clean_v04", v4.clean_v04), ("clean_v05", cl
            ("gray_v04", lambda x: v4.clean_v04(x, True)), ("gray_v05", lambda x: clean_v05(x, True)),
            ("bw_v04", v4.bw_v04), ("bw_v05", bw_v05), ("enhance_v04", v4.enhance_v04), ("enhance_v05", enhance_v05),
            ("clean_v06", clean_v06), ("enhance_v06", enhance_v06), ("bw_v06", bw_v06),
+           ("clean_v07", clean_v07), ("gray_v07", lambda x: clean_v07(x, True)),
            ("gray_v06", lambda x: clean_v06(x, True)), ("grey_paper_v06", grey_paper_v06), ("bold_text_v06", bold_text_v06), ("bright_color_v06", bright_color_v06)]
 
 def main():
@@ -295,8 +376,12 @@ def main():
             if only and name not in only and name != "photo": continue
             out = fn(shot)
             if name != "photo": Image.fromarray(out).save(f"{OUT}/{tag}{name}.png")
-            report(name, score(out, truth))
+            r = score(out, truth); report(name, r); prints_rows.append((name, r))
+        print("print fidelity (dE vs original; small text SSIM)")
+        for name, r in prints_rows: report_prints(name, r)
+        prints_rows.clear()
 
+prints_rows = []
 only = [a for a in sys.argv[1:] if not a.startswith("--")]
 
 def score_kotlin():
@@ -305,7 +390,10 @@ def score_kotlin():
         print(f"--- Kotlin, {tag or 'creased_'}page (recommended: {open(f'{OUT}/kotlin/{tag}visual_recommended.txt').read()})")
         for name in ("ENHANCE", "WHITEN", "VIVID", "GRAYSCALE", "GREY_PAPER", "BOLD_TEXT", "BLACK_WHITE"):
             out = np.asarray(Image.open(f"{OUT}/kotlin/{tag}visual_{name}.png").convert("RGB"))
-            report(name, score(out, truth))
+            r = score(out, truth); report(name, r); prints_rows.append((name, r))
+        print("print fidelity (dE vs original; small text SSIM)")
+        for name, r in prints_rows: report_prints(name, r)
+        prints_rows.clear()
 
 if __name__ == "__main__":
     score_kotlin() if "--score-kotlin" in sys.argv else main()

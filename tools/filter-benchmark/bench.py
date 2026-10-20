@@ -87,7 +87,7 @@ def bw_v03(img):
 # ---------------- v0.4 ----------------
 SMALL = 256  # working width for the paper estimate
 
-def paper_v04(img, edge_aware=True):
+def paper_v04(img, edge_aware=True, content_dark=0.80, content_sharp=5.0, extra_content=None):
     """Paper colour under every pixel, estimated at SMALL px wide.
 
     1. A small max filter (about one text line) and a median remove ink: what is left is paper
@@ -110,7 +110,7 @@ def paper_v04(img, edge_aware=True):
         ref = np.median(chroma[bright & (L > np.percentile(L, 60))], axis=0)
         same_tint = np.abs(chroma - ref).max(axis=2) < 0.06
         # Sharp-bordered dark areas: printed content.
-        dark = (~bright).astype(np.uint8)
+        dark = (L < content_dark * big).astype(np.uint8)  # candidates for printed content
         sharp = np.abs(L - cv2.GaussianBlur(L, (0, 0), 1.5))
         n, labels = cv2.connectedComponents(dark, connectivity=4)
         content = np.zeros_like(bright)
@@ -118,11 +118,13 @@ def paper_v04(img, edge_aware=True):
         for i in range(1, n):
             comp = labels == i
             ring = edge & (cv2.dilate(comp.astype(np.uint8), np.ones((3, 3), np.uint8)) > 0)
-            if ring.any() and sharp[ring].mean() > 5.0: content |= comp
+            if ring.any() and sharp[ring].mean() > content_sharp: content |= comp
         # Sharp-bordered areas grow a little so their light parts are not taken as paper.
         content = cv2.dilate(content.astype(np.uint8), np.ones((3, 3), np.uint8)) > 0
         # Ink is already gone here, so only very dark areas are excluded by brightness: a soft
         # shadow edge must stay "paper", or it is filled from the brighter page beside it.
+        if extra_content is not None:  # printed fills found at a finer scale (v0.7)
+            content |= cv2.resize(extra_content.astype(np.uint8), (sw, sh), interpolation=cv2.INTER_NEAREST) > 0
         paper = (L > 0.45 * big) & same_tint & ~content
         if paper.mean() > 0.05:
             keep = paper.astype(np.float32)

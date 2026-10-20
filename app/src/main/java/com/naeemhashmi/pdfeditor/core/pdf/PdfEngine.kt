@@ -138,7 +138,7 @@ object PdfEngine {
             val page = PDPage(rect)
             page.rotation = normalizeRotation(spec.extraRotation)
             out.addPage(page)
-            val image = pdfImage(out, filtered, spec.filter, 0.9f)
+            val image = pdfImage(out, filtered, spec.filter, 0.92f)
             PDPageContentStream(out, page).use { it.drawImage(image, 0f, 0f, rect.width, rect.height) }
         } finally {
             filtered.recycle()
@@ -451,7 +451,7 @@ data class ImagesToPdfOptions(
     val pageSize: PageSize = PageSize.A4,
     val orientation: PageOrientation = PageOrientation.AUTO,
     val marginPt: Float = 0f,
-    val jpegQuality: Float = 0.9f,
+    val jpegQuality: Float = 0.92f,
     val maxImageDimension: Int = 3000,
 )
 

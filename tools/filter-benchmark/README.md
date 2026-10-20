@@ -16,6 +16,28 @@ python3 bench.py                                  # Python prototypes, writes ou
 python3 bench.py --score-kotlin                   # scores the app's output
 ```
 
+## Print fidelity (v0.7): pale fills, highlighter, coloured and small text
+
+The test page also carries print that cleaning must not damage: a pale-blue table header, a light-grey box with text, yellow highlighter over text, blue, green and red printed text, and small black print. Each is compared with the original by CIEDE2000; the small print also by SSIM.
+
+**What was wrong.** The v0.6 crease map trusted any area up to 16–26% darker than its surroundings. A pale fill is exactly that, so the paper estimate followed the pale header and the grey box, and they came out white.
+
+**Fixes:**
+
+* **Tint gate.** Creases keep the paper's tint; coloured fills don't. The crease map is not trusted where the colour differs from the paper by more than 3–6%.
+* **Neutral printed fills.** On the ink-free page at 768 px, regions enclosed by steep edges (a printed edge is about 2× steeper than a normal crease) that are at least 3% darker than the paper around them are content, not paper, and keep their own tone. When heavy creases break a box's edges, it is not found and is treated as before.
+* **Colour clamp.** The app clamped sharpened brightness before adding colour back, which drained colour from dark coloured strokes. Only final channels are clamped now.
+
+| Clean color (app), creased page | v0.6 | v0.7 |
+|---|---|---|
+| Pale-blue header dE | 9.8 | **6.0** |
+| Light-grey box dE | 4.8 (became white) | **1.7** |
+| Highlighter dE | 3.7 | 4.0 |
+| Photos dE | 5.0 | **4.7** |
+| Crease (0 = flat) | 0.00 | 0.00 |
+
+Coloured text stays at about 12–14 dE (the untouched photo is about 17). That residue is camera blur mixing thin strokes with paper. A hue-preserving tone curve was tested and measured worse (15–19), so per-channel tone stays.
+
 ## Flat paper (v0.6): creases and the new filters
 
 v0.6 is about flat paper and clear text, not OCR. `visual_bench.py` also runs a **heavily crumpled** copy of the page (2.5× the folds), and measures:

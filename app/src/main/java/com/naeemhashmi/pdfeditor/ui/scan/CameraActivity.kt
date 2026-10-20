@@ -213,7 +213,14 @@ private fun CameraScreen(maxPages: Int, onDone: (List<File>, Set<File>) -> Unit,
     val capture = remember {
         ImageCapture.Builder()
             .setCaptureMode(ImageCapture.CAPTURE_MODE_MAXIMIZE_QUALITY)
-            .setResolutionSelector(ResolutionSelector.Builder().setAspectRatioStrategy(AspectRatioStrategy.RATIO_4_3_FALLBACK_AUTO_STRATEGY).build())
+            // The sharpest page the camera can take: its highest 4:3 resolution, near-lossless JPEG.
+            .setResolutionSelector(
+                ResolutionSelector.Builder()
+                    .setAspectRatioStrategy(AspectRatioStrategy.RATIO_4_3_FALLBACK_AUTO_STRATEGY)
+                    .setResolutionStrategy(ResolutionStrategy.HIGHEST_AVAILABLE_STRATEGY)
+                    .build(),
+            )
+            .setJpegQuality(95)
             .build()
     }
     val analysisExecutor = remember { Executors.newSingleThreadExecutor() }

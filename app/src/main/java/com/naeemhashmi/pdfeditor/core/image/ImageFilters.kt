@@ -131,7 +131,9 @@ object ImageFilters {
         if (sharpen) {
             val blurred = Blur.gaussian(y, w, h, 1.2f)
             val amount = if (vivid) 0.7f else 0.6f
-            for (i in y.indices) y[i] = (y[i] + (amount - (if (vivid) 0.4f else 0.35f) * mask[i]) * (y[i] - blurred[i])).coerceIn(0f, 1f)
+            // Not clamped here: clamping brightness before the colour is added back would drain the
+            // colour out of dark coloured strokes. Only the final channels are clamped.
+            for (i in y.indices) y[i] = y[i] + (amount - (if (vivid) 0.4f else 0.35f) * mask[i]) * (y[i] - blurred[i])
         }
         for (i in px.indices) {
             val l = y[i]
@@ -276,7 +278,7 @@ object ImageFilters {
             y[i] = l
             n[i * 3] = (r - l) * 1.12f; n[i * 3 + 1] = (g - l) * 1.12f; n[i * 3 + 2] = (b - l) * 1.12f
         }
-        unsharp(y, w, h, amount = 0.45f, sigma = 1.2f)
+        unsharp(y, w, h, amount = 0.45f, sigma = 1.2f, clamp = false)
         for (i in px.indices) {
             val l = y[i]
             px[i] = Color.rgb(to255(l + n[i * 3]), to255(l + n[i * 3 + 1]), to255(l + n[i * 3 + 2]))
@@ -356,9 +358,12 @@ object ImageFilters {
     }
 
     /** In-place unsharp mask: x += amount * (x - blur(x)). */
-    private fun unsharp(x: FloatArray, w: Int, h: Int, amount: Float, sigma: Float) {
+    private fun unsharp(x: FloatArray, w: Int, h: Int, amount: Float, sigma: Float, clamp: Boolean = true) {
         val blurred = Blur.gaussian(x, w, h, sigma)
-        for (i in x.indices) x[i] = (x[i] + amount * (x[i] - blurred[i])).coerceIn(0f, 1f)
+        for (i in x.indices) {
+            val v = x[i] + amount * (x[i] - blurred[i])
+            x[i] = if (clamp) v.coerceIn(0f, 1f) else v
+        }
     }
 
     /** Mean over a (2r+1)² window, clamped at the edges; two separable running-sum passes. */
@@ -488,6 +493,7 @@ internal class PaperMap private constructor(
         private const val SMALL = 256
 
         fun of(px: IntArray, w: Int, h: Int, growPictures: Boolean = false): PaperMap {
+            val fineLevel = FineLevel.of(px, w, h)
             val sw = min(SMALL, w)
             val sh = max(8, (h.toLong() * sw / w).toInt()).coerceAtMost(h)
             val n = sw * sh
@@ -521,6 +527,9 @@ internal class PaperMap private constructor(
             // Sharp-bordered dark areas are printed content.
             val sharp = FloatArray(n).also { s -> val b = Blur.gaussian(lum, sw, sh, 1.5f); for (i in 0 until n) s[i] = abs(lum[i] - b[i]) }
             val content = sharpBorderedAreas(bright, sharp, sw, sh)
+            // Neutral printed fills (light-grey boxes) found at the finer level are content too.
+            val fillsCoarse = BooleanArray(n) { i -> fineLevel.fillAt((i % sw + 0.5f) / sw, (i / sw + 0.5f) / sh) }
+            for (i in 0 until n) if (fillsCoarse[i]) content[i] = true
 
             val paper = BooleanArray(n) { i ->
                 val l = max(lum[i], 1f)
@@ -546,8 +555,9 @@ internal class PaperMap private constructor(
             }
             bg = Array(3) { Blur.gaussian(bg[it], sw, sh, 1.5f) }
             val reference = FloatArray(3) { ch -> bg[ch].sortedArray()[n / 2] }
-            val (fine, fw, fh) = creaseCorrection(px, w, h, sw, sh, bg)
-            return PaperMap(sw, sh, w, h, bg, fine, fw, fh, pictureMask(px, w, h, sw, sh, bg, growPictures), reference)
+            val fine = creaseCorrection(fineLevel, sw, sh, bg)
+            val pictures = pictureMask(px, w, h, sw, sh, bg, growPictures, fillsCoarse)
+            return PaperMap(sw, sh, w, h, bg, fine, fineLevel.fw, fineLevel.fh, pictures, reference)
         }
 
         /**
@@ -557,41 +567,42 @@ internal class PaperMap private constructor(
          * little, while headings, photos or leftover ink are much darker and are ignored. These
          * values won a parameter sweep on a heavily crumpled page (tools/filter-benchmark).
          */
-        private fun creaseCorrection(px: IntArray, w: Int, h: Int, sw: Int, sh: Int, bg: Array<FloatArray>): Triple<FloatArray, Int, Int> {
-            val fw = min(768, w)
-            val fh = max(8, (h.toLong() * fw / w).toInt()).coerceAtMost(h)
+        private fun creaseCorrection(level: FineLevel, sw: Int, sh: Int, bg: Array<FloatArray>): FloatArray {
+            val fw = level.fw
+            val fh = level.fh
             val n = fw * fh
-            // Area-average luma at the fine size.
-            val acc = DoubleArray(n)
-            val cnt = IntArray(n)
-            for (y in 0 until h) {
-                val row = (y.toLong() * fh / h).toInt() * fw
-                for (x in 0 until w) {
-                    val i = row + (x.toLong() * fw / w).toInt()
-                    acc[i] += ImageFilters.luma(px[y * w + x]).toDouble(); cnt[i]++
-                }
-            }
-            var fine = FloatArray(n) { (acc[it] / max(cnt[it], 1)).toFloat() }
-            fine = Blur.gaussian(median5(maxFilter(fine, fw, fh, 2, round = true), fw, fh), fw, fh, 1f)
-            // The coarse map's brightness at the same points.
+            val fine = Blur.gaussian(level.inkFree, fw, fh, 1f)
+            // The coarse map's brightness and tint at the same points.
             val coarseL = FloatArray(sw * sh) { 0.299f * bg[0][it] + 0.587f * bg[1][it] + 0.114f * bg[2][it] }
-            val trust = FloatArray(n)
-            val ratio = FloatArray(n)
-            for (y in 0 until fh) {
+            fun sample(plane: FloatArray, x: Int, y: Int): Float {
                 val sy = ((y + 0.5f) * sh / fh - 0.5f).coerceIn(0f, sh - 1f)
                 val y0 = sy.toInt(); val y1 = min(y0 + 1, sh - 1); val ty = sy - y0
-                for (x in 0 until fw) {
-                    val sx = ((x + 0.5f) * sw / fw - 0.5f).coerceIn(0f, sw - 1f)
-                    val x0 = sx.toInt(); val x1 = min(x0 + 1, sw - 1); val tx = sx - x0
-                    val c = (coarseL[y0 * sw + x0] * (1 - tx) + coarseL[y0 * sw + x1] * tx) * (1 - ty) +
-                        (coarseL[y1 * sw + x0] * (1 - tx) + coarseL[y1 * sw + x1] * tx) * ty
-                    val i = y * fw + x
-                    ratio[i] = fine[i] / max(c, 1f)
-                    trust[i] = (1f - (abs(ratio[i] - 1f) - 0.16f) / 0.10f).coerceIn(0f, 1f)
+                val sx = ((x + 0.5f) * sw / fw - 0.5f).coerceIn(0f, sw - 1f)
+                val x0 = sx.toInt(); val x1 = min(x0 + 1, sw - 1); val tx = sx - x0
+                return (plane[y0 * sw + x0] * (1 - tx) + plane[y0 * sw + x1] * tx) * (1 - ty) + (plane[y1 * sw + x0] * (1 - tx) + plane[y1 * sw + x1] * tx) * ty
+            }
+            val trust = FloatArray(n)
+            val ratio = FloatArray(n)
+            for (y in 0 until fh) for (x in 0 until fw) {
+                val i = y * fw + x
+                val c = sample(coarseL, x, y)
+                ratio[i] = fine[i] / max(c, 1f)
+                var t = (1f - (abs(ratio[i] - 1f) - 0.16f) / 0.10f).coerceIn(0f, 1f)
+                // Creases keep the paper's tint; coloured fills (pale headers, highlighter) do not.
+                if (t > 0f) {
+                    val cl = max(c, 1f); val fl = max(level.meanL[i], 1f)
+                    val tint = maxOf(
+                        abs(level.meanR[i] / fl - sample(bg[0], x, y) / cl),
+                        abs(level.meanG[i] / fl - sample(bg[1], x, y) / cl),
+                        abs(level.meanB[i] / fl - sample(bg[2], x, y) / cl),
+                    )
+                    t *= (1f - (tint - 0.03f) / 0.03f).coerceIn(0f, 1f)
                 }
+                if (level.fills[i]) t = 0f // printed fills are not creases
+                trust[i] = t
             }
             val smoothTrust = Blur.gaussian(trust, fw, fh, 1f)
-            return Triple(FloatArray(n) { 1f + smoothTrust[it] * (ratio[it] - 1f) }, fw, fh)
+            return FloatArray(n) { 1f + smoothTrust[it] * (ratio[it] - 1f) }
         }
 
         /**
@@ -601,7 +612,7 @@ internal class PaperMap private constructor(
          * than about 5 mm are ignored, enclosed holes (a white cup, a sky) are filled, and the
          * edge is feathered inwards so the paper next to a picture stays pure white.
          */
-        private fun pictureMask(px: IntArray, w: Int, h: Int, sw: Int, sh: Int, paper: Array<FloatArray>, grow: Boolean): FloatArray {
+        private fun pictureMask(px: IntArray, w: Int, h: Int, sw: Int, sh: Int, paper: Array<FloatArray>, grow: Boolean, fills: BooleanArray): FloatArray {
             val n = sw * sh
             val pooled = Array(3) { FloatArray(n) }
             for (y in 0 until h) {
@@ -659,7 +670,8 @@ internal class PaperMap private constructor(
                     if (!keep[j] && !outside[j]) { outside[j] = true; queue[tail++] = j }
                 }
             }
-            var solid = BooleanArray(n) { keep[it] || !outside[it] }
+            // Printed fills keep their own tone too, like pictures.
+            var solid = BooleanArray(n) { keep[it] || !outside[it] || fills[it] }
             if (grow) solid = morph(solid, sw, sh, dilate = true)
             val soft = Blur.gaussian(FloatArray(n) { if (solid[it]) 1f else 0f }, sw, sh, 1f)
             return FloatArray(n) { if (solid[it]) soft[it] else 0f }
@@ -733,7 +745,7 @@ internal class PaperMap private constructor(
         private val DY = intArrayOf(0, 0, 1, -1)
 
         /** Max over a disc ([round]) or square of radius [r]; the square is separable. */
-        private fun maxFilter(src: FloatArray, w: Int, h: Int, r: Int, round: Boolean): FloatArray {
+        internal fun maxFilter(src: FloatArray, w: Int, h: Int, r: Int, round: Boolean): FloatArray {
             val out = FloatArray(src.size)
             if (round) {
                 for (y in 0 until h) for (x in 0 until w) {
@@ -764,7 +776,7 @@ internal class PaperMap private constructor(
             return out
         }
 
-        private fun median5(src: FloatArray, w: Int, h: Int): FloatArray {
+        internal fun median5(src: FloatArray, w: Int, h: Int): FloatArray {
             val out = FloatArray(src.size)
             val window = FloatArray(25)
             for (y in 0 until h) for (x in 0 until w) {
@@ -774,6 +786,121 @@ internal class PaperMap private constructor(
                 out[y * w + x] = window[12]
             }
             return out
+        }
+    }
+}
+
+/**
+ * The page at 768 px wide, shared by the crease correction and the printed-fill detector:
+ * average colour per cell, and brightness with ink removed (small max filter, then a median).
+ */
+internal class FineLevel private constructor(
+    val fw: Int, val fh: Int,
+    val meanR: FloatArray, val meanG: FloatArray, val meanB: FloatArray, val meanL: FloatArray,
+    val inkFree: FloatArray,
+    /** Neutral printed fills (light-grey boxes, shaded table cells). */
+    val fills: BooleanArray,
+) {
+    fun fillAt(fx: Float, fy: Float): Boolean =
+        fills[(fy * fh).toInt().coerceIn(0, fh - 1) * fw + (fx * fw).toInt().coerceIn(0, fw - 1)]
+
+    companion object {
+        fun of(px: IntArray, w: Int, h: Int): FineLevel {
+            val fw = min(768, w)
+            val fh = max(8, (h.toLong() * fw / w).toInt()).coerceAtMost(h)
+            val n = fw * fh
+            val r = FloatArray(n); val g = FloatArray(n); val b = FloatArray(n)
+            val cnt = IntArray(n)
+            for (y in 0 until h) {
+                val row = (y.toLong() * fh / h).toInt() * fw
+                for (x in 0 until w) {
+                    val i = row + (x.toLong() * fw / w).toInt()
+                    val c = px[y * w + x]
+                    r[i] += Color.red(c).toFloat(); g[i] += Color.green(c).toFloat(); b[i] += Color.blue(c).toFloat(); cnt[i]++
+                }
+            }
+            val l = FloatArray(n)
+            for (i in 0 until n) {
+                val k = max(cnt[i], 1).toFloat()
+                r[i] /= k; g[i] /= k; b[i] /= k
+                l[i] = 0.299f * r[i] + 0.587f * g[i] + 0.114f * b[i]
+            }
+            val inkFree = PaperMap.median5(PaperMap.maxFilter(l, fw, fh, 2, round = true), fw, fh)
+            return FineLevel(fw, fh, r, g, b, l, inkFree, neutralFills(inkFree, fw, fh))
+        }
+
+        /**
+         * Regions enclosed by steep edges on the ink-free page. A printed edge is a step, about
+         * twice as steep as a normal crease. A region counts when it is not the main paper, covers
+         * 0.08–30% of the page and is at least 3% darker than the paper just around it. When
+         * creases break a box's edges the box is simply not found (the earlier behaviour).
+         */
+        private fun neutralFills(l: FloatArray, w: Int, h: Int): BooleanArray {
+            val n = w * h
+            var edge = BooleanArray(n)
+            for (y in 1 until h - 1) for (x in 1 until w - 1) {
+                val i = y * w + x
+                val gx = (l[i - w + 1] + 2 * l[i + 1] + l[i + w + 1] - l[i - w - 1] - 2 * l[i - 1] - l[i + w - 1]) / 8f
+                val gy = (l[i + w - 1] + 2 * l[i + w] + l[i + w + 1] - l[i - w - 1] - 2 * l[i - w] - l[i - w + 1]) / 8f
+                edge[i] = sqrt(gx * gx + gy * gy) / max(l[i], 1f) > 0.022f
+            }
+            edge = BooleanArray(n) { i ->
+                val x = i % w; val y = i / w
+                var any = false
+                for (dy in -1..1) for (dx in -1..1) { val xx = x + dx; val yy = y + dy; if (xx in 0 until w && yy in 0 until h && edge[yy * w + xx]) any = true }
+                any
+            }
+            // Regions between edges (4-connected).
+            val label = IntArray(n) { -1 }
+            val sizes = ArrayList<Int>()
+            val queue = IntArray(n)
+            for (start in 0 until n) {
+                if (edge[start] || label[start] >= 0) continue
+                val id = sizes.size
+                var head = 0; var tail = 0
+                queue[tail++] = start; label[start] = id
+                while (head < tail) {
+                    val i = queue[head++]
+                    val x = i % w; val y = i / w
+                    if (x > 0 && !edge[i - 1] && label[i - 1] < 0) { label[i - 1] = id; queue[tail++] = i - 1 }
+                    if (x < w - 1 && !edge[i + 1] && label[i + 1] < 0) { label[i + 1] = id; queue[tail++] = i + 1 }
+                    if (y > 0 && !edge[i - w] && label[i - w] < 0) { label[i - w] = id; queue[tail++] = i - w }
+                    if (y < h - 1 && !edge[i + w] && label[i + w] < 0) { label[i + w] = id; queue[tail++] = i + w }
+                }
+                sizes += tail
+            }
+            val fills = BooleanArray(n)
+            if (sizes.size < 2) return fills
+            val main = sizes.indices.maxBy { sizes[it] }
+            val candidates = sizes.indices.filter { it != main && sizes[it] >= n * 0.0008f && sizes[it] <= n * 0.30f }.toSet()
+            for (id in candidates) {
+                val inside = ArrayList<Float>()
+                var minX = w; var maxX = 0; var minY = h; var maxY = 0
+                for (i in 0 until n) if (label[i] == id) {
+                    inside += l[i]; val x = i % w; val y = i / w
+                    if (x < minX) minX = x; if (x > maxX) maxX = x; if (y < minY) minY = y; if (y > maxY) maxY = y
+                }
+                // The paper just around it: within 4 px, not an edge, not the region itself.
+                val ring = ArrayList<Float>()
+                for (y in max(0, minY - 4)..min(h - 1, maxY + 4)) for (x in max(0, minX - 4)..min(w - 1, maxX + 4)) {
+                    val i = y * w + x
+                    if (label[i] == id || edge[i]) continue
+                    var near = false
+                    for (dy in -4..4) { val yy = y + dy; if (yy !in 0 until h) continue; for (dx in -4..4) { val xx = x + dx; if (xx in 0 until w && label[yy * w + xx] == id) { near = true; break } }; if (near) break }
+                    if (near) ring += l[i]
+                }
+                if (ring.size < 10) continue
+                if (inside.sorted()[inside.size / 2] < 0.97f * ring.sorted()[ring.size / 2]) {
+                    for (i in 0 until n) if (label[i] == id) fills[i] = true
+                }
+            }
+            // Include the edge band around each fill.
+            return BooleanArray(n) { i ->
+                val x = i % w; val y = i / w
+                var any = false
+                for (dy in -2..2) for (dx in -2..2) { val xx = x + dx; val yy = y + dy; if (xx in 0 until w && yy in 0 until h && fills[yy * w + xx]) any = true }
+                any
+            }
         }
     }
 }

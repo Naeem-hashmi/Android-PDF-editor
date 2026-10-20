@@ -53,6 +53,14 @@ def lines(g):
         y += 1
     if not bands: return []
     hs = np.array([b - a for a, b in bands]); med = np.median(hs[hs > np.percentile(hs, 30)])
+    # Dense pages (tight leading, watermarks, tilt) merge many lines into a few bands, so the
+    # median band height is not a line height. The line pitch from the profile's
+    # autocorrelation is reliable either way; when it is clearly smaller, use it.
+    q = prof - prof.mean(); ac = np.correlate(q, q, "full")[len(q) - 1:]
+    lo_p = max(12, int(0.01 * len(prof)))
+    if len(ac) > 3 * lo_p:
+        pitch = lo_p + int(np.argmax(ac[lo_p:len(ac) // 3]))
+        if pitch < 0.8 * med: med = 0.8 * pitch
     # Thin bands (dots, marks): join the closer neighbour.
     merged = True
     while merged and len(bands) > 1:

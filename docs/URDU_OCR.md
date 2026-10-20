@@ -64,6 +64,26 @@ fewer than half the lines fully correct. More real, varied, checked lines are th
 plan is about 10,000 lines from 50–100 books. A larger CNN recogniser trained on GPU (UTRNet-style)
 is the next step beyond Tesseract.
 
+## Round 3 (v0.10, October 2026)
+
+Round 3 adds batch 02: 36 more pages from about 14 books, with 580 transcribed lines. Training
+starts from round 2 and runs 60,000 iterations, about 3.5 hours on 4 CPU cores. It uses:
+
+* 707 real lines × 30 augmentations;
+* 6,000 Naskh lines;
+* 10,000 synthetic Nastaliq lines.
+
+Test lines are held out by book and by page:
+
+| Held-out lines | v0.9 (round 2) | **v0.10 (round 3)** |
+|---|---|---|
+| 6 pages of books never trained on (83 lines) | 30.5% / 70.3% | **21.3% / 52.8%** |
+| Unseen pages of trained books (91 lines) | 21.2% / 51.1% | **15.1% / 39.3%** |
+| Batch 01 test pages (156 lines) | 18.9% / 49.6% | **17.0% / 46.2%** |
+
+Each cell is character error / word error. Intermediate checkpoints (14,700 and 25,100 iterations)
+were worse than the final model on every set.
+
 ## How to make Nastaliq accurate (recommendation)
 
 Yes, a separate training setup is possible, and this cloud environment already has the

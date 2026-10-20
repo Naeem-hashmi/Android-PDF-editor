@@ -6,15 +6,18 @@
 #   sh train.sh traineddata      # export checkpoints as .traineddata (best and fast)
 set -e
 cd "$(dirname "$0")/work/tesstrain"
-ARGS="MODEL_NAME=urdn START_MODEL=urd TESSDATA=../tessdata GROUND_TRUTH_DIR=../data/gt OUTPUT_DIR=data/urdn LANG_TYPE=RTL PSM=13 RATIO_TRAIN=0.97"
+# Round 1: urd -> urdn on synthetic Nastaliq (work/data/gt).
+# Round 2 (ROUND=2): urdn -> urdn2 on real book lines, Naskh and part of round 1 (work/data2/gt).
+if [ "${ROUND:-1}" = 2 ]; then M=urdn2; START=urdr1; GT=../data2/gt; else M=urdn; START=urd; GT=../data/gt; fi
+ARGS="MODEL_NAME=$M START_MODEL=$START TESSDATA=../tessdata GROUND_TRUTH_DIR=$GT OUTPUT_DIR=data/$M LANG_TYPE=RTL PSM=13 RATIO_TRAIN=0.97"
 case "$1" in
-  lists) OMP_THREAD_LIMIT=1 make -j"$(nproc)" lists $ARGS ;;
+  lists) OMP_THREAD_LIMIT=1 make -j"$(nproc --all)" lists $ARGS ;;   # plain nproc obeys OMP_THREAD_LIMIT
   training) make training $ARGS MAX_ITERATIONS="${2:-10000}" ;;
-  resume) lstmtraining --continue_from data/urdn/checkpoints/urdn_checkpoint \
-      --traineddata data/urdn/urdn.traineddata --old_traineddata ../tessdata/urd.traineddata \
-      --model_output data/urdn/checkpoints/urdn --learning_rate 0.0001 \
-      --train_listfile data/urdn/list.train --eval_listfile data/urdn/list.eval \
-      --max_iterations "${2:-100000}" --target_error_rate 0.01 2>&1 | tee -a data/urdn/training.log ;;
+  resume) lstmtraining --continue_from data/$M/checkpoints/${M}_checkpoint \
+      --traineddata data/$M/$M.traineddata --old_traineddata ../tessdata/$START.traineddata \
+      --model_output data/$M/checkpoints/$M --learning_rate 0.0001 \
+      --train_listfile data/$M/list.train --eval_listfile data/$M/list.eval \
+      --max_iterations "${2:-100000}" --target_error_rate 0.01 2>&1 | tee -a data/$M/training.log ;;
   traineddata) make traineddata $ARGS ;;
   *) echo "usage: train.sh lists|training N|resume N|traineddata"; exit 1 ;;
 esac

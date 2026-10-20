@@ -11,6 +11,7 @@ low resolution. Writes NAME.png + NAME.gt.txt pairs, the layout tesstrain expect
 import argparse, io, os, random, re, unicodedata
 import numpy as np, cv2
 import pyarrow.parquet as pq
+from fontTools.ttLib import TTFont
 from PIL import Image, ImageDraw, ImageFont
 
 HERE = os.path.dirname(os.path.abspath(__file__))
@@ -122,9 +123,14 @@ def main():
     rng = random.Random(args.seed)
     os.makedirs(args.out, exist_ok=True)
     fonts = [os.path.join(WORK, "fonts", f) for f in args.fonts.split(",")]
+    # A font without a glyph draws a box, which would teach the model that a box is "(".
+    cmaps = {f: set(TTFont(f, fontNumber=0).getBestCmap()) for f in fonts}
     lines = text_lines(tuple(int(v) for v in args.articles.split(":")), rng, args.count)
     for i, line in enumerate(lines):
-        font = fonts[i % len(fonts)]
+        need = {ord(c) for c in line if c != " "}
+        usable = [f for f in fonts[i % len(fonts):] + fonts[:i % len(fonts)] if need <= cmaps[f]]
+        if not usable: continue
+        font = usable[0]
         a, kind = damage(render(line, font, rng.randint(28, 60), rng), rng)
         name = f"{args.prefix}{i:06d}"
         cv2.imwrite(os.path.join(args.out, name + ".png"), a)

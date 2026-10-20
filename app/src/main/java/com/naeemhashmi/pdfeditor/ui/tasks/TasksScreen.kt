@@ -92,7 +92,6 @@ import com.naeemhashmi.pdfeditor.core.tasks.TaskRecord
 import com.naeemhashmi.pdfeditor.core.tasks.TaskStatus
 import com.naeemhashmi.pdfeditor.ui.AppViewModel
 import com.naeemhashmi.pdfeditor.ui.Tool
-import com.naeemhashmi.pdfeditor.ui.SuccessNote
 import com.naeemhashmi.pdfeditor.ui.common.formatDate
 import com.naeemhashmi.pdfeditor.ui.common.iconFor
 import com.naeemhashmi.pdfeditor.ui.common.openExternally
@@ -354,7 +353,6 @@ fun TaskDetailScreen(
                         InfoNote("You can leave this screen or close the app; the task keeps running and a notification tells you when it is ready.")
                     }
                     if (task.summary.isNotBlank()) Text(task.summary, style = MaterialTheme.typography.bodyLarge, modifier = Modifier.padding(top = 8.dp))
-                    if (task.status == TaskStatus.DONE) Box(Modifier.padding(top = 12.dp)) { SuccessNote(task.id) }
                     task.error?.let { Text(it, color = MaterialTheme.colorScheme.error, style = MaterialTheme.typography.bodyLarge, modifier = Modifier.padding(top = 8.dp)) }
                 }
             }

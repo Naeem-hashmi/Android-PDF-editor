@@ -39,7 +39,6 @@ import com.naeemhashmi.pdfeditor.core.ocr.OcrLanguage
 import com.naeemhashmi.pdfeditor.core.storage.DeviceFiles
 import com.naeemhashmi.pdfeditor.core.storage.ThemeMode
 import com.naeemhashmi.pdfeditor.ui.AppViewModel
-import com.naeemhashmi.pdfeditor.ui.Dedication
 import com.naeemhashmi.pdfeditor.ui.files.requestAllFilesAccess
 import com.naeemhashmi.pdfeditor.ui.components.ChoiceChips
 import com.naeemhashmi.pdfeditor.ui.components.SectionTitle
@@ -121,11 +120,6 @@ fun SettingsScreen(app: AppViewModel, onPrivacy: () -> Unit, onLicenses: () -> U
             )
 
             SectionTitle("About")
-            ListItem(
-                headlineContent = { Text("Special edition for ${Dedication.FOR}") },
-                supportingContent = { Text("Made with love by ${Dedication.BY}") },
-                trailingContent = { TextButton(onClick = { app.settings.setWelcomeSeen(false) }) { Text("Welcome note") } },
-            )
             ListItem(headlineContent = { Text("Privacy policy") }, supportingContent = { Text("No data collection. Everything stays on your phone.") }, trailingContent = { TextButton(onClick = onPrivacy) { Text("Read") } })
             ListItem(headlineContent = { Text("Open-source licenses") }, trailingContent = { TextButton(onClick = onLicenses) { Text("View") } })
             ListItem(headlineContent = { Text("Version") }, supportingContent = { Text(BuildConfig.VERSION_NAME) })

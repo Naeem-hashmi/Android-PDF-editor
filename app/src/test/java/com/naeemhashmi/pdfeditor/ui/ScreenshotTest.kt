@@ -210,8 +210,5 @@ class ScreenshotTest {
 
     @Test fun files() = shoot("13_files") { FilesScreen(viewModel(), { _, _ -> }, { _, _ -> }) }
 
-    @Test @Config(qualifiers = "w400dp-h860dp-night-xhdpi")
-    fun welcomeDark() = shoot("12_welcome_dark", dark = true) { WelcomeScreen {} }
 
-    @Test fun welcome() = shoot("12_welcome") { WelcomeScreen {} }
 }

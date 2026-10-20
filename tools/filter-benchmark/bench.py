@@ -13,7 +13,7 @@ from PIL import Image, ImageDraw, ImageFont
 
 np.random.seed(3)
 OUT = os.path.join(os.path.dirname(os.path.abspath(__file__)), "out"); os.makedirs(OUT, exist_ok=True)
-TEXT = ("Allama Iqbal Open University assignments must be submitted before the due date. "
+TEXT = ("The open university assignments must be submitted before the due date. "
         "Students should write their roll number, course code and semester clearly on the first page. "
         "Late submissions will not be accepted unless approved by the regional office. "
         "Research reports need a title page, an abstract, references and appendices where needed. "

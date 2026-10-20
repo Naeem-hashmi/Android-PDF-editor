@@ -212,7 +212,7 @@ object TaskNotifications {
             .setContentText(if (ok) record.summary.ifEmpty { "Saved to Documents" } else record.error)
             .setStyle(
                 NotificationCompat.BigTextStyle().bigText(
-                    if (ok) record.summary + "\n\n" + com.naeemhashmi.pdfeditor.ui.Dedication.successLine(record.id) else record.error,
+                    if (ok) record.summary else record.error,
                 ),
             )
             .setAutoCancel(true)

@@ -1,7 +1,6 @@
 # Pagewell – PDF tools for Android
 
-*A special edition made by Naeem Hashmi for Arzo Hashmi. The name is set in one place
-(`app/src/main/res/values/strings.xml`) and the output folder follows it.*
+*The app name is set in one place (`app/src/main/res/values/strings.xml`) and the output folder follows it.*
 
 An iLovePDF-style PDF toolkit as a **fully native Android app** (Kotlin, Jetpack Compose, Material 3).
 Every tool runs **on the phone**: the app has **no internet permission**. It is designed to be
@@ -47,7 +46,6 @@ Every tool runs **on the phone**: the app has **no internet permission**. It is 
   * privacy policy and licences.
 
 * **Add pages**: a **+** button in the PDF viewer, in Organize and on finished tasks adds pages to a saved PDF by scanning, from photos, from another PDF or as a blank page.
-* **Welcome and encouragement**: a first-launch welcome for Arzo, a greeting on the Tools screen, and a warm line on every finished task and notification.
 
 Results are saved automatically to **`Documents/Pagewell/<tool folder>`**, for example `Documents/Pagewell/Compressed`. They stay there if the app is uninstalled. Temporary working copies live in app-private storage and are cleaned up automatically.
 

@@ -119,7 +119,7 @@ class NewToolsTest {
             c.drawRect(0f, y.toFloat(), w.toFloat(), y + 1f, Paint().apply { color = Color.rgb(shade, shade, shade - 10) })
         }
         val ink = Paint(Paint.ANTI_ALIAS_FLAG).apply { color = Color.rgb(30, 30, 40); textSize = 20f }
-        for (row in 0 until 18) c.drawText("Allama Iqbal Open University assignment ${row + 1}: research notes", 50f, 70f + row * 30f, ink)
+        for (row in 0 until 18) c.drawText("The open university assignment ${row + 1}: research notes", 50f, 70f + row * 30f, ink)
         if (withPhoto) {
             for (x in 0 until 300) c.drawRect(250f + x, 650f, 251f + x, 900f, Paint().apply { val v = 60 + x / 2; color = Color.rgb(v, v, v) })
         }

@@ -26,7 +26,7 @@ HERE = os.path.dirname(os.path.abspath(__file__))
 OUT = os.path.join(HERE, "out", "visual"); os.makedirs(OUT, exist_ok=True)
 SERIF = "/usr/share/fonts/truetype/dejavu/DejaVuSerif.ttf"
 BOLD = "/usr/share/fonts/truetype/dejavu/DejaVuSerif-Bold.ttf"
-TEXT = ("Allama Iqbal Open University students submit two assignments for every course. Each assignment "
+TEXT = ("The open university students submit two assignments for every course. Each assignment "
         "needs the roll number, course code and semester on the first page. Research reports include a "
         "title page, abstract, references and appendices. Keep a copy of your work for the workshop.").split()
 

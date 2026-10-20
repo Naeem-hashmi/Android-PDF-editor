@@ -27,7 +27,7 @@ Not by itself.
 
 What your existing **Play Console developer account** does give you is far more useful:
 
-1. **Publish Pagewell in that same account**, even just on the **Internal testing** track. Add Arzo's Google account as a tester and send her the opt-in link. She installs and updates from the Play Store, so:
+1. **Publish Pagewell in that same account**, even just on the **Internal testing** track. Add each user's Google account as a tester and send them the opt-in link. They install and updates from the Play Store, so:
    - there is no unknown-sources prompt;
    - there is no Play Protect warning;
    - verification is already satisfied, because Play developer accounts are registered developers.

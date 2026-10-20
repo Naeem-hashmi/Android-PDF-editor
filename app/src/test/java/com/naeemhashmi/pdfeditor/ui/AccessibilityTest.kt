@@ -160,16 +160,6 @@ class AccessibilityTest {
         compose.onNodeWithText(Tool.MERGE.help.steps.first(), substring = true).assertExists()
     }
 
-    @Test fun welcomeScreenGreetsArzoAndStarts() {
-        var started = false
-        compose.setContent { PdfEditorTheme(dynamicColor = false) { WelcomeScreen { started = true } } }
-        compose.onNode(hasText("Welcome, my dear Arzo") and isHeading).assertExists()
-        compose.onNodeWithText("This is for you. Only for you.").assertExists()
-        compose.onNode(hasScrollAction()).performScrollToNode(hasText("Let's begin"))
-        compose.onNodeWithText("Let's begin").performClick()
-        assertTrue(started)
-    }
-
     @Test fun fileRowsOfferTheirActionsToTalkBackAndSelectOnLongPress() {
         val done = mutableListOf<String>()
         var selected by mutableStateOf(false)

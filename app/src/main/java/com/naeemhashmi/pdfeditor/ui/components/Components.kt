@@ -167,7 +167,7 @@ fun ToolScaffold(
     )
 }
 
-/** Step-by-step help for a tool, written warmly for Arzo. */
+/** Step-by-step help for a tool. */
 @Composable
 fun HelpDialog(toolTitle: String, help: ToolHelp, onDismiss: () -> Unit) {
     AlertDialog(

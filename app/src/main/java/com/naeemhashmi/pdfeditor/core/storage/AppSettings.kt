@@ -26,9 +26,6 @@ class AppSettings(context: Context) {
     /** Renders pages at a higher resolution for OCR: slower, but better on small or Nastaliq text. */
     val accurateOcr: StateFlow<Boolean> = _accurateOcr.asStateFlow()
 
-    private val _welcomeSeen = MutableStateFlow(prefs.getBoolean("welcome_seen", false))
-    val welcomeSeen: StateFlow<Boolean> = _welcomeSeen.asStateFlow()
-    fun setWelcomeSeen(value: Boolean) { _welcomeSeen.value = value; prefs.edit { putBoolean("welcome_seen", value) } }
 
     /** Off: the built-in camera with a manual shutter. On: Google's scanner (auto capture). */
     private val _googleScanner = MutableStateFlow(prefs.getBoolean("google_scanner", false))

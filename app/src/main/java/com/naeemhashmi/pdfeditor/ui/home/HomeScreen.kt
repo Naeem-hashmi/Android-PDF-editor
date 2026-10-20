@@ -37,7 +37,6 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.naeemhashmi.pdfeditor.core.tasks.TaskRecord
-import com.naeemhashmi.pdfeditor.ui.GreetingCard
 import com.naeemhashmi.pdfeditor.ui.components.SearchHeader
 import com.naeemhashmi.pdfeditor.ui.Tool
 import com.naeemhashmi.pdfeditor.ui.ToolCategory
@@ -71,7 +70,6 @@ fun HomeScreen(recentTasks: List<TaskRecord>, onOpenTool: (Tool) -> Unit, onOpen
             horizontalArrangement = Arrangement.spacedBy(8.dp),
             verticalArrangement = Arrangement.spacedBy(8.dp),
         ) {
-            if (query.isBlank()) item(span = { GridItemSpan(maxLineSpan) }) { GreetingCard() }
             val active = recentTasks.filter { it.status.isActive }.take(2)
             if (query.isBlank()) active.forEach { task ->
                 item(span = { GridItemSpan(maxLineSpan) }, key = "task-${task.id}") {

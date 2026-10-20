@@ -67,6 +67,7 @@ import com.naeemhashmi.pdfeditor.ui.tools.rememberPhotoPicker
 import java.text.SimpleDateFormat
 import java.util.Date
 import java.util.Locale
+import kotlin.math.min
 
 /**
  * Photos from a scan, in page order. [detectEdges]: raw camera photos whose page outline still has
@@ -82,7 +83,7 @@ data class ScanBatch(val uris: List<Uri>, val detectEdges: Boolean, val fromGall
  * services). [maxPages] = 1 retakes a single page.
  */
 @Composable
-fun rememberScanLauncher(maxPages: Int = 100, onScanned: (ScanBatch) -> Unit): () -> Unit {
+fun rememberScanLauncher(maxPages: Int = 500, onScanned: (ScanBatch) -> Unit): () -> Unit {
     val context = LocalContext.current
     val settings = (context.applicationContext as PdfEditorApp).settings
     val camera = rememberLauncherForActivityResult(CameraActivity.Contract()) { result ->
@@ -100,7 +101,7 @@ fun rememberScanLauncher(maxPages: Int = 100, onScanned: (ScanBatch) -> Unit): (
         } else {
             val options = GmsDocumentScannerOptions.Builder()
                 .setGalleryImportAllowed(maxPages > 1)
-                .setPageLimit(maxPages)
+                .setPageLimit(min(maxPages, 100)) // Google's scanner: up to 100 pages per session
                 .setResultFormats(GmsDocumentScannerOptions.RESULT_FORMAT_JPEG)
                 // Edges and crop only: Pagewell's own filters are applied afterwards.
                 .setScannerMode(GmsDocumentScannerOptions.SCANNER_MODE_BASE)

@@ -105,9 +105,11 @@ object ImageFilters {
         val tone = if (vivid) toneCurve(black = 0.28f, white = 0.90f, gamma = 1.35f) else toneCurve()
         val boost = if (vivid) 1.7f else 1.25f
         val picSat = if (vivid) 1.15f else 1f
+        // Memory: a 3000 px page has ~7 million pixels, so the picture mask is kept as bytes and the
+        // colour offsets as 16-bit numbers (1/8192 steps, far finer than 8-bit output).
         val y = FloatArray(px.size)
-        val mask = FloatArray(px.size)
-        val chroma = if (gray) null else FloatArray(px.size * 3)
+        val mask = ByteArray(px.size)
+        val chroma = if (gray) null else ShortArray(px.size * 3)
         paper.forEachPixel { i, pr, pg, pb, m ->
             val c = px[i]
             var r = norm(Color.red(c), pr); var g = norm(Color.green(c), pg); var b = norm(Color.blue(c), pb)
@@ -124,8 +126,8 @@ object ImageFilters {
             val fb = tone(l + (b - l) * boost) * (1 - m) + pb2 * m
             val fy = 0.299f * fr + 0.587f * fg + 0.114f * fb
             y[i] = fy
-            mask[i] = m
-            if (chroma != null) { chroma[i * 3] = fr - fy; chroma[i * 3 + 1] = fg - fy; chroma[i * 3 + 2] = fb - fy }
+            mask[i] = (m * 127f + 0.5f).toInt().toByte()
+            if (chroma != null) { chroma[i * 3] = toShort(fr - fy); chroma[i * 3 + 1] = toShort(fg - fy); chroma[i * 3 + 2] = toShort(fb - fy) }
         }
         // Sharpen luminance; gently inside pictures so faces get no halos.
         if (sharpen) {
@@ -133,16 +135,19 @@ object ImageFilters {
             val amount = if (vivid) 0.7f else 0.6f
             // Not clamped here: clamping brightness before the colour is added back would drain the
             // colour out of dark coloured strokes. Only the final channels are clamped.
-            for (i in y.indices) y[i] = y[i] + (amount - (if (vivid) 0.4f else 0.35f) * mask[i]) * (y[i] - blurred[i])
+            val inPictures = if (vivid) 0.4f else 0.35f
+            for (i in y.indices) y[i] = y[i] + (amount - inPictures * mask[i] / 127f) * (y[i] - blurred[i])
         }
         for (i in px.indices) {
             val l = y[i]
             px[i] = if (chroma == null) {
                 val v = to255(l); Color.rgb(v, v, v)
-            } else Color.rgb(to255(l + chroma[i * 3]), to255(l + chroma[i * 3 + 1]), to255(l + chroma[i * 3 + 2]))
+            } else Color.rgb(to255(l + chroma[i * 3] / 8192f), to255(l + chroma[i * 3 + 1] / 8192f), to255(l + chroma[i * 3 + 2] / 8192f))
         }
         return toBitmap(px, w, h)
     }
+
+    private fun toShort(v: Float): Short = (v * 8192f).roundToInt().coerceIn(-32767, 32767).toShort()
 
     /** Grey paper: Clean grey on an even 88% grey page; black stays black (no glare when reading). */
     private fun greyPaper(source: Bitmap): Bitmap {

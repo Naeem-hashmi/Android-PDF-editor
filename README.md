@@ -79,6 +79,19 @@ Results are saved automatically to **`Documents/Pagewell/<tool folder>`**, for e
 * Words with low confidence are highlighted in the reader so you can fix them.
 * Urdu accuracy is measured in [`docs/URDU_OCR.md`](docs/URDU_OCR.md): Naskh is under 1% character error, but Nastaliq is about 20%. That document includes the plan to fine-tune a Nastaliq model.
 
+## Large scans
+
+Pages are processed one at a time, and the PDF library spills to disk, so there is no fixed page limit. Measured with `LargeBatchTest` (30 photos of 2250 × 3000 px, JVM on a desktop; a phone is typically 1.5–3× slower):
+
+| Saving as | Time per page | PDF size per page |
+|---|---|---|
+| No filter | 0.08 s | 1.2 MB |
+| Clean color | 2.9 s | 0.95 MB |
+| Black & white | 1.6 s | 0.48 MB |
+
+* The built-in camera takes up to 500 pages per session; Google's scanner, up to 100. More can be added with "Scan more".
+* Storage needed is roughly the photos plus one working copy plus the PDF.
+
 ## Accessibility
 * The phone vibrates when a long-pressed page or row is ready to drag.
 * Every drag has a TalkBack action: pages offer move, select, rotate, duplicate and delete; list rows offer move up/down/top/bottom, preview, rotate and remove. Moves are announced.

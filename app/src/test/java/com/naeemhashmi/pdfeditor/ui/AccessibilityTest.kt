@@ -201,11 +201,8 @@ class AccessibilityTest {
                 .let { b -> f.outputStream().use { b.compress(android.graphics.Bitmap.CompressFormat.JPEG, 90, it) } }
             vm.pages += com.naeemhashmi.pdfeditor.ui.tools.PageItem(i + 1L, -2, 0, image = f, name = n)
         }
-        compose.setContent {
-            PdfEditorTheme(dynamicColor = false) {
-                com.naeemhashmi.pdfeditor.ui.tools.ImagesToPdfScreen(com.naeemhashmi.pdfeditor.ui.tools.ToolHost(AppViewModel(app), {}, {}), vm)
-            }
-        }
+        val host = com.naeemhashmi.pdfeditor.ui.tools.ToolHost(AppViewModel(app), {}, {})
+        compose.setContent { PdfEditorTheme(dynamicColor = false) { com.naeemhashmi.pdfeditor.ui.tools.ImagesToPdfScreen(host, vm) } }
         compose.onNode(hasText("Notes page.jpg")).performSemanticsAction(SemanticsActions.OnClick)
         compose.onNodeWithText("Page 1 of 2").assertExists()
         compose.onNode(hasText("Next")).performClick()

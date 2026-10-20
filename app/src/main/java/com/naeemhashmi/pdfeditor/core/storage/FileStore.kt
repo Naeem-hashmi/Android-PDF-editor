@@ -38,6 +38,9 @@ class FileStore(private val context: Context) {
         val resolver = context.contentResolver
         val name = queryDisplayName(uri) ?: "document"
         val target = File(File(inputsDir, counter.incrementAndGet().toString()).apply { mkdirs() }, sanitize(name))
+        // The app's own camera photos are moved, not copied: big scans would otherwise use twice the space.
+        val own = uri.scheme == "file" && uri.path?.let { File(it).canonicalPath.startsWith(File(context.cacheDir, "camera").canonicalPath) } == true
+        if (own && File(uri.path!!).renameTo(target)) return@withContext PickedFile(target, name, target.length())
         resolver.openInputStream(uri)?.use { input ->
             target.outputStream().use { input.copyTo(it) }
         } ?: throw IOException("Could not open $name")

@@ -2,10 +2,10 @@
 # Keeps training until TARGET iterations, resuming from the last checkpoint whenever lstmtraining
 # stops early (killed, out of time). Run detached so tool time limits don't stop it:
 #   setsid nohup sh keep_training.sh 160000 > work/keep.log 2>&1 &
-# ROUND=2 continues round 2 instead (see train.sh).
+# ROUND=2 or ROUND=3 continues that round instead (see train.sh).
 TARGET="${1:-160000}"
 cd "$(dirname "$0")"
-M=urdn; [ "${ROUND:-1}" = 2 ] && M=urdn2
+M=urdn; [ "${ROUND:-1}" = 2 ] && M=urdn2; [ "${ROUND:-1}" = 3 ] && M=urdn3
 while :; do
   DONE=$(grep -o "At iteration [0-9]*/[0-9]*" work/tesstrain/data/$M/training.log 2>/dev/null | tail -1 | cut -d/ -f2)
   echo "$(date '+%F %T') at ${DONE:-0} of $TARGET"

@@ -28,7 +28,6 @@ import com.naeemhashmi.pdfeditor.ui.settings.SettingsScreen
 import com.naeemhashmi.pdfeditor.ui.tasks.TaskDetailScreen
 import com.naeemhashmi.pdfeditor.ui.tasks.TasksScreen
 import com.naeemhashmi.pdfeditor.ui.theme.PdfEditorTheme
-import com.naeemhashmi.pdfeditor.ui.tools.ImageItem
 import com.naeemhashmi.pdfeditor.ui.tools.ImagesToPdfScreen
 import com.naeemhashmi.pdfeditor.ui.tools.OrganizeScreen
 import com.naeemhashmi.pdfeditor.ui.tools.PdfItem
@@ -113,7 +112,7 @@ class ScreenshotTest {
         val vm = ToolViewModel(app, Tool.IMAGES_TO_PDF)
         listOf("WhatsApp Image 2026-10-18 at 21.04.33 (1).jpeg", "Electricity bill October.jpg", "IMG_20261018_101530.jpg").forEachIndexed { i, n ->
             val f = image("img$i.jpg", 600, 800)
-            vm.images += ImageItem(i.toLong(), PickedFile(f, n, f.length()), rotation = if (i == 1) 90 else 0)
+            vm.pages += PageItem(i + 1L, -2, 0, rotation = if (i == 1) 90 else 0, image = f, name = n)
         }
         shoot("04_images_to_pdf") { ImagesToPdfScreen(host(viewModel()), vm) }
     }

@@ -29,6 +29,9 @@ import com.naeemhashmi.pdfeditor.core.render.PdfPageRenderer
 import com.naeemhashmi.pdfeditor.core.render.ThumbnailCache
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
+import androidx.core.graphics.scale
+import kotlin.math.max
+import kotlin.math.roundToInt
 
 /**
  * A page as it will be saved (crop and [filter] applied, rotation not applied), at most
@@ -38,39 +41,67 @@ import kotlinx.coroutines.withContext
 fun rememberPageBitmap(vm: ToolViewModel, page: PageItem, maxSide: Int, filter: ImageFilter = page.filter): Bitmap? =
     rememberPageImage(vm, page, maxSide, filter).bitmap
 
-/** A page picture and whether it already shows the latest filter, crop and page ([current]). */
-class PageImage(val bitmap: Bitmap?, val current: Boolean)
-
-@Composable
-fun rememberPageImage(vm: ToolViewModel, page: PageItem, maxSide: Int, filter: ImageFilter = page.filter): PageImage {
-    val renderer = if (page.isImage || page.isBlank) null else vm.renderer(page.source)
-    val key = when {
-        page.image != null -> "page:${page.image.path}:${page.corners?.hashCode()}:${filter.name}:$maxSide"
-        renderer != null -> "page:${renderer.file.path}#${page.pageIndex}:${filter.name}:$maxSide"
-        else -> null
-    }
-    // produceState keeps the previous bitmap when the key changes (new filter, crop or page), so
-    // always look the new key up: the old picture stays on screen only until the new one is ready.
-    val loaded by produceState(key to key?.let { ThumbnailCache.get(it) }, key) {
-        if (key == null) { value = null to null; return@produceState }
-        ThumbnailCache.get(key)?.let { value = key to it; return@produceState }
-        val fresh = withContext(Dispatchers.Default) {
-            runCatching { renderPage(page, renderer, maxSide, filter) }.getOrNull()
-        }?.also { ThumbnailCache.put(key, it) }
-        value = key to (fresh ?: value.second)
-    }
-    return PageImage(loaded.second, current = loaded.first == key && loaded.second != null)
+/**
+ * A page picture. [current]: it shows the latest filter, crop and page at full sharpness.
+ * [quick]: it already shows the latest choice, as a fast low-resolution preview.
+ * Otherwise the previous picture is still on screen while the new one is prepared.
+ */
+class PageImage(val bitmap: Bitmap?, val current: Boolean, val quick: Boolean = false) {
+    val stale: Boolean get() = bitmap != null && !current && !quick
 }
 
-private suspend fun renderPage(page: PageItem, renderer: PdfPageRenderer?, maxSide: Int, filter: ImageFilter): Bitmap? {
-    val raw = when {
-        page.image != null -> ImageDecoder.decode(page.image, maxSide, 0, page.corners)
-        renderer != null -> renderer.renderFit(page.pageIndex, maxSide)
-        else -> return null
+/**
+ * Loads a page in up to two steps: a fast low-resolution preview (when [progressive]) and then
+ * the full picture. The decoded, cropped page is cached separately from the filtered one, so
+ * switching filters only re-runs the filter.
+ */
+@Composable
+fun rememberPageImage(vm: ToolViewModel, page: PageItem, maxSide: Int, filter: ImageFilter = page.filter, progressive: Boolean = false): PageImage {
+    val renderer = if (page.isImage || page.isBlank) null else vm.renderer(page.source)
+    val base = when {
+        page.image != null -> "base:${page.image.path}:${page.corners?.hashCode()}:$maxSide"
+        renderer != null -> "base:${renderer.file.path}#${page.pageIndex}:$maxSide"
+        else -> null
     }
-    val filtered = ImageFilters.apply(raw, filter)
-    if (filtered !== raw) raw.recycle()
-    return filtered
+    val key = base?.let { "$it:${filter.name}" }
+    // produceState keeps the previous bitmap when the key changes (new filter, crop or page), so
+    // the new key is always looked up: the old picture stays only until the new one is ready.
+    val loaded by produceState(Loaded(key, key?.let { ThumbnailCache.get(it) }, false), key) {
+        if (key == null || base == null) { value = Loaded(null, null, false); return@produceState }
+        ThumbnailCache.get(key)?.let { value = Loaded(key, it, false); return@produceState }
+        val source = withContext(Dispatchers.Default) {
+            ThumbnailCache.get(base) ?: runCatching { decodePage(page, renderer, maxSide) }.getOrNull()?.also { ThumbnailCache.put(base, it) }
+        } ?: return@produceState
+        if (progressive && filter != ImageFilter.ORIGINAL && max(source.width, source.height) > QUICK_SIDE * 1.5f) {
+            val quick = withContext(Dispatchers.Default) {
+                runCatching {
+                    val s = QUICK_SIDE.toFloat() / max(source.width, source.height)
+                    val small = source.scale((source.width * s).roundToInt().coerceAtLeast(1), (source.height * s).roundToInt().coerceAtLeast(1))
+                    ImageFilters.apply(small, filter).also { if (it !== small) small.recycle() }
+                }.getOrNull()
+            }
+            if (quick != null) value = Loaded(key, quick, true)
+        }
+        val full = withContext(Dispatchers.Default) { runCatching { ImageFilters.apply(source, filter) }.getOrNull() }
+        if (full != null) {
+            ThumbnailCache.put(key, full)
+            value = Loaded(key, full, false)
+        }
+    }
+    val fresh = loaded.key == key && loaded.bitmap != null
+    return PageImage(loaded.bitmap, current = fresh && !loaded.quick, quick = fresh && loaded.quick)
+}
+
+private class Loaded(val key: String?, val bitmap: Bitmap?, val quick: Boolean)
+
+/** Side of the fast preview: small enough to filter in a fraction of a second. */
+private const val QUICK_SIDE = 640
+
+/** The page as saved before filtering: decoded upright and cropped, or rendered from the PDF. */
+private suspend fun decodePage(page: PageItem, renderer: PdfPageRenderer?, maxSide: Int): Bitmap? = when {
+    page.image != null -> ImageDecoder.decode(page.image, maxSide, 0, page.corners)
+    renderer != null -> renderer.renderFit(page.pageIndex, maxSide)
+    else -> null
 }
 
 /** Square thumbnail of a page with its rotation, filter and crop. */

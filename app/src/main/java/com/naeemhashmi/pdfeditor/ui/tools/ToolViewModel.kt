@@ -33,8 +33,6 @@ import java.util.concurrent.atomic.AtomicLong
 
 data class PdfItem(val id: Long, val picked: PickedFile, val pageCount: Int, val locked: Boolean)
 
-data class ImageItem(val id: Long, val picked: PickedFile, val rotation: Int = 0, val filter: ImageFilter = ImageFilter.ORIGINAL)
-
 /**
  * One tile in a page grid: a page of source PDF [source], an inserted blank page, or a photo
  * ([image], flattened by [corners]). Each page has its own clean-up [filter]; [recommended] is
@@ -50,6 +48,8 @@ data class PageItem(
     val filter: ImageFilter = ImageFilter.ORIGINAL,
     val recommended: ImageFilter? = null,
     val corners: List<Float>? = null,
+    /** File name of a photo page, shown in lists. */
+    val name: String? = null,
 ) {
     val isImage: Boolean get() = image != null
     val isBlank: Boolean get() = source < 0 && image == null
@@ -65,7 +65,6 @@ class ToolViewModel(application: Application, val tool: Tool) : AndroidViewModel
     private val ids = AtomicLong()
 
     val pdfs = mutableStateListOf<PdfItem>()
-    val images = mutableStateListOf<ImageItem>()
     val pages = mutableStateListOf<PageItem>()
     private val renderers = mutableMapOf<Int, PdfPageRenderer>()
 
@@ -138,7 +137,7 @@ class ToolViewModel(application: Application, val tool: Tool) : AndroidViewModel
             try {
                 val first = pages.size
                 for (uri in uris) {
-                    val page = withContext(Dispatchers.Default) { photoPage(store.import(uri).file, scanned, batch.detects(uri)) }
+                    val page = withContext(Dispatchers.Default) { store.import(uri).let { photoPage(it.file, scanned, batch.detects(uri), it.displayName) } }
                     pages += page
                 }
                 onAdded(first)
@@ -155,7 +154,7 @@ class ToolViewModel(application: Application, val tool: Tool) : AndroidViewModel
         viewModelScope.launch {
             importing = true
             try {
-                val page = withContext(Dispatchers.Default) { photoPage(store.import(uri).file, scanned = true, detectEdges) }
+                val page = withContext(Dispatchers.Default) { store.import(uri).let { photoPage(it.file, scanned = true, detectEdges, it.displayName) } }
                 val i = pages.indexOfFirst { it.id == id }
                 if (i >= 0) pages[i] = page.copy(id = pages[i].id, selected = pages[i].selected)
                 message = "Page retaken"
@@ -167,7 +166,7 @@ class ToolViewModel(application: Application, val tool: Tool) : AndroidViewModel
         }
     }
 
-    private fun photoPage(file: File, scanned: Boolean, detectEdges: Boolean): PageItem {
+    private fun photoPage(file: File, scanned: Boolean, detectEdges: Boolean, name: String? = null): PageItem {
         val preview = ImageDecoder.decode(file, 1000)
         val corners = if (detectEdges) DocumentDetector.detect(preview) else null
         val flat = if (corners != null) Perspective.warp(preview, corners) else preview
@@ -176,7 +175,7 @@ class ToolViewModel(application: Application, val tool: Tool) : AndroidViewModel
         preview.recycle()
         return PageItem(
             ids.incrementAndGet(), source = -2, pageIndex = 0, image = file, corners = corners, recommended = recommended,
-            filter = if (scanned) recommended ?: ImageFilter.WHITEN else ImageFilter.ORIGINAL,
+            filter = if (scanned) recommended ?: ImageFilter.WHITEN else ImageFilter.ORIGINAL, name = name,
         )
     }
 
@@ -214,22 +213,8 @@ class ToolViewModel(application: Application, val tool: Tool) : AndroidViewModel
         }
     }
 
-    fun importImages(uris: List<Uri>) {
-        if (uris.isEmpty()) return
-        viewModelScope.launch {
-            importing = true
-            try {
-                for (uri in uris) {
-                    val picked = withContext(Dispatchers.IO) { store.import(uri) }
-                    images += ImageItem(ids.incrementAndGet(), picked)
-                }
-            } catch (e: Throwable) {
-                message = e.toUserMessage()
-            } finally {
-                importing = false
-            }
-        }
-    }
+    /** Images to PDF: photos become pages, so the full page viewer and per-page filters work. */
+    fun importImages(uris: List<Uri>) = importImagesAsPages(uris, scanned = false)
 
     private fun usesPages() = tool in setOf(Tool.ORGANIZE, Tool.REMOVE_PAGES, Tool.EXTRACT_PAGES, Tool.ROTATE, Tool.CROP, Tool.REDACT, Tool.EDIT_PDF, Tool.SIGN)
 
@@ -248,13 +233,6 @@ class ToolViewModel(application: Application, val tool: Tool) : AndroidViewModel
     }
 
     fun removePdf(id: Long) { pdfs.removeAll { it.id == id } }
-
-    fun removeImage(id: Long) { images.removeAll { it.id == id } }
-
-    fun rotateImage(id: Long, delta: Int) {
-        val i = images.indexOfFirst { it.id == id }
-        if (i >= 0) images[i] = images[i].copy(rotation = normalizeRotation(images[i].rotation + delta))
-    }
 
     // ---- Page grid editing ----
 
@@ -322,11 +300,7 @@ class ToolViewModel(application: Application, val tool: Tool) : AndroidViewModel
     }
 
     /** True once the user has picked files or changed something worth protecting from an accidental back. */
-    val hasWork: Boolean get() = pdfs.isNotEmpty() || pages.isNotEmpty() || images.isNotEmpty() || office != null || editItems.isNotEmpty()
-
-    fun setFilterForAll(filter: ImageFilter) {
-        for (i in images.indices) images[i] = images[i].copy(filter = filter)
-    }
+    val hasWork: Boolean get() = pdfs.isNotEmpty() || pages.isNotEmpty() || office != null || editItems.isNotEmpty()
 
     // ---- Edit / Sign / Redact state ----
 

@@ -191,4 +191,27 @@ class AccessibilityTest {
         // The ⋮ menu is its own button.
         compose.onNode(hasContentDescription("More actions for Notes.pdf")).assertHasClickAction()
     }
+
+    @Test fun imagesToPdfOpensTheFullPageViewer() {
+        val app = ApplicationProvider.getApplicationContext<Application>()
+        val vm = ToolViewModel(app, Tool.IMAGES_TO_PDF)
+        listOf("Notes page.jpg", "Chart.jpg").forEachIndexed { i, n ->
+            val f = java.io.File(app.cacheDir, "photo$i.jpg")
+            android.graphics.Bitmap.createBitmap(120, 160, android.graphics.Bitmap.Config.ARGB_8888).apply { eraseColor(android.graphics.Color.LTGRAY) }
+                .let { b -> f.outputStream().use { b.compress(android.graphics.Bitmap.CompressFormat.JPEG, 90, it) } }
+            vm.pages += com.naeemhashmi.pdfeditor.ui.tools.PageItem(i + 1L, -2, 0, image = f, name = n)
+        }
+        compose.setContent {
+            PdfEditorTheme(dynamicColor = false) {
+                com.naeemhashmi.pdfeditor.ui.tools.ImagesToPdfScreen(com.naeemhashmi.pdfeditor.ui.tools.ToolHost(AppViewModel(app), {}, {}), vm)
+            }
+        }
+        compose.onNode(hasText("Notes page.jpg")).performSemanticsAction(SemanticsActions.OnClick)
+        compose.onNodeWithText("Page 1 of 2").assertExists()
+        compose.onNode(hasText("Next")).performClick()
+        compose.onNodeWithText("Page 2 of 2").assertExists()
+        compose.onNode(hasContentDescription("Rotate page right")).performClick()
+        assertEquals(90, vm.pages[1].rotation)
+        compose.onNode(hasContentDescription("Crop and straighten page")).assertHasClickAction()
+    }
 }

@@ -263,7 +263,7 @@ fun ImagesToPdfScreen(host: ToolHost, vm: ToolViewModel) {
     var orientation by rememberSaveable { mutableStateOf(PageOrientation.AUTO) }
     var margin by rememberSaveable { mutableStateOf(0f) }
     var filter by rememberSaveable { mutableStateOf(ImageFilter.ORIGINAL) }
-    var preview by remember { mutableStateOf<ImageItem?>(null) }
+    var viewerAt by remember { mutableStateOf<Int?>(null) }
 
     ToolScaffold(
         title = Tool.IMAGES_TO_PDF.title, help = Tool.IMAGES_TO_PDF.help,
@@ -271,17 +271,17 @@ fun ImagesToPdfScreen(host: ToolHost, vm: ToolViewModel) {
         message = vm.message,
         onMessageShown = { vm.message = null },
         confirmDiscard = vm.hasWork,
-        actions = { if (vm.images.isNotEmpty()) IconButton(onClick = pickPhotos) { Icon(Icons.Outlined.Add, "Add more photos") } },
+        actions = { if (vm.pages.isNotEmpty()) IconButton(onClick = pickPhotos) { Icon(Icons.Outlined.Add, "Add more photos") } },
         bottomBar = {
-            if (vm.images.isNotEmpty()) ActionBar {
-                PrimaryButton("Create PDF · ${vm.images.size} page${if (vm.images.size == 1) "" else "s"}", enabled = !vm.importing, onClick = {
-                    val images = vm.images.toList()
-                    val base = FileStore.baseName(images.first().picked.displayName)
+            if (vm.pages.isNotEmpty()) ActionBar {
+                PrimaryButton("Create PDF · ${vm.pages.size} page${if (vm.pages.size == 1) "" else "s"}", enabled = !vm.importing, onClick = {
+                    val photos = vm.pages.filter { it.image != null }
+                    val base = FileStore.baseName(photos.first().name ?: "Photos")
                     val chosen = Triple(pageSize, orientation, margin)
                     host.start { stage ->
                         ImagesToPdfSpec(
-                            Tool.IMAGES_TO_PDF.name, "Images to PDF (${images.size})",
-                            images.map { ImageDto(stage.stage(it.picked.file, it.picked.displayName), it.rotation, it.filter.name) },
+                            Tool.IMAGES_TO_PDF.name, "Images to PDF (${photos.size})",
+                            photos.map { ImageDto(stage.stage(it.image!!, it.name ?: it.image.name), it.rotation, it.filter.name, it.corners) },
                             chosen.first.name, chosen.second.name, chosen.third, "$base.pdf", Folders.IMAGES,
                         )
                     }
@@ -291,15 +291,15 @@ fun ImagesToPdfScreen(host: ToolHost, vm: ToolViewModel) {
     ) { padding ->
         Column(Modifier.fillMaxSize().padding(top = padding.calculateTopPadding())) {
             if (vm.importing) LinearProgressIndicator(Modifier.fillMaxWidth().semantics { contentDescription = "Adding photos" })
-            if (vm.images.isEmpty()) {
+            if (vm.pages.isEmpty()) {
                 EmptyPicker(Tool.IMAGES_TO_PDF.icon, Tool.IMAGES_TO_PDF.title, Tool.IMAGES_TO_PDF.description) {
                     PrimaryButton("Choose photos", pickPhotos, icon = Icons.Outlined.PhotoLibrary)
                 }
             } else {
                 ReorderableFileList(
-                    items = vm.images,
+                    items = vm.pages,
                     key = { it.id },
-                    move = { f, t -> vm.move(vm.images, f, t) },
+                    move = { f, t -> vm.move(vm.pages, f, t) },
                     contentPadding = PaddingValues(top = 8.dp, bottom = padding.calculateBottomPadding() + 16.dp),
                     header = {
                         Column {
@@ -335,39 +335,41 @@ fun ImagesToPdfScreen(host: ToolHost, vm: ToolViewModel) {
                                 ChoiceChips("Margin", listOf(0f, 18f, 36f), margin, { margin = it }) {
                                     when (it) { 0f -> "None"; 18f -> "Small"; else -> "Large" }
                                 }
-                                ChoiceChips("Clean-up filter (all photos)", ImageFilter.entries, filter, { filter = it; vm.setFilterForAll(it) }) { it.label }
+                                ChoiceChips("Clean-up filter (all photos)", ImageFilter.entries, filter, { filter = it; vm.setFilterForAllPages(it) }) { it.label }
                                 Text(filter.description, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
                             }
                             SecondaryButton("Add more photos", pickPhotos, Modifier.fillMaxWidth().padding(vertical = 12.dp), icon = Icons.Outlined.PhotoLibrary)
                             Text("Page order", style = MaterialTheme.typography.titleMedium, color = MaterialTheme.colorScheme.primary)
                             Text(
-                                "Long-press a photo and drag it, or use the arrows. More options are in each photo's menu.",
+                                "Tap a photo to open it: swipe through pages, filter, crop or rotate each one. Long-press and drag, or use the arrows, to change the order.",
                                 style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant,
                             )
                         }
                     },
                 ) { item, index, dragging ->
                     OrderedRow(
-                        title = item.picked.displayName,
+                        title = item.name ?: "Photo ${index + 1}",
                         subtitle = "Page ${index + 1}" + (if (item.rotation != 0) " · rotated ${item.rotation}°" else "") +
-                            (if (item.filter != ImageFilter.ORIGINAL) " · ${item.filter.label}" else ""),
+                            (if (item.filter != ImageFilter.ORIGINAL) " · ${item.filter.label}" else "") +
+                            (if (item.corners != null) " · cropped" else ""),
                         index = index,
-                        count = vm.images.size,
+                        count = vm.pages.size,
                         isDragging = dragging,
-                        onMove = { to -> vm.move(vm.images, index, to.coerceIn(0, vm.images.lastIndex)) },
-                        onRemove = { vm.removeImage(item.id) },
-                        leading = { ImageThumbnail(item.picked.file, item.rotation, Modifier.size(56.dp)) },
+                        onMove = { to -> vm.move(vm.pages, index, to.coerceIn(0, vm.pages.lastIndex)) },
+                        onRemove = { vm.deletePages(item.id) },
+                        leading = { PageThumbnail(vm, item, Modifier.size(56.dp)) },
                         moreActions = listOf(
-                            RowAction("Preview", Icons.Outlined.ZoomIn) { preview = item },
-                            RowAction("Rotate right", Icons.Outlined.RotateRight) { vm.rotateImage(item.id, 90) },
+                            RowAction("Open page", Icons.Outlined.ZoomIn) { viewerAt = vm.pages.indexOfFirst { it.id == item.id } },
+                            RowAction("Rotate right", Icons.Outlined.RotateRight) { vm.rotate(90, item.id) },
                         ),
-                        onPreview = { preview = item },
+                        onPreview = { viewerAt = vm.pages.indexOfFirst { it.id == item.id } },
                     )
                 }
             }
         }
     }
-    preview?.let { item -> ImagePreviewDialog(item.picked.file, item.rotation, item.filter) { preview = null } }
+    // The same full page viewer as Organize and Scan: swipe or Previous / Next, filter, crop, rotate.
+    viewerAt?.let { start -> PageViewer(vm, start, onDismiss = { viewerAt = null }) }
 }
 
 /** Full-screen preview of every page of a PDF in a list (Merge). */

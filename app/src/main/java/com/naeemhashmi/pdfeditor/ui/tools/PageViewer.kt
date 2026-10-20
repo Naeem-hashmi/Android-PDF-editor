@@ -4,6 +4,9 @@ package com.naeemhashmi.pdfeditor.ui.tools
 
 import android.graphics.Bitmap
 import androidx.compose.foundation.Image
+import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.gestures.detectTapGestures
@@ -263,7 +266,7 @@ private fun ViewerAction(icon: ImageVector, label: String, description: String, 
 
 @Composable
 private fun ZoomablePage(vm: ToolViewModel, page: PageItem, description: String) {
-    val image = if (page.isBlank) null else rememberPageImage(vm, page, 1800)
+    val image = if (page.isBlank) null else rememberPageImage(vm, page, 1800, progressive = true)
     val bitmap: Bitmap? = image?.bitmap
     var scale by remember { mutableFloatStateOf(1f) }
     var offset by remember { mutableStateOf(Offset.Zero) }
@@ -290,10 +293,40 @@ private fun ZoomablePage(vm: ToolViewModel, page: PageItem, description: String)
                         rotationZ = page.rotation.toFloat()
                     },
                 )
-                // The new filter is being applied: the previous look stays until it is ready.
-                if (image?.current == false) CircularProgressIndicator(
-                    color = Color.White, modifier = Modifier.size(40.dp).semantics { contentDescription = "Applying filter" },
-                )
+                FilterProgressOverlay(image, page.filter)
+            }
+        }
+    }
+}
+
+/**
+ * While a new filter is prepared: the previous picture is dimmed under a card naming the filter
+ * being applied; once the fast preview of the new filter shows, only a small "Sharpening" pill
+ * stays until the full-quality picture is ready. Both are announced to TalkBack.
+ */
+@Composable
+private fun FilterProgressOverlay(image: PageImage?, filter: ImageFilter) {
+    image ?: return
+    AnimatedVisibility(visible = image.stale, enter = fadeIn(), exit = fadeOut()) {
+        Box(Modifier.fillMaxSize().background(Color.Black.copy(alpha = 0.45f)), contentAlignment = Alignment.Center) {
+            Surface(shape = RoundedCornerShape(16.dp), color = Color(0xEE1E1E1E)) {
+                Row(
+                    Modifier.padding(horizontal = 20.dp, vertical = 14.dp).semantics(mergeDescendants = true) { liveRegion = LiveRegionMode.Polite },
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    CircularProgressIndicator(color = Accent, strokeWidth = 3.dp, modifier = Modifier.size(28.dp))
+                    Text("Applying ${filter.label}…", color = Color.White, style = MaterialTheme.typography.titleSmall, modifier = Modifier.padding(start = 14.dp))
+                }
+            }
+        }
+    }
+    AnimatedVisibility(visible = image.quick, enter = fadeIn(), exit = fadeOut(), modifier = Modifier.fillMaxSize()) {
+        Box(Modifier.fillMaxSize().padding(12.dp), contentAlignment = Alignment.TopCenter) {
+            Surface(shape = RoundedCornerShape(50), color = Color(0xCC1E1E1E)) {
+                Row(Modifier.padding(horizontal = 12.dp, vertical = 6.dp), verticalAlignment = Alignment.CenterVertically) {
+                    CircularProgressIndicator(color = Color.White, strokeWidth = 2.dp, modifier = Modifier.size(14.dp))
+                    Text("Sharpening…", color = Color.White, style = MaterialTheme.typography.labelMedium, modifier = Modifier.padding(start = 8.dp))
+                }
             }
         }
     }

@@ -26,7 +26,14 @@ lines. The result is a drop-in `urd.traineddata` for `app/src/main/assets/tessda
 
 ## Results
 
-See the table in [`docs/URDU_OCR.md`](../../docs/URDU_OCR.md).
+See [`docs/URDU_OCR.md`](../../docs/URDU_OCR.md). Real-page tools:
+
+* `segment_lines.py`: cuts page images into lines and writes an overview image for checking.
+* `augment_real.py`: makes 25 scan-like variants of every transcribed line.
+* `eval_real.py`: per-page character and word error on the transcribed real lines.
+* `keep_training.sh`: resumes training from the last checkpoint after any interruption. `ROUND=2` selects the second round.
+
+Transcriptions live in `work/real/gt/pNN.txt`, one `NN<TAB>text` row per cut line; `SKIP` marks a non-text row. The page images and transcriptions are the user's own data, so they are kept out of git.
 
 ## Reproduce
 

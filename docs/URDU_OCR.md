@@ -30,6 +30,40 @@ spaces and Arabic/Urdu letter variants. Script: `tools/ocr-benchmark/bench.py`.
    English (ML Kit) and for the visible scan filters.
 5. Higher resolution helps a little on noisy pages; it stays as the "Accurate mode" setting.
 
+## Fine-tuned model (v0.9, October 2026)
+
+`app/src/main/assets/tessdata/urd.traineddata` is now a fine-tune of tessdata_best `urd`, made with
+[`tools/ocr-train`](../tools/ocr-train/README.md):
+
+1. **Round 1** (160,000 iterations, about 4 hours on 4 CPU cores): 40,000 synthetic lines from Urdu
+   Wikipedia in eight Nastaliq fonts (Jameel Noori, AlQalam Taj, Mehr, Emad, Gulzar, Noto Nastaliq).
+   Each line is damaged like a scan, phone photo, photocopy or low-resolution image.
+2. **Round 2** (40,000 iterations, about 1 hour), which mixes three sources:
+   * 301 real book lines from 14 user-supplied pages, each in 25 augmented variants;
+   * 12,000 Naskh lines, because round 1 had made Naskh pages worse;
+   * 16,000 lines from round 1.
+3. **Dictionary**: 120,000 Urdu words from Wikipedia, plus the punctuation and number patterns of `urd`.
+
+Results on real scanned book pages. The test set is 156 lines from six pages that were never used
+for training: a novel, old calligraphy, a faint grey Naskh page, a Q&A guide, a typewriter-style
+Naskh book and a blurred page.
+
+| Model | Character error | Word error |
+|---|---|---|
+| tessdata_best `urd` (before) | 39.6% | 81.1% |
+| Round 1 + dictionary | 28.4% | 70.7% |
+| **Round 2 + dictionary (shipped)** | **18.9%** | **49.6%** |
+
+The 14 training pages went from 37.5% to 7.5% character error. They were seen in training, so
+that figure is optimistic. Clean modern pages now reach 3–6% character error. Old hand-written
+calligraphy (katib) pages are still at about 34–45%, because there is almost no data like them yet.
+Speed is about 1.9 s per page on one desktop CPU core.
+
+**What limits it:** a sentence-long line has about 78 characters. Even 1% character error leaves
+fewer than half the lines fully correct. More real, varied, checked lines are the main lever: the
+plan is about 10,000 lines from 50–100 books. A larger CNN recogniser trained on GPU (UTRNet-style)
+is the next step beyond Tesseract.
+
 ## How to make Nastaliq accurate (recommendation)
 
 Yes, a separate training setup is possible, and this cloud environment already has the

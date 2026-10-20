@@ -218,6 +218,8 @@ def fills_v07(img):
     for i in range(1, n):
         a = stats[i, cv2.CC_STAT_AREA]
         if i == main or a < fw * fh * 0.0008 or a > fw * fh * 0.30: continue
+        x, y, bw_, bh_ = stats[i, :4]
+        if (x <= 1 or y <= 1 or x + bw_ >= fw - 1 or y + bh_ >= fh - 1): continue  # a fold meeting the page edge, not a printed box
         comp = lab == i
         ring = (cv2.dilate(comp.astype(np.uint8), np.ones((9, 9), np.uint8)) > 0) & ~comp & ~edge
         if ring.sum() < 10: continue
@@ -394,6 +396,131 @@ def score_kotlin():
         print("print fidelity (dE vs original; small text SSIM)")
         for name, r in prints_rows: report_prints(name, r)
         prints_rows.clear()
+
+
+# ---------------- v0.8: stroke-preserving tone for handwriting ----------------
+def maxf(x, r):
+    return cv2.dilate(x, cv2.getStructuringElement(cv2.MORPH_RECT, (2 * r + 1, 2 * r + 1)))
+
+STROKE = dict(r=0.004, sigma=0.0004, hi=5.0, lo=2.0, gain=0.12, cap=0.85, peak=0.002, gmax=4.0, fade=(0.20, 0.45), off=0.60)
+def strokes_v08(y, scale_w):
+    """Faint handwriting the paper/tone step would whiten. Following the H-DIBCO winners
+    (background estimate sized by stroke width, compensation, then contrast intensification):
+      1. local background: a max filter a little wider than a pen stroke, so every stroke is
+         measured against the paper right next to it (creases and leftover shading cancel);
+      2. stroke darkness dl = 1 - y / background, lightly smoothed;
+      3. the paper's own noise sigma (robust MAD) sets the thresholds: hysteresis keeps every
+         connected trace that reaches 5 sigma somewhere and follows it down to 2 sigma, so
+         broken pencil is followed but isolated grain is not;
+      4. each stroke is scaled by a gain set from its own peak darkness: faint strokes gain the
+         most, already dark print and pen are untouched.
+    Wide areas (fills, headings) have no local contrast at stroke scale and are left alone."""
+    P = STROKE
+    r = max(2, round(scale_w * P["r"]))
+    bg = cv2.GaussianBlur(maxf(y, r), (0, 0), r / 2)
+    bg = np.maximum(bg, y)
+    dl = np.clip(1 - y / np.maximum(bg, 1e-3), 0, 1)
+    dl = cv2.GaussianBlur(dl, (0, 0), max(0.6, scale_w * P["sigma"]))
+    med = np.median(dl); sigma = 1.4826 * np.median(np.abs(dl - med)) + 1e-4
+    # Floors: a clean digital page has almost no noise, and JPEG ringing must not count as ink.
+    hi, lo = med + max(P["hi"] * sigma, 0.06), med + max(P["lo"] * sigma, 0.025)
+    weak = (dl > lo).astype(np.uint8)
+    n, lab = cv2.connectedComponents(weak, connectivity=8)
+    seeds = np.unique(lab[dl > hi]); keep = np.zeros(n, bool); keep[seeds] = True; keep[0] = False
+    mask = keep[lab]
+    soft = np.clip((dl - lo) / max(hi - lo, 1e-4), 0, 1) * mask
+    # Contrast intensification per stroke: the gain comes from the stroke's own peak darkness,
+    # so a faint trace is scaled up as a whole (its anti-aliased profile kept) while print and
+    # pen that are already dark get gain 1 and stay exactly as the tone curve made them.
+    d0 = np.maximum(dl - med, 0) * mask
+    peak = maxf(d0, max(1, round(scale_w * P["peak"])))
+    target = P["cap"] * (1 - np.exp(-peak / P["gain"]))
+    lo_p, hi_p = P["fade"]  # strokes this dark already read well: no gain
+    target = peak + (target - peak) * np.clip((hi_p - peak) / (hi_p - lo_p), 0, 1)
+    g = np.clip(target / np.maximum(peak, 1e-3), 1, P["gmax"])
+    # Dark print and pen are left to the tone curve entirely (even gain 1 would darken their soft
+    # edges and make text bolder): the boost fades out for strokes peaking above 45-60%.
+    dark = np.clip((P["off"] - peak) / (P["off"] - hi_p), 0, 1)
+    return np.clip(d0 * g, 0, 1) * soft * dark, mask, dl > lo
+
+def clean_v08(img, gray=False, paper=None, fills=None, vivid=False):
+    paper = paper or paper_v07
+    if fills is None and paper is paper_v07: fills = fills_v07(img)
+    paper_bg = paper(img)
+    n = np.clip(img.astype(np.float32) / np.maximum(paper_bg, 24), 0, 1.25)
+    mask = photo_mask_v05(img, paper_bg, fills=fills)[..., None]
+    if gray: n = np.repeat(luma(n)[..., None], 3, 2)
+    y = luma(n)[..., None]
+    nt = n if gray else y + (n - y) * (1.7 if vivid else 1.25)
+    text = v4.tone(nt, white=TEXT_WHITE[0], black=0.28 if vivid else 0.25, gamma=1.35 if vivid else 1.25)
+    # Faint strokes: darken to at least the boosted darkness, keeping their hue.
+    D = stroke_darkness_v08(img, paper_bg)
+    Yt = luma(text)
+    want = 1 - D
+    f = np.where(want < Yt, want / np.maximum(Yt, 1e-3), 1)
+    text = text * f[..., None]
+    pic = vb_pic(n)
+    if vivid: py = luma(pic)[..., None]; pic = np.clip(py + (pic - py) * 1.15, 0, 1)
+    out = text * (1 - mask) + pic * mask
+    Y = luma(out)
+    det = Y - cv2.GaussianBlur(Y, (0, 0), 1.2)
+    out = out + (det * ((0.7 if vivid else 0.6) - (0.4 if vivid else 0.35) * mask[..., 0]))[..., None]
+    return (np.clip(out, 0, 1) * 255 + 0.5).astype(np.uint8)
+
+def long_lines_v08(weak, length):
+    """Pixels on straight horizontal or vertical runs at least `length` long (ruled lines,
+    margins, table rules). Handwriting never runs that straight for that long."""
+    out = np.zeros_like(weak)
+    for axis in (1, 0):
+        m = weak if axis == 1 else weak.T
+        o = out if axis == 1 else out.T
+        pos = np.cumsum(np.pad(m, ((0, 0), (1, 0)))[:, :-1] != m, axis=1)  # run number within the row
+        rid = pos + np.arange(m.shape[0])[:, None] * (m.shape[1] + 1)
+        cnt = np.bincount(rid.ravel(), minlength=rid.max() + 1)
+        o |= m & (cnt[rid] >= length)
+    return cv2.dilate(out.astype(np.uint8), np.ones((3, 3), np.uint8)) > 0
+
+def stroke_darkness_v08(img, paper_bg):
+    """Boosted darkness of faint strokes (see strokes_v08) for every text filter. Ruled lines,
+    margins and table rules are left as the tone curve makes them: they are long straight runs,
+    which handwriting never is. (A colour test was tried first; phone JPEGs keep colour at half
+    resolution, so thin blue lines look grey and it leaked.)"""
+    n = np.clip(img.astype(np.float32) / np.maximum(paper_bg, 24), 0, 1.25)
+    D, _, weak = strokes_v08(luma(n), img.shape[1])
+    return D * ~long_lines_v08(weak, max(20, round(img.shape[1] * 0.04)))
+
+def bw_v08(img):
+    """Black & white that keeps faint pencil: the threshold sees boosted strokes."""
+    paper_bg = paper_v07(img)
+    D = stroke_darkness_v08(img, paper_bg)
+    g = unsharp_l(cv2.GaussianBlur(np.clip(luma(np.clip(img.astype(np.float32) / np.maximum(paper_bg, 24), 0, 1.25)), 0, 1), (0, 0), 0.8))
+    g = np.minimum(g, 1 - D)
+    win = max(15, (img.shape[1] // 60) | 1)
+    m = cv2.boxFilter(g, -1, (win, win)); m2 = cv2.boxFilter(g * g, -1, (win, win))
+    sd = np.sqrt(np.maximum(m2 - m * m, 0))
+    t = np.clip(np.minimum(m * (1 + 0.2 * (sd / 0.5 - 1)), 0.80), 0.40, 0.80)
+    text = np.repeat(np.clip((g - t) / 0.08 + 0.5, 0, 1)[..., None], 3, 2)
+    mask = photo_mask_v05(img, paper_bg, grow=True)[..., None]
+    grey = clean_v08(img, gray=True).astype(np.float32) / 255
+    return ((text * (1 - mask) + grey * mask) * 255 + 0.5).astype(np.uint8)
+
+def unsharp_l(x): return v4.unsharp(x, 0.8, 1.5)
+
+def bold_text_v08(img):
+    paper_bg = paper_v07(img)
+    n = np.clip(luma(img.astype(np.float32) / np.maximum(paper_bg, 24)), 0, 1.25)
+    n = np.minimum(n, 1 - stroke_darkness_v08(img, paper_bg))
+    t = v4.tone(n, white=0.90, black=0.62, gamma=1.3)
+    thick = cv2.erode(t, np.ones((3, 3), np.uint8))
+    t = 0.65 * t + 0.35 * thick
+    t = np.clip(t + 0.5 * (t - cv2.GaussianBlur(t, (0, 0), 1.0)), 0, 1)
+    mask = photo_mask_v05(img, paper_bg, grow=True)
+    grey = luma(clean_v08(img, gray=True).astype(np.float32)) / 255
+    out = t * (1 - mask) + grey * mask
+    return np.repeat((out * 255 + 0.5).astype(np.uint8)[..., None], 3, 2)
+
+FILTERS += [("clean_v08", clean_v08), ("gray_v08", lambda x: clean_v08(x, True)), ("bright_color_v08", lambda x: clean_v08(x, vivid=True)),
+            ("bw_v08", bw_v08), ("bold_text_v08", bold_text_v08)]
 
 if __name__ == "__main__":
     score_kotlin() if "--score-kotlin" in sys.argv else main()

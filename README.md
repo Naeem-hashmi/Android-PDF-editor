@@ -26,6 +26,7 @@ Every tool runs **on the phone**: the app has **no internet permission**. It is 
   * A live green outline marks the detected page, and a spoken status line ("Page found…") guides TalkBack users. Torch included.
   * Each photo is flattened from its detected corners (perspective correction). You can adjust the corners in **Crop** at any time.
   * Filters: Original, Auto enhance, Clean color, Bright color, Clean grey, Grey paper, Bold text, Black & white. All but Original flatten shadows and creases.
+  * Handwriting is never lost: faint pencil and light pen are found stroke by stroke and made darker in every text filter, while ruled lines and printed text stay as they are.
   * Every page gets **its own filter**, preset to the one recommended for it, so filters are never applied to the whole document unless you choose **Use for all pages**.
   * Pages open in the shared page editor (below). You save as a PDF or as images; text can be made searchable later with OCR PDF.
   * Google's scanner can be chosen in Settings instead; it always starts in auto capture.
@@ -86,8 +87,8 @@ Pages are processed one at a time, and the PDF library spills to disk, so there 
 | Saving as | Time per page | PDF size per page |
 |---|---|---|
 | No filter | 0.08 s | 1.2 MB |
-| Clean color | 2.9 s | 0.95 MB |
-| Black & white | 1.6 s | 0.48 MB |
+| Clean color | 4.1 s | 0.95 MB |
+| Black & white | 2.9 s | 0.48 MB |
 
 * The built-in camera takes up to 500 pages per session; Google's scanner, up to 100. More can be added with "Scan more".
 * Storage needed is roughly the photos plus one working copy plus the PDF.

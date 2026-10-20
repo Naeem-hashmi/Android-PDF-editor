@@ -96,11 +96,12 @@ object ImageFilters {
      * (photos, faces, charts, coloured boxes): only the light is corrected, so they keep their own
      * contrast and colours. The two are blended with a soft mask found by [PaperMap].
      */
-    private fun clean(source: Bitmap, gray: Boolean, sharpen: Boolean = true, vivid: Boolean = false): Bitmap {
+    private fun clean(source: Bitmap, gray: Boolean, sharpen: Boolean = true, vivid: Boolean = false, faint: FloatArray? = null): Bitmap {
         val w = source.width
         val h = source.height
         val px = pixels(source)
         val paper = PaperMap.of(px, w, h)
+        val strokes = faint ?: FaintStrokes.darkness(px, w, h, paper)
         // Bright color: stronger colour and darker text; pictures get a little more colour too.
         val tone = if (vivid) toneCurve(black = 0.28f, white = 0.90f, gamma = 1.35f) else toneCurve()
         val boost = if (vivid) 1.7f else 1.25f
@@ -121,9 +122,14 @@ object ImageFilters {
                 val pl = 0.299f * pr2 + 0.587f * pg2 + 0.114f * pb2
                 pr2 = (pl + (pr2 - pl) * picSat).coerceIn(0f, 1f); pg2 = (pl + (pg2 - pl) * picSat).coerceIn(0f, 1f); pb2 = (pl + (pb2 - pl) * picSat).coerceIn(0f, 1f)
             }
-            val fr = tone(l + (r - l) * boost) * (1 - m) + pr2 * m
-            val fg = tone(l + (g - l) * boost) * (1 - m) + pg2 * m
-            val fb = tone(l + (b - l) * boost) * (1 - m) + pb2 * m
+            var tr = tone(l + (r - l) * boost); var tg = tone(l + (g - l) * boost); var tb = tone(l + (b - l) * boost)
+            // Faint handwriting: at least as dark as its boosted stroke darkness, hue kept.
+            val want = 1f - strokes[i]
+            val ty = 0.299f * tr + 0.587f * tg + 0.114f * tb
+            if (want < ty) { val k = want / max(ty, 1e-3f); tr *= k; tg *= k; tb *= k }
+            val fr = tr * (1 - m) + pr2 * m
+            val fg = tg * (1 - m) + pg2 * m
+            val fb = tb * (1 - m) + pb2 * m
             val fy = 0.299f * fr + 0.587f * fg + 0.114f * fb
             y[i] = fy
             mask[i] = (m * 127f + 0.5f).toInt().toByte()
@@ -169,12 +175,13 @@ object ImageFilters {
         val px = pixels(source)
         val paper = PaperMap.of(px, w, h, growPictures = true)
         val tone = toneCurve(black = 0.62f, white = 0.90f, gamma = 1.3f)
+        val strokes = FaintStrokes.darkness(px, w, h, paper)
         val t = FloatArray(px.size)
         val mask = FloatArray(px.size)
         paper.forEachPixel { i, pr, pg, pb, m ->
             val c = px[i]
             val l = 0.299f * norm(Color.red(c), pr) + 0.587f * norm(Color.green(c), pg) + 0.114f * norm(Color.blue(c), pb)
-            t[i] = tone(l)
+            t[i] = tone(min(l, 1f - strokes[i]))
             mask[i] = m
         }
         // Thicken: blend with a 3×3 minimum (dark strokes grow by one pixel).
@@ -187,7 +194,7 @@ object ImageFilters {
         for (i in t.indices) t[i] = 0.65f * t[i] + 0.35f * thick[i]
         unsharp(t, w, h, amount = 0.5f, sigma = 1.0f)
         val hasPictures = mask.any { it > 0f }
-        val grey = if (hasPictures) clean(source, gray = true).let { b -> pixels(b).also { b.recycle() } } else null
+        val grey = if (hasPictures) clean(source, gray = true, faint = strokes).let { b -> pixels(b).also { b.recycle() } } else null
         for (i in px.indices) {
             val m = mask[i]
             val v = if (grey == null || m <= 0f) t[i] else t[i] * (1 - m) + Color.red(grey[i]) / 255f * m
@@ -226,6 +233,9 @@ object ImageFilters {
         val smooth = Blur.gaussian(g, w, h, 0.8f)
         System.arraycopy(smooth, 0, g, 0, g.size)
         unsharp(g, w, h, amount = 0.8f, sigma = 1.5f)
+        // Faint pencil would fall above the threshold: the threshold sees its boosted darkness.
+        val strokes = FaintStrokes.darkness(px, w, h, paper)
+        for (i in g.indices) g[i] = min(g[i], 1f - strokes[i])
         val win = max(15, (w / 60) or 1)
         val mean = boxFilter(g, w, h, win / 2)
         val sq = FloatArray(g.size) { g[it] * g[it] }
@@ -239,7 +249,7 @@ object ImageFilters {
         }
         despeckle(g, w, h)
         val hasPictures = mask.any { it > 0f }
-        val grey = if (hasPictures) clean(source, gray = true).let { b -> pixels(b).also { b.recycle() } } else null
+        val grey = if (hasPictures) clean(source, gray = true, faint = strokes).let { b -> pixels(b).also { b.recycle() } } else null
         for (i in px.indices) {
             val m = mask[i]
             val v = if (grey == null || m <= 0f) g[i] else g[i] * (1 - m) + Color.red(grey[i]) / 255f * m
@@ -767,17 +777,26 @@ internal class PaperMap private constructor(
                 }
                 return out
             }
+            // Square: separable, van Herk / Gil-Werman (three comparisons per pixel for any r).
             val tmp = FloatArray(src.size)
-            for (y in 0 until h) for (x in 0 until w) {
-                var m = 0f
-                for (dx in -r..r) { val v = src[y * w + (x + dx).coerceIn(0, w - 1)]; if (v > m) m = v }
-                tmp[y * w + x] = m
+            val k = 2 * r + 1
+            val len = ((max(w, h) + 2 * r + k - 1) / k) * k
+            val pad = FloatArray(len); val g = FloatArray(len); val hh = FloatArray(len)
+            fun line(from: FloatArray, to: FloatArray, start: Int, stride: Int, n: Int) {
+                pad.fill(0f)
+                for (j in 0 until n) pad[r + j] = from[start + j * stride]
+                var b = 0
+                while (b < len) {
+                    g[b] = pad[b]
+                    for (j in b + 1 until b + k) g[j] = max(g[j - 1], pad[j])
+                    hh[b + k - 1] = pad[b + k - 1]
+                    for (j in b + k - 2 downTo b) hh[j] = max(hh[j + 1], pad[j])
+                    b += k
+                }
+                for (j in 0 until n) to[start + j * stride] = max(hh[j], g[j + 2 * r])
             }
-            for (y in 0 until h) for (x in 0 until w) {
-                var m = 0f
-                for (dy in -r..r) { val v = tmp[(y + dy).coerceIn(0, h - 1) * w + x]; if (v > m) m = v }
-                out[y * w + x] = m
-            }
+            for (y in 0 until h) line(src, tmp, y * w, 1, w)
+            for (x in 0 until w) line(tmp, out, x, w, h)
             return out
         }
 
@@ -895,6 +914,8 @@ internal class FineLevel private constructor(
                     if (near) ring += l[i]
                 }
                 if (ring.size < 10) continue
+                // Touching the page edge: a fold meeting the edge, not a printed box.
+                if (minX <= 1 || minY <= 1 || maxX >= w - 2 || maxY >= h - 2) continue
                 if (inside.sorted()[inside.size / 2] < 0.97f * ring.sorted()[ring.size / 2]) {
                     for (i in 0 until n) if (label[i] == id) fills[i] = true
                 }

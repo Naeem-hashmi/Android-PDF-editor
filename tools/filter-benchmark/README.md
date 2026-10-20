@@ -16,6 +16,41 @@ python3 bench.py                                  # Python prototypes, writes ou
 python3 bench.py --score-kotlin                   # scores the app's output
 ```
 
+## Handwriting (v0.8): `handwriting_bench.py`
+
+A ruled notebook page (blue lines, red margin) is handwritten in six inks: black gel pen, blue ballpoint, pencil, light pencil, very faint grainy pencil and a thin fine-liner. The handwriting fonts are Caveat and Indie Flower (SIL OFL, in `fonts/`). It is photographed creased and crumpled like the other pages. Per ink, **kept** is the share of stroke centres that keep at least 40% of their original contrast; **x** is the stroke darkness relative to the original. The page also measures dots ("i", periods, decimals), ruled lines, white paper and false ink.
+
+```bash
+python3 handwriting_bench.py                      # prototypes
+./gradlew :app:testDebugUnitTest --tests '*FilterBenchmarkTest*'
+python3 handwriting_bench.py --score-kotlin       # the app's filters
+```
+
+**What was wrong.** The text tone turns everything at least 90% as bright as the paper into white. Light and faint pencil sit right at that level, so they faded or vanished. Black & white's threshold dropped them completely.
+
+**Fix: faint-stroke recovery** (`FaintStrokes.kt`), following the document binarization contest (H-DIBCO) winners and work on enhancing degraded handwriting. The steps are: estimate the background at stroke scale, compensate for it, then intensify the contrast.
+
+1. **Local background**: a max filter a little wider than a pen stroke (0.4% of the width). Each stroke is measured against the paper right beside it, so creases and leftover shadow cancel out.
+2. **Noise-based hysteresis**: the paper's own noise σ (median absolute deviation) sets the thresholds. A trace is kept when it reaches 5σ (at least 6% darker than the paper) somewhere, and it is followed down to 2σ (at least 2.5%). Broken pencil is followed; isolated grain is not. The floors matter on clean digital pages, which have almost no noise: without them, JPEG ringing around text was picked up.
+3. **Per-stroke gain**: each stroke is scaled by a gain set from its own peak darkness, up to 4×. A 10% trace becomes about 45%, keeping its anti-aliased shape. Strokes peaking above 45–60% darkness (print, pen) are not touched at all. Even gain 1 darkened their soft edges, which made text bolder and PDFs 40% larger.
+4. **Not on ruled lines**: horizontal or vertical runs longer than 4% of the width are rules, margins or table lines and are not boosted. A colour test was tried first, but phone JPEGs keep colour at half resolution, so thin blue lines look grey. It leaked and drew dark "underlines" where lines touched letters.
+
+The boost is a minimum darkness. Clean color, Bright color and Clean grey (and so Grey paper) darken a faint stroke to at least that level and keep its hue. Bold text and Black & white apply it before their tone and threshold. A second fix: a fold meeting the page edge was taken for a grey printed box and left as a grey stripe. Printed-fill regions touching the page border are now ignored.
+
+App (Kotlin), **kept** for faint pencil / light pencil, crumpled notebook:
+
+| Filter | v0.7 | v0.8 |
+|---|---|---|
+| Clean color | 66% (x0.55) / 95% (x0.89) | **99% (x2.86) / 100% (x2.42)** |
+| Grey paper | 60% / 93% | **99% / 100%** |
+| Bold text | 95% (x1.42) / 100% | **100% (x5.48) / 100%** |
+| Black & white | **4%** / 52% | **94% / 99%** |
+| Dots kept (B&W) | 86% | **98%** |
+
+Black gel, blue ballpoint and the thin pen stay at 100% in every filter. Ruled lines stay as before (Clean color x0.79; Black & white drops them). The paper stays 99.9–100% white and false ink stays at or below 0.08%. On the visual page, print fidelity is unchanged: pale header dE 6.0, grey box 1.7, coloured text 12–14, CER 0%. Small-print SSIM is 0.92–0.93, the same as v0.7's app output. The faint printed pencil note gets darker (grey 116 against 138).
+
+Cost: about 1.2 s more per 2250 × 3000 page on the desktop JVM (Clean color 4.1 s, Black & white 2.9 s in `LargeBatchTest`). PDF size per page is unchanged. The square max filter now uses van Herk / Gil-Werman, three comparisons per pixel for any radius.
+
 ## Print fidelity (v0.7): pale fills, highlighter, coloured and small text
 
 The test page also carries print that cleaning must not damage: a pale-blue table header, a light-grey box with text, yellow highlighter over text, blue, green and red printed text, and small black print. Each is compared with the original by CIEDE2000; the small print also by SSIM.

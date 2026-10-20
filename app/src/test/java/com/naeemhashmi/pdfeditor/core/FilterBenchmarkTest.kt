@@ -52,6 +52,23 @@ class FilterBenchmarkTest {
         }
     }
 
+    /** The handwritten notebook pages: `python3 handwriting_bench.py --score-kotlin`. */
+    @Test fun filterHandwritingPhotos() {
+        val root = File(System.getProperty("user.dir")).let { if (File(it, "tools").exists()) it else it.parentFile }
+        val dir = File(root, "tools/filter-benchmark/out/handwriting")
+        val photos = listOf("photo.jpg", "crumpled_photo.jpg").map { File(dir, it) }.filter { it.exists() }
+        assumeTrue(photos.isNotEmpty())
+        val out = File(dir, "kotlin").apply { mkdirs() }
+        for (photo in photos) {
+            val tag = photo.name.removeSuffix("photo.jpg")
+            val bitmap = BitmapFactory.decodeFile(photo.path)
+            for (filter in ImageFilter.entries - ImageFilter.ORIGINAL) {
+                val result = ImageFilters.apply(bitmap, filter)
+                File(out, "${tag}${filter.name}.png").outputStream().use { result.compress(Bitmap.CompressFormat.PNG, 100, it) }
+            }
+        }
+    }
+
     /** Time per filter on a full-size (3000 px) page, written to out/visual/kotlin/timings.txt. */
     @Test fun filterTimings() {
         val root = File(System.getProperty("user.dir")).let { if (File(it, "tools").exists()) it else it.parentFile }

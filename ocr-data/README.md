@@ -11,7 +11,9 @@ re-downloaded or regenerated. Scripts live in [`tools/ocr-train`](../tools/ocr-t
 | `models/urdr1.traineddata` | Round 1: tessdata_best `urd`, fine-tuned on 40,000 synthetic Nastaliq lines for 160,000 iterations. |
 | `models/urdr2.traineddata` | Round 2, the model shipped in v0.9: round 1, then real lines plus Naskh for 40,000 iterations, with the dictionary below. |
 | `models/urdr3.traineddata` | Round 3, the model shipped in v0.10: round 2 plus batch 02 (580 lines), with the dictionary. |
+| `models/urdr4.traineddata` | Round 4, the model shipped in v0.11: round 3 plus batch 03 (907 training lines), 42,000 iterations, with the dictionary. |
 | `books-batch-02/` | 36 pages (`b01`–`b36`) and their transcriptions in the same format. Test pages: whole books b11, b12, b22–b24 and b31, plus single pages b10, b20, b28 and b35. |
+| `books-batch-03/` | 57 pages (`c01`–`c57`; `c26` repeats `c22`) and transcriptions. Test pages are listed in `test_newbook_pages.txt` (books never trained on) and `test_samebook_pages.txt`. Lines that are only English, contain `+`/`=`, or have multi-digit numbers outside c16–c30 are not used. |
 | `dictionary/` | 120,000 Urdu words from Wikipedia (`urdn.wordlist`), plus the punctuation and number patterns of `urd`. |
 
 **Not stored here:**

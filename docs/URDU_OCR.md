@@ -84,6 +84,28 @@ Test lines are held out by book and by page:
 Each cell is character error / word error. Intermediate checkpoints (14,700 and 25,100 iterations)
 were worse than the final model on every set.
 
+## Round 4 (v0.11, October 2026)
+
+Round 4 adds batch 03: 57 pages from about 12 books, with 1,156 transcribed lines (page c26 repeats
+c22 and is left out). Training starts from round 3 and uses:
+
+* 907 new real lines × 30 augmentations;
+* everything from round 3: 707 earlier real lines × 30, 6,000 Naskh and 10,000 synthetic Nastaliq lines.
+
+In total that is 64,420 lines. Training ran 80,000 iterations, about 7 hours on 4 CPU cores.
+Checkpoints were tested at 42,000, 66,900 and 80,000 iterations. **The 42,000 checkpoint was best**;
+longer training made unseen books slightly worse.
+
+| Held-out lines | v0.10 (round 3) | **v0.11 (round 4)** |
+|---|---|---|
+| Batch 03, 4 pages of books never trained on (81 lines) | 15.0% / 37.2% | **13.9% / 34.5%** |
+| Batch 03, unseen pages of trained books (111 lines) | 5.6% / 18.4% | **4.5% / 14.6%** |
+| Batch 02, 6 pages of books never trained on (83 lines) | 21.3% / 52.8% | **20.2% / 49.5%** |
+| Batch 02, unseen pages of trained books (91 lines) | 15.1% / 39.3% | **14.4% / 36.9%** |
+| Batch 01 test pages (156 lines) | 17.0% / 46.2% | **16.7% / 44.3%** |
+
+Each cell is character error / word error.
+
 ## How to make Nastaliq accurate (recommendation)
 
 Yes, a separate training setup is possible, and this cloud environment already has the

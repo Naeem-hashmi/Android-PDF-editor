@@ -1,0 +1,27 @@
+01	SKIP
+02	SKIP
+03	SKIP
+04	[Realistic] material in itself does not have artistic structure
+05	and ... the formation of an artistic structure requires that
+06	reality be reconstructed according to aesthetic laws.
+07	Boris Tomashevsky
+08	[The] process of transference in the art of poetry ...
+09	depends for its competion on two points -- the poet and
+10	the refined reader ... Abhinavagupta ... describes the
+11	essence of poetic expression as being represented by the
+12	Kavi and the Sahrdaya ... [According to Panditraja
+13	Jagannatha] beauty consists in the state of constituting the
+14	content of knowledge that produces disinterested pleasure
+15	... Jagannatha challenges the propriety of regarding the
+16	combination of language and thought as constituting the
+17	content of the term poetry because the ordinary usage
+18	goes to show that poetry consists of expression alone ...
+19	Anantlal Gangopadhyay : Panditraja Jagannatha
+20	on Aesthetic problems
+21	مثل حواس ظاہری، پانچ حواس باطنی بھی ہیں۔ حس مشترک، خیال، وہم، حافظہ،
+22	متخیلہ، ...جو شے حواس ظاہری سے محسوس ہوتی ہے حس مشترک اس کو...اپنے خزانے
+23	یعنی خیال میں جمع رکھتا ہے... وہم معلوم کرتا ہے خاص معنی خاص صورت میں...
+24	حافظہ خزانہ وہم کا ہے جیسے خیال، حس مشترک کا۔ قوت متخیلہ مدرکات خیال و مدرکات
+25	و مخترعات وہم کو ترکیب یا تحلیل کرتی ہے... اور علماے بلاغت خیالی کو داخل حسیات
+26	کرتے ہیں اور وہمیات کو داخل عقلی۔
+27	دیبی پرشاد سحر بدایونی: معیار البلاغت

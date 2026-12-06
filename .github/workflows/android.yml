@@ -47,13 +47,35 @@ jobs:
           path: app/build/outputs/apk/debug/*.apk
           if-no-files-found: error
 
-  release:
+  prepare_release:
     if: startsWith(github.ref, 'refs/tags/v')
     needs: verify
     runs-on: ubuntu-latest
     permissions:
-      contents: write
+      contents: read
+      actions: read
+      deployments: read
     steps:
+      - name: Require a protected release environment
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          endpoint="repos/$GITHUB_REPOSITORY/environments/pagewell-release"
+          if ! gh api "$endpoint" | jq -e '
+            .deployment_branch_policy.custom_branch_policies == true and
+            .can_admins_bypass != true and
+            any(.protection_rules[]; .type == "required_reviewers" and (.reviewers | length) > 0)
+          ' >/dev/null; then
+            echo "::error::Configure pagewell-release with trusted required reviewers, custom deployment policies and administrator bypass disabled."
+            exit 1
+          fi
+          if ! gh api "$endpoint/deployment-branch-policies" | jq -e '
+            .total_count == 1 and any(.branch_policies[]; .type == "tag" and .name == "v*")
+          ' >/dev/null; then
+            echo "::error::Allow only v* tags to deploy to pagewell-release."
+            exit 1
+          fi
       - uses: actions/checkout@v5
       - uses: actions/setup-java@v5
         with:
@@ -73,32 +95,69 @@ jobs:
           test -f "$sdk/platforms/android-36/android.jar"
           "$sdk/build-tools/35.0.0/aapt2" version
       - uses: gradle/actions/setup-gradle@v4
-      - name: Build and verify signed release
-        env:
-          KEYSTORE_BASE64: ${{ secrets.PAGEWELL_KEYSTORE_BASE64 }}
-          PAGEWELL_STORE_PASSWORD: ${{ secrets.PAGEWELL_STORE_PASSWORD }}
-          PAGEWELL_KEY_ALIAS: ${{ secrets.PAGEWELL_KEY_ALIAS }}
-          PAGEWELL_KEY_PASSWORD: ${{ secrets.PAGEWELL_KEY_PASSWORD }}
-          PREVIOUS_SIGNER_SHA256: ${{ vars.PAGEWELL_SIGNER_SHA256 }}
+      - name: Build unsigned APK
         run: |
           set -euo pipefail
-          for name in KEYSTORE_BASE64 PAGEWELL_STORE_PASSWORD PAGEWELL_KEY_ALIAS PAGEWELL_KEY_PASSWORD PREVIOUS_SIGNER_SHA256; do
+          ./gradlew assembleRelease -PpagewellUnsignedRelease=true -PpagewellGithubUpdates=true -PpagewellUpdatesRepository="$GITHUB_REPOSITORY"
+          mkdir -p release-input
+          cp app/build/outputs/apk/release/app-universal-release-unsigned.apk release-input/pagewell-unsigned.apk
+          cp docs/RELEASE_NOTES.md release-input/release-notes.md
+      - uses: actions/upload-artifact@v4
+        with:
+          name: Pagewell-unsigned-release
+          path: release-input/
+          if-no-files-found: error
+          retention-days: 1
+
+  release:
+    needs: prepare_release
+    runs-on: ubuntu-latest
+    environment: pagewell-release
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4.3.0
+        with:
+          name: Pagewell-unsigned-release
+          path: release-input
+      - name: Sign and verify release APK
+        env:
+          PAGEWELL_KEYSTORE_BASE64: ${{ secrets.PAGEWELL_RELEASE_KEYSTORE_BASE64 }}
+          PAGEWELL_STORE_PASSWORD: ${{ secrets.PAGEWELL_RELEASE_STORE_PASSWORD }}
+          PAGEWELL_KEY_ALIAS: ${{ secrets.PAGEWELL_RELEASE_KEY_ALIAS }}
+          PAGEWELL_KEY_PASSWORD: ${{ secrets.PAGEWELL_RELEASE_KEY_PASSWORD }}
+          PAGEWELL_CERT_SHA256: ${{ vars.PAGEWELL_SIGNER_SHA256 }}
+        run: |
+          set -euo pipefail
+          for name in PAGEWELL_KEYSTORE_BASE64 PAGEWELL_STORE_PASSWORD PAGEWELL_KEY_ALIAS PAGEWELL_KEY_PASSWORD PAGEWELL_CERT_SHA256; do
             if [[ -z "${!name}" ]]; then
-              echo "::error::Configure $name before tagging a release."
+              echo "::error::Configure $name in the protected release environment."
               exit 1
             fi
           done
           umask 077
-          export PAGEWELL_STORE_FILE="$RUNNER_TEMP/pagewell-signing.jks"
-          trap 'rm -f "$PAGEWELL_STORE_FILE"' EXIT
-          printf '%s' "$KEYSTORE_BASE64" | base64 --decode > "$PAGEWELL_STORE_FILE"
-          ./gradlew assembleRelease -PpagewellGithubUpdates=true -PpagewellUpdatesRepository="$GITHUB_REPOSITORY"
           mkdir -p release-assets
           apk=release-assets/pagewell-universal.apk
-          cp app/build/outputs/apk/release/app-universal-release.apk "$apk"
-          tools="$ANDROID_HOME/build-tools/35.0.0"
+          tools="${ANDROID_HOME:-${ANDROID_SDK_ROOT:-/usr/local/lib/android/sdk}}/build-tools/35.0.0"
+          "$tools/aapt2" dump badging release-input/pagewell-unsigned.apk > release-assets/badging.txt
+          python3 - <<'PYTHON'
+          import os, pathlib, re
+          badging = pathlib.Path("release-assets/badging.txt").read_text()
+          package = re.search(r"^package: name='com\.naeemhashmi\.pdfeditor' versionCode='[0-9]+' versionName='([^']+)'", badging, re.M)
+          if not package or f"v{package[1]}" != os.environ["GITHUB_REF_NAME"]:
+              raise SystemExit("The APK package or version does not match the release tag.")
+          PYTHON
+          work=$(mktemp -d "$RUNNER_TEMP/pagewell-signing.XXXXXX")
+          trap 'rm -rf "$work"' EXIT
+          printf '%s' "$PAGEWELL_KEYSTORE_BASE64" | base64 --decode > "$work/keystore"
+          unset PAGEWELL_KEYSTORE_BASE64
+          "$tools/apksigner" sign --ks "$work/keystore" --ks-key-alias "$PAGEWELL_KEY_ALIAS" \
+            --ks-pass env:PAGEWELL_STORE_PASSWORD --key-pass env:PAGEWELL_KEY_PASSWORD \
+            --out "$apk" release-input/pagewell-unsigned.apk
+          rm -f "$work/keystore"
+          unset PAGEWELL_STORE_PASSWORD PAGEWELL_KEY_PASSWORD
           actual=$("$tools/apksigner" verify --print-certs "$apk" | awk '/certificate SHA-256 digest:/ {print $NF}')
-          [[ "${actual,,}" == "${PREVIOUS_SIGNER_SHA256,,}" ]] || { echo "::error::Signing certificate differs from the installed release."; exit 1; }
+          [[ "${actual,,}" == "${PAGEWELL_CERT_SHA256,,}" ]] || { echo "::error::The signing certificate does not match PAGEWELL_SIGNER_SHA256."; exit 1; }
           "$tools/aapt2" dump badging "$apk" > release-assets/badging.txt
           python3 - <<'PY'
           import hashlib, json, os, pathlib, re, zipfile
@@ -119,7 +178,7 @@ jobs:
                       assert f"lib/{abi}/{library}" in entries
           with apk.open("rb") as source:
               sha = hashlib.file_digest(source, "sha256").hexdigest()
-          notes = pathlib.Path("docs/RELEASE_NOTES.md").read_text().strip()
+          notes = pathlib.Path("release-input/release-notes.md").read_text().strip()
           assert 0 < len(notes) <= 3000
           (root / "pagewell-update.json").write_text(json.dumps(dict(
               tag=tag, versionCode=int(code), versionName=version, sha256=sha, notes=notes
@@ -129,6 +188,6 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
-          gh release create "$GITHUB_REF_NAME" --verify-tag --draft \
-            --title "Pagewell ${GITHUB_REF_NAME#v}" --notes-file docs/RELEASE_NOTES.md \
+          gh release create "$GITHUB_REF_NAME" --repo "$GITHUB_REPOSITORY" --verify-tag --draft \
+            --title "Pagewell ${GITHUB_REF_NAME#v}" --notes-file release-input/release-notes.md \
             release-assets/pagewell-universal.apk release-assets/pagewell-update.json

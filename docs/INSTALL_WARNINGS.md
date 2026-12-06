@@ -52,18 +52,37 @@ GitHub Actions checks the debug build, runs unit tests and lint, and uploads the
 debug APKs as the **Pagewell-debug-APKs** artifact after those checks pass. Debug
 artifacts are test builds. Their signing key can differ from an installed copy.
 
-To prepare an in-place update, configure the Actions secrets
-`PAGEWELL_KEYSTORE_BASE64`, `PAGEWELL_STORE_PASSWORD`, `PAGEWELL_KEY_ALIAS`,
-and `PAGEWELL_KEY_PASSWORD` using the existing installation's signing key. Set
-the repository variable `PAGEWELL_SIGNER_SHA256` to the certificate digest from
-`apksigner verify --print-certs` on the existing APK. Keep the package ID
-`com.naeemhashmi.pdfeditor` and increase the version code for every release.
+### Set up the release key once
 
-Update `docs/RELEASE_NOTES.md` for each release. A `v<versionName>` tag triggers
-the verified release build and prepares a GitHub release draft with
-`pagewell-universal.apk` and `pagewell-update.json`. The workflow checks the
-signer, package and tag, and verifies that the APK contains the OCR libraries and
-models before it creates the draft. Review the draft and publish it when ready.
+1. In **Settings → Environments**, create `pagewell-release`. Set a trusted
+   required reviewer, disable administrator bypass, and add one deployment
+   policy for **Tag** `v*`. Restrict creation and changes of release tags to
+   trusted maintainers in **Settings → Rules → Rulesets**.
+2. For the first direct-APK release, generate a dedicated Pagewell signing
+   keystore on a trusted machine and keep an encrypted backup. For an in-place
+   update, use the key that signed the existing installation. Use GitHub's
+   **environment secrets** in `pagewell-release` to set
+   `PAGEWELL_RELEASE_KEYSTORE_BASE64`, `PAGEWELL_RELEASE_STORE_PASSWORD`,
+   `PAGEWELL_RELEASE_KEY_ALIAS`, and `PAGEWELL_RELEASE_KEY_PASSWORD`. Keep these
+   values out of chat, logs, source control, and repository-level secrets.
+3. Set the environment variable `PAGEWELL_SIGNER_SHA256` to the public
+   certificate's SHA-256 digest as 64 hex digits without colons. You can get it
+   from `keytool -list -v -keystore pagewell-release.jks` for a new key or
+   `apksigner verify --print-certs` on an existing signed APK.
+
+### Publish a version
+
+Keep the package ID `com.naeemhashmi.pdfeditor` and increase the version code for
+every release. Update `docs/RELEASE_NOTES.md`, then tag the tested commit
+`v<versionName>`. GitHub Actions checks the protection settings and compiles
+an unsigned, updater-enabled APK in a job that has no release key. After the
+reviewer verifies the tagged commit and approves the signing job, Actions signs
+that APK using the saved environment secrets. It verifies the signing
+certificate, package, tag, and bundled OCR, then creates a release draft with
+`pagewell-universal.apk` and `pagewell-update.json`. Review the draft and publish
+it when ready. Later release jobs reuse the saved key. Restrict changes to the
+release workflow and protect the account of the reviewer.
+
 The updater requires a public release endpoint. People signed into a private
 repository can download its release assets manually.
 

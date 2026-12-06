@@ -15,6 +15,7 @@ val keystoreProps = Properties().apply {
 }
 fun signingValue(key: String, env: String): String? = keystoreProps.getProperty(key) ?: System.getenv(env)
 val releaseStoreFile = signingValue("storeFile", "PAGEWELL_STORE_FILE")
+val unsignedRelease = providers.gradleProperty("pagewellUnsignedRelease").orNull == "true"
 val githubApkUpdates = providers.gradleProperty("pagewellGithubUpdates").orNull == "true"
 val updatesRepository = providers.gradleProperty("pagewellUpdatesRepository")
     .orElse("Naeem-hashmi/Android-PDF-editor").get()
@@ -59,7 +60,9 @@ android {
             proguardFiles(getDefaultProguardFile("proguard-android-optimize.txt"), "proguard-rules.pro")
             // Uses your release key when one is configured; otherwise the debug key, so test
             // builds still install directly (but Play and Play Protect will not trust them).
-            signingConfig = signingConfigs.findByName("release") ?: signingConfigs.getByName("debug")
+            if (!unsignedRelease) {
+                signingConfig = signingConfigs.findByName("release") ?: signingConfigs.getByName("debug")
+            }
         }
     }
 

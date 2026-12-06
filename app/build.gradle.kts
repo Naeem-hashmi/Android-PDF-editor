@@ -15,6 +15,12 @@ val keystoreProps = Properties().apply {
 }
 fun signingValue(key: String, env: String): String? = keystoreProps.getProperty(key) ?: System.getenv(env)
 val releaseStoreFile = signingValue("storeFile", "PAGEWELL_STORE_FILE")
+val githubApkUpdates = providers.gradleProperty("pagewellGithubUpdates").orNull == "true"
+val updatesRepository = providers.gradleProperty("pagewellUpdatesRepository")
+    .orElse("Naeem-hashmi/Android-PDF-editor").get()
+require(updatesRepository.matches(Regex("[A-Za-z0-9-]+/[A-Za-z0-9_.-]+"))) {
+    "pagewellUpdatesRepository must be a GitHub owner/repository"
+}
 
 android {
     namespace = "com.naeemhashmi.pdfeditor"
@@ -24,8 +30,15 @@ android {
         applicationId = "com.naeemhashmi.pdfeditor"
         minSdk = 29
         targetSdk = 36
-        versionCode = 11
-        versionName = "0.11.0"
+        versionCode = 13
+        versionName = "0.13.0"
+        buildConfigField("boolean", "GITHUB_APK_UPDATES", githubApkUpdates.toString())
+        buildConfigField("String", "GITHUB_UPDATES_REPOSITORY", "\"$updatesRepository\"")
+    }
+
+    if (githubApkUpdates) {
+        sourceSets.named("debug") { manifest.srcFile("src/githubUpdates/AndroidManifest.xml") }
+        sourceSets.named("release") { manifest.srcFile("src/githubUpdates/AndroidManifest.xml") }
     }
 
     signingConfigs {

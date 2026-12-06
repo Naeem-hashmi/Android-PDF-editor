@@ -5,13 +5,9 @@
 <manifest xmlns:android="http://schemas.android.com/apk/res/android"
     xmlns:tools="http://schemas.android.com/tools">
 
-    <!--
-      ML Kit's bundled OCR model works offline, but its Google telemetry library adds the
-      INTERNET permission. Removing it guarantees that no document data can ever leave the
-      phone (telemetry uploads simply fail). ACCESS_NETWORK_STATE is kept because that
-      library's job scheduler needs it; it only reads connectivity status and cannot send data.
-    -->
+    <!-- Direct APK distribution can opt into the separate GitHub updater manifest. -->
     <uses-permission android:name="android.permission.INTERNET" tools:node="remove" />
+    <uses-permission android:name="android.permission.REQUEST_INSTALL_PACKAGES" tools:node="remove" />
 
     <!-- Background tasks: a foreground service shows progress while PDFs are processed. -->
     <uses-permission android:name="android.permission.FOREGROUND_SERVICE" />

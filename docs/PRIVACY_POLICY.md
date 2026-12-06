@@ -16,7 +16,7 @@ When you choose a file, Android gives Pagewell access to that file only. The app
 * **Camera**: used only while you scan, by Pagewell's document camera (or Google's on-device scanner if you choose it in Settings). Photos are processed and kept on your device only; they are never uploaded.
 
 ## 4. Text recognition (OCR)
-Text recognition uses Google ML Kit's on-device model and Tesseract, both running entirely on your phone. Google Play services' document scanner and ML Kit may collect anonymous usage statistics under Google's own policies; because Pagewell has no internet permission, Pagewell itself cannot transmit them.
+Text recognition uses Google ML Kit's on-device model and Tesseract, both running entirely on your phone. Google Play services' document scanner and ML Kit may collect anonymous usage statistics under Google's own policies; standard builds omit internet permission. Direct APK builds with GitHub updates enabled contact GitHub to check for and download app updates. Document tools process your files on your phone.
 
 ## 5. Passwords
 Passwords you enter to protect or unlock PDFs are kept in memory only while the task runs and are never written to storage.

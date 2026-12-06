@@ -3,12 +3,18 @@ package com.naeemhashmi.pdfeditor.ui.reader
 import android.content.ClipData
 import android.content.ClipboardManager
 import android.content.Context
+import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.WindowInsetsSides
+import androidx.compose.foundation.layout.imePadding
+import androidx.compose.foundation.layout.only
+import androidx.compose.foundation.layout.safeDrawing
+import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.text.selection.SelectionContainer
@@ -36,6 +42,7 @@ import androidx.compose.material3.SingleChoiceSegmentedButtonRow
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.key
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableIntStateOf
@@ -63,6 +70,7 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.naeemhashmi.pdfeditor.core.office.DocxWriter
 import com.naeemhashmi.pdfeditor.core.office.TextWriter
 import com.naeemhashmi.pdfeditor.core.reader.ReaderStore
+import com.naeemhashmi.pdfeditor.core.storage.ReadingMode
 import com.naeemhashmi.pdfeditor.core.tasks.ExtractTextSpec
 import com.naeemhashmi.pdfeditor.core.tasks.Folders
 import com.naeemhashmi.pdfeditor.core.tasks.TextFormat
@@ -72,6 +80,7 @@ import com.naeemhashmi.pdfeditor.core.text.TextSource
 import com.naeemhashmi.pdfeditor.ui.AppViewModel
 import com.naeemhashmi.pdfeditor.ui.common.shareText
 import com.naeemhashmi.pdfeditor.ui.components.ToolScaffold
+import com.naeemhashmi.pdfeditor.ui.components.ChoiceChips
 import com.naeemhashmi.pdfeditor.ui.components.rememberAnnouncer
 import com.naeemhashmi.pdfeditor.ui.toUserMessage
 import kotlinx.coroutines.Dispatchers
@@ -81,8 +90,8 @@ import kotlinx.coroutines.withContext
 import java.io.File
 
 /** Page text with uncertain OCR words highlighted. */
-private fun annotated(page: ExtractedPage, highlight: Color): AnnotatedString = buildAnnotatedString {
-    page.blocks.forEachIndexed { i, block ->
+private fun annotated(blocks: List<TextBlock>, highlight: Color): AnnotatedString = buildAnnotatedString {
+    blocks.forEachIndexed { i, block ->
         if (i > 0) append("\n\n")
         val start = length
         append(block.text)
@@ -110,6 +119,7 @@ fun ReaderScreen(app: AppViewModel, taskId: String, onBack: () -> Unit) {
     val scope = rememberCoroutineScope()
     val announce = rememberAnnouncer()
     val tasks by app.taskList.collectAsStateWithLifecycle()
+    val readingMode by app.settings.readingMode.collectAsStateWithLifecycle()
     val task = tasks.firstOrNull { it.id == taskId }
     val store = remember(taskId) { ReaderStore(app.tasks.repo.dir(taskId)) }
     var ready by remember { mutableIntStateOf(store.readyPages()) }
@@ -133,7 +143,7 @@ fun ReaderScreen(app: AppViewModel, taskId: String, onBack: () -> Unit) {
     }
 
     val page = remember(index, ready) { if (index < ready) store.page(index) else null }
-    var draft by remember(index, ready > index) { mutableStateOf(store.edited(index) ?: page?.text.orEmpty()) }
+    var draft by rememberSaveable(taskId, index, page != null) { mutableStateOf(store.edited(index) ?: page?.text.orEmpty()) }
 
     fun commitEdit() {
         if (editing && page != null && draft != (store.edited(index) ?: page.text)) store.saveEdit(index, draft)
@@ -198,20 +208,7 @@ fun ReaderScreen(app: AppViewModel, taskId: String, onBack: () -> Unit) {
             }
         },
         bottomBar = {
-            Row(Modifier.fillMaxWidth().padding(8.dp), verticalAlignment = Alignment.CenterVertically) {
-                FilledTonalButton(onClick = { go(index - 1) }, enabled = index > 0) {
-                    Icon(Icons.AutoMirrored.Filled.KeyboardArrowLeft, null); Text("Previous")
-                }
-                Text(
-                    "Page ${index + 1} of ${total.coerceAtLeast(1)}",
-                    style = MaterialTheme.typography.titleSmall,
-                    modifier = Modifier.weight(1f).padding(horizontal = 8.dp).semantics { liveRegion = LiveRegionMode.Polite },
-                    textAlign = androidx.compose.ui.text.style.TextAlign.Center,
-                )
-                FilledTonalButton(onClick = { go(index + 1) }, enabled = index < total - 1) {
-                    Text("Next"); Icon(Icons.AutoMirrored.Filled.KeyboardArrowRight, null)
-                }
-            }
+            ReaderPageNavigation(index, total, onPage = ::go)
         },
     ) { padding ->
         Column(Modifier.fillMaxSize().padding(padding).padding(horizontal = 16.dp)) {
@@ -247,17 +244,80 @@ fun ReaderScreen(app: AppViewModel, taskId: String, onBack: () -> Unit) {
                         draft, { draft = it },
                         textStyle = MaterialTheme.typography.bodyLarge.copy(fontSize = fontSize.sp),
                         label = { Text("Page ${index + 1} text") },
-                        modifier = Modifier.fillMaxWidth().heightIn(min = 300.dp).padding(vertical = 8.dp).weight(1f),
+                        modifier = Modifier.fillMaxWidth().padding(vertical = 8.dp).weight(1f),
                     )
                 } else {
-                    val edited = store.edited(index)
-                    SelectionContainer(Modifier.weight(1f).verticalScroll(rememberScrollState())) {
-                        Text(
-                            if (edited != null) AnnotatedString(edited) else annotated(page, MaterialTheme.colorScheme.tertiaryContainer),
-                            style = MaterialTheme.typography.bodyLarge.copy(fontSize = fontSize.sp, lineHeight = (fontSize * 1.6f).sp),
-                            modifier = Modifier.fillMaxWidth().padding(vertical = 8.dp),
-                        )
+                    ChoiceChips("Read page as", ReadingMode.entries, readingMode, app.settings::setReadingMode) { it.label }
+                    key(taskId, index, readingMode) {
+                        ReaderPageContent(page, store.edited(index), readingMode, fontSize, Modifier.weight(1f))
                     }
+                }
+            }
+        }
+    }
+}
+
+@Composable
+internal fun ReaderPageNavigation(
+    index: Int,
+    total: Int,
+    insets: WindowInsets = WindowInsets.safeDrawing,
+    onPage: (Int) -> Unit,
+) {
+    Column(
+        Modifier.fillMaxWidth()
+            .windowInsetsPadding(insets.only(WindowInsetsSides.Horizontal + WindowInsetsSides.Bottom))
+            .imePadding()
+            .padding(8.dp),
+        horizontalAlignment = Alignment.CenterHorizontally,
+    ) {
+        Text(
+            if (total > 0) "Page ${index + 1} of $total" else "No pages yet",
+            style = MaterialTheme.typography.titleSmall,
+            modifier = Modifier.semantics { liveRegion = LiveRegionMode.Polite },
+        )
+        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            FilledTonalButton(onClick = { onPage(index - 1) }, enabled = index > 0, modifier = Modifier.weight(1f)) {
+                Icon(Icons.AutoMirrored.Filled.KeyboardArrowLeft, null)
+                Text("Previous")
+            }
+            FilledTonalButton(onClick = { onPage(index + 1) }, enabled = index < total - 1, modifier = Modifier.weight(1f)) {
+                Text("Next")
+                Icon(Icons.AutoMirrored.Filled.KeyboardArrowRight, null)
+            }
+        }
+    }
+}
+
+@Composable
+internal fun ReaderPageContent(
+    page: ExtractedPage,
+    edited: String?,
+    mode: ReadingMode,
+    fontSize: Float,
+    modifier: Modifier = Modifier,
+) {
+    val blocks = remember(page, edited) {
+        edited?.split(Regex("\\n\\s*\\n"))
+            ?.filter { it.isNotBlank() }?.map { TextBlock.Paragraph(it.trim()) } ?: page.blocks
+    }
+    val highlight = MaterialTheme.colorScheme.tertiaryContainer
+    val style = MaterialTheme.typography.bodyLarge.copy(fontSize = fontSize.sp, lineHeight = (fontSize * 1.6f).sp)
+    SelectionContainer(modifier.fillMaxWidth().verticalScroll(rememberScrollState())) {
+        if (mode == ReadingMode.FULL_PAGE) {
+            Text(
+                edited?.let(::AnnotatedString) ?: annotated(blocks, highlight),
+                style = style,
+                modifier = Modifier.fillMaxWidth().padding(vertical = 8.dp),
+            )
+        } else {
+            Column(Modifier.fillMaxWidth().padding(vertical = 8.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                blocks.forEach { block ->
+                    Text(
+                        annotated(listOf(block), highlight),
+                        style = style,
+                        modifier = if (block is TextBlock.Heading) Modifier.semantics { heading() } else Modifier,
+                    )
                 }
             }
         }

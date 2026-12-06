@@ -7,11 +7,24 @@ import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 
+enum class ReadingMode(val label: String) {
+    PARAGRAPHS("Paragraph by paragraph"),
+    FULL_PAGE("Whole page"),
+}
+
 enum class ThemeMode { SYSTEM, LIGHT, DARK }
 
 /** Small user preferences, observable from the UI. */
 class AppSettings(context: Context) {
     private val prefs = context.getSharedPreferences("settings", Context.MODE_PRIVATE)
+
+    private val _readingMode = MutableStateFlow(enumOr(prefs.getString("reading_mode", null), ReadingMode.PARAGRAPHS))
+    val readingMode: StateFlow<ReadingMode> = _readingMode.asStateFlow()
+
+    fun setReadingMode(mode: ReadingMode) {
+        _readingMode.value = mode
+        prefs.edit { putString("reading_mode", mode.name) }
+    }
 
     private val _theme = MutableStateFlow(enumOr(prefs.getString("theme", null), ThemeMode.SYSTEM))
     val theme: StateFlow<ThemeMode> = _theme.asStateFlow()

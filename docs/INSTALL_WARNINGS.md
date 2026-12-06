@@ -45,3 +45,33 @@ Please do not send the keystore file or passwords in chat or commit them. Put th
 3. Complete the declarations in [`PLAY_STORE.md`](PLAY_STORE.md), including Data safety, the foreground service, and All files access. You can remove All files access for an even smoother review; the app works without it, through the system file picker.
 
 References: [Android developer verification](https://developer.android.com/developer-verification), [Play Console: set up an open, closed or internal test](https://support.google.com/googleplay/android-developer/answer/9845334).
+
+## In-place updates for direct APK installs
+
+GitHub Actions checks the debug build, runs unit tests and lint, and uploads the
+debug APKs as the **Pagewell-debug-APKs** artifact after those checks pass. Debug
+artifacts are test builds. Their signing key can differ from an installed copy.
+
+To prepare an in-place update, configure the Actions secrets
+`PAGEWELL_KEYSTORE_BASE64`, `PAGEWELL_STORE_PASSWORD`, `PAGEWELL_KEY_ALIAS`,
+and `PAGEWELL_KEY_PASSWORD` using the existing installation's signing key. Set
+the repository variable `PAGEWELL_SIGNER_SHA256` to the certificate digest from
+`apksigner verify --print-certs` on the existing APK. Keep the package ID
+`com.naeemhashmi.pdfeditor` and increase the version code for every release.
+
+Update `docs/RELEASE_NOTES.md` for each release. A `v<versionName>` tag triggers
+the verified release build and prepares a GitHub release draft with
+`pagewell-universal.apk` and `pagewell-update.json`. The workflow checks the
+signer, package and tag, and verifies that the APK contains the OCR libraries and
+models before it creates the draft. Review the draft and publish it when ready.
+The updater requires a public release endpoint. People signed into a private
+repository can download its release assets manually.
+
+For a separate public GitHub release repository, build with
+`-PpagewellGithubUpdates=true -PpagewellUpdatesRepository=owner/repo` and place
+the APK and matching JSON manifest there. Build Google Play bundles without the
+GitHub updates flag. Devices running an older APK need the first updater-enabled
+version installed from a file. Test the next update on a phone with TalkBack,
+including Later, download cancellation, corrupted files, unknown-source
+permission, and preserved documents, settings, recent files and task history.
+Android presents the installation confirmation and the option to open Pagewell.

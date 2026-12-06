@@ -26,6 +26,7 @@ import com.naeemhashmi.pdfeditor.ui.AppViewModel
 import com.naeemhashmi.pdfeditor.ui.FileKind
 import com.naeemhashmi.pdfeditor.ui.IncomingFiles
 import com.naeemhashmi.pdfeditor.ui.theme.PdfEditorTheme
+import com.naeemhashmi.pdfeditor.ui.update.ApkUpdateDialog
 
 class MainActivity : ComponentActivity() {
 
@@ -43,6 +44,7 @@ class MainActivity : ComponentActivity() {
             val dark = when (theme) { ThemeMode.SYSTEM -> isSystemInDarkTheme(); ThemeMode.LIGHT -> false; ThemeMode.DARK -> true }
             PdfEditorTheme(darkTheme = dark, dynamicColor = dynamic) {
                 AppNavigation(appViewModel)
+                if (BuildConfig.GITHUB_APK_UPDATES) ApkUpdateDialog()
             }
         }
     }

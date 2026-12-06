@@ -35,6 +35,7 @@ import androidx.compose.ui.unit.dp
 import androidx.core.content.ContextCompat
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.naeemhashmi.pdfeditor.BuildConfig
+import com.naeemhashmi.pdfeditor.core.storage.ReadingMode
 import com.naeemhashmi.pdfeditor.core.ocr.OcrLanguage
 import com.naeemhashmi.pdfeditor.core.storage.DeviceFiles
 import com.naeemhashmi.pdfeditor.core.storage.ThemeMode
@@ -49,6 +50,7 @@ import com.naeemhashmi.pdfeditor.ui.tools.LabeledSwitch
 @Composable
 fun SettingsScreen(app: AppViewModel, onPrivacy: () -> Unit, onLicenses: () -> Unit) {
     val context = LocalContext.current
+    val readingMode by app.settings.readingMode.collectAsStateWithLifecycle()
     val theme by app.settings.theme.collectAsStateWithLifecycle()
     val dynamic by app.settings.dynamicColor.collectAsStateWithLifecycle()
     val language by app.settings.ocrLanguage.collectAsStateWithLifecycle()
@@ -69,6 +71,13 @@ fun SettingsScreen(app: AppViewModel, onPrivacy: () -> Unit, onLicenses: () -> U
                 when (it) { ThemeMode.SYSTEM -> "Follow phone"; ThemeMode.LIGHT -> "Light"; ThemeMode.DARK -> "Dark" }
             }
             if (Build.VERSION.SDK_INT >= 31) LabeledSwitch("Use wallpaper colors", dynamic, app.settings::setDynamicColor, "Material You colors from your wallpaper")
+
+            ChoiceChips("Default reading mode", ReadingMode.entries, readingMode, app.settings::setReadingMode) { it.label }
+            Text(
+                "Read one heading or paragraph at a time, or focus the whole page to hear it together. You can change the mode while reading.",
+                style = MaterialTheme.typography.bodySmall,
+                modifier = Modifier.padding(bottom = 8.dp),
+            )
 
             SectionTitle("Scanning")
             LabeledSwitch(
@@ -125,7 +134,11 @@ fun SettingsScreen(app: AppViewModel, onPrivacy: () -> Unit, onLicenses: () -> U
             ListItem(headlineContent = { Text("Version") }, supportingContent = { Text(BuildConfig.VERSION_NAME) })
             HorizontalDivider()
             Text(
-                "Pagewell works fully offline. It has no internet permission, so documents can never be uploaded.",
+                if (BuildConfig.GITHUB_APK_UPDATES) {
+                    "Document tools run offline. This build checks GitHub for app updates."
+                } else {
+                    "Pagewell works fully offline. It has no internet permission, so documents can never be uploaded."
+                },
                 style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.fillMaxWidth().padding(vertical = 16.dp),
             )
         }
@@ -139,7 +152,7 @@ Last updated: October 2026
 Summary: Pagewell does not collect, store on any server, share or sell any personal data. All processing of your documents happens on your device.
 
 1. Data we collect
-None. Pagewell has no user accounts, no analytics, no advertising and no crash reporting service. The app does not request the INTERNET permission, so it is technically unable to send your documents or any other data off your device.
+None. Pagewell has no user accounts, no analytics, no advertising and no crash reporting service. Standard builds omit internet permission. Direct APK builds with updates enabled contact the release server to check for and download app updates.
 
 2. Files you open
 When you choose a file, Android gives Pagewell access to that file only. The app copies it into its private storage to process it. Temporary copies are deleted automatically within a day. Files that tools create are saved to Documents/Pagewell on your device, where you control them.
@@ -150,7 +163,7 @@ When you choose a file, Android gives Pagewell access to that file only. The app
 • Camera: used only by Google's on-device document scanner (part of Google Play services) when you choose to scan. Images stay on your device.
 
 4. Text recognition (OCR)
-Text recognition uses Google ML Kit's on-device model and Tesseract, both running entirely on your phone. Google Play services' document scanner and ML Kit may collect anonymous usage statistics under Google's own policies; because Pagewell has no internet permission, Pagewell itself cannot transmit them.
+Text recognition uses Google ML Kit's on-device model and Tesseract, both running entirely on your phone. Google Play services' document scanner and ML Kit may collect anonymous usage statistics under Google's own policies; standard builds omit internet permission. Direct APK builds with GitHub updates enabled contact GitHub to check for and download app updates. Document tools process your files on your phone.
 
 5. Passwords
 Passwords you enter to protect or unlock PDFs are kept in memory only while the task runs and are never written to storage.

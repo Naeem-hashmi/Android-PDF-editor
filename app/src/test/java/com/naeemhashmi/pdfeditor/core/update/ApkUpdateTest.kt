@@ -1,0 +1,61 @@
+package com.naeemhashmi.pdfeditor.core.update
+
+import com.naeemhashmi.pdfeditor.BuildConfig
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertNull
+import org.junit.Assert.assertThrows
+import org.junit.Rule
+import org.junit.rules.TemporaryFolder
+import org.junit.Test
+
+class ApkUpdateTest {
+    @get:Rule val temp = TemporaryFolder()
+
+    @Test fun cachedFileMustStillMatchTheDownloadChecksum() {
+        val file = temp.newFile("update.apk")
+        val sha = "ba7816bf8f01cfea414140de5dae2223b00361a396177a9cb410ff61f20015ad"
+        file.writeText("abc")
+        verifyDownloadChecksum(file, sha)
+        file.writeText("changed")
+        assertThrows(IllegalArgumentException::class.java) { verifyDownloadChecksum(file, sha) }
+    }
+
+    private fun manifest(version: Int = 12, tag: String = "v0.12.0", hash: String = "a".repeat(64)) =
+        """{"versionCode":$version,"versionName":"0.12.0","tag":"$tag","sha256":"$hash"}"""
+
+    @Test fun acceptsNewerVersionAndUsesTheProjectReleaseAsset() {
+        val release = checkNotNull(newerApkRelease(manifest(), 11))
+        assertEquals(12L, release.versionCode)
+        assertEquals(
+            "https://github.com/${BuildConfig.GITHUB_UPDATES_REPOSITORY}/releases/download/v0.12.0/pagewell-universal.apk",
+            release.apkUrl,
+        )
+    }
+
+    @Test fun ignoresSameVersionAndDowngrades() {
+        assertNull(newerApkRelease(manifest(), 12))
+        assertNull(newerApkRelease(manifest(), 13))
+    }
+
+    @Test fun releaseNotesAreOptionalAndReadFromTheManifest() {
+        assertEquals("", newerApkRelease(manifest(), 11)?.notes)
+        val withNotes = manifest().dropLast(1) + ""","notes":"Read paragraph by paragraph"}"""
+        assertEquals("Read paragraph by paragraph", newerApkRelease(withNotes, 11)?.notes)
+    }
+
+    @Test(expected = IllegalArgumentException::class)
+    fun rejectsUnboundedReleaseNotes() {
+        val withNotes = manifest().dropLast(1) + ""","notes":"${"a".repeat(3001)}"}"""
+        newerApkRelease(withNotes, 11)
+    }
+
+    @Test(expected = IllegalArgumentException::class)
+    fun rejectsAssetPathTraversal() {
+        newerApkRelease(manifest(tag = "../other"), 11)
+    }
+
+    @Test(expected = IllegalArgumentException::class)
+    fun rejectsInvalidChecksum() {
+        newerApkRelease(manifest(hash = "a".repeat(63)), 11)
+    }
+}

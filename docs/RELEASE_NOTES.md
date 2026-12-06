@@ -1,4 +1,4 @@
-• Read extracted text as one page or move through headings and paragraphs with TalkBack.
-• Choose your preferred reading mode in Settings or change it from the reader.
-• Previous and Next stay above Android’s navigation controls and the keyboard.
-• APK updates show what changed and report download progress before Android opens the installer.
+• Open TXT, Markdown, HTML, Word (DOCX), PowerPoint (PPTX), and Excel (XLSX) inside Pagewell.
+• Move through headings, paragraphs, slides, and spreadsheet cells with TalkBack.
+• Jump to a section, slide, or sheet. Open another document and use Back to return to the one you were reading.
+• Continue using the PDF editing, scanning, and offline OCR tools.

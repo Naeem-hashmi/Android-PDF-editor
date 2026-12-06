@@ -30,8 +30,8 @@ android {
         applicationId = "com.naeemhashmi.pdfeditor"
         minSdk = 29
         targetSdk = 36
-        versionCode = 13
-        versionName = "0.13.0"
+        versionCode = 14
+        versionName = "0.14.0"
         buildConfigField("boolean", "GITHUB_APK_UPDATES", githubApkUpdates.toString())
         buildConfigField("String", "GITHUB_UPDATES_REPOSITORY", "\"$updatesRepository\"")
     }
@@ -118,6 +118,9 @@ dependencies {
     implementation(libs.kotlinx.coroutines.android)
     implementation(libs.kotlinx.coroutines.play.services)
     implementation(libs.pdfbox.android)
+    implementation(libs.jsoup)
+    implementation(libs.commonmark.core)
+    implementation(libs.commonmark.tables)
     implementation(libs.reorderable)
     implementation(libs.mlkit.text.recognition)
     implementation(libs.tesseract4android)

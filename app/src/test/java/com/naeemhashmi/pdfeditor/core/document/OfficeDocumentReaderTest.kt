@@ -1,0 +1,85 @@
+package com.naeemhashmi.pdfeditor.core.document
+
+import java.util.zip.ZipEntry
+import java.util.zip.ZipOutputStream
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertThrows
+import org.junit.Assert.assertTrue
+import org.junit.Rule
+import org.junit.Test
+import org.junit.rules.TemporaryFolder
+import org.junit.runner.RunWith
+import org.robolectric.RobolectricTestRunner
+
+@RunWith(RobolectricTestRunner::class)
+class OfficeDocumentReaderTest {
+    @get:Rule val folder = TemporaryFolder()
+
+    private fun document(format: DocumentFormat, vararg parts: Pair<String, String>): List<DocumentBlock> {
+        val file = folder.newFile()
+        ZipOutputStream(file.outputStream()).use { zip ->
+            for ((path, xml) in parts) {
+                zip.putNextEntry(ZipEntry(path))
+                zip.write(xml.toByteArray())
+                zip.closeEntry()
+            }
+        }
+        return readOfficeDocument(file, format)
+    }
+
+    @Test fun wordReadsHeadingsRunsParagraphsAndTableCoordinates() {
+        val blocks = document(
+            DocumentFormat.WORD,
+            "word/document.xml" to """
+                <w:document xmlns:w="urn:w"><w:body>
+                <w:p><w:pPr><w:pStyle w:val="Heading1"/></w:pPr><w:r><w:t>Chapter</w:t></w:r></w:p>
+                <w:p><w:r><w:t>Hello</w:t><w:tab/><w:t>world</w:t></w:r></w:p>
+                <w:tbl><w:tr><w:tc><w:p><w:r><w:t>Table value</w:t></w:r></w:p></w:tc></w:tr></w:tbl>
+                </w:body></w:document>""",
+        )
+        assertEquals(
+            listOf(DocumentBlock("Chapter", DocumentRole.HEADING), DocumentBlock("Hello\tworld"), DocumentBlock("Row 1, column 1: Table value")),
+            blocks,
+        )
+    }
+
+    @Test fun powerPointUsesPresentationOrderAndExposesSlideTitleAndAltText() {
+        val slide = """
+            <p:sld xmlns:p="urn:p" xmlns:a="urn:a"><p:spTree>
+              <p:sp><p:nvSpPr><p:ph type="title"/></p:nvSpPr><p:txBody><a:p><a:r><a:t>Overview</a:t></a:r></a:p></p:txBody></p:sp>
+              <p:sp><p:txBody><a:p><a:r><a:t>Key point</a:t></a:r></a:p></p:txBody></p:sp>
+              <p:pic><p:nvPicPr><p:cNvPr descr="Company logo"/></p:nvPicPr></p:pic>
+            </p:spTree></p:sld>"""
+        val blocks = document(
+            DocumentFormat.POWERPOINT,
+            "ppt/presentation.xml" to """<p:presentation xmlns:p="urn:p" xmlns:r="urn:r"><p:sldIdLst><p:sldId r:id="b"/><p:sldId r:id="a"/></p:sldIdLst></p:presentation>""",
+            "ppt/_rels/presentation.xml.rels" to """<Relationships><Relationship Id="a" Target="slides/slide1.xml"/><Relationship Id="b" Target="slides/slide2.xml"/></Relationships>""",
+            "ppt/slides/slide1.xml" to slide.replace("Overview", "Closing"),
+            "ppt/slides/slide2.xml" to slide,
+        )
+        assertEquals(listOf("Slide 1 of 2: Overview", "Slide 2 of 2: Closing"), blocks.filter { it.role == DocumentRole.HEADING }.map { it.text })
+        assertTrue(blocks.any { it.text == "Key point" })
+        assertTrue(blocks.any { it.text == "Image: Company logo" })
+    }
+
+    @Test fun excelReadsSheetNamesAndRealCellAddressesWithoutEvaluatingFormulas() {
+        val blocks = document(
+            DocumentFormat.EXCEL,
+            "xl/workbook.xml" to """<workbook xmlns:r="urn:r"><sheets><sheet name="Budget" r:id="r1"/></sheets></workbook>""",
+            "xl/_rels/workbook.xml.rels" to """<Relationships><Relationship Id="r1" Target="/xl/worksheets/sheet1.xml"/></Relationships>""",
+            "xl/sharedStrings.xml" to """<sst><si><r><t>Total</t></r><r><t xml:space="preserve"> due</t></r></si></sst>""",
+            "xl/worksheets/sheet1.xml" to """<worksheet><sheetData><row r="8"><c r="B8" t="s"><v>0</v></c><c r="D8"><f>SUM(D1:D7)</f><v>12</v></c><c r="F8"><f>3+4</f></c></row></sheetData></worksheet>""",
+        )
+        assertEquals(
+            listOf("Sheet: Budget", "Cell B8: Total due", "Cell D8: 12", "Cell F8: Formula 3+4. No saved result."),
+            blocks.map { it.text },
+        )
+    }
+
+    @Test fun rejectsExcessivelyDeepOfficeXml() {
+        val depth = 180
+        assertThrows(DocumentLimitException::class.java) {
+            document(DocumentFormat.WORD, "word/document.xml" to "<a>".repeat(depth) + "</a>".repeat(depth))
+        }
+    }
+}

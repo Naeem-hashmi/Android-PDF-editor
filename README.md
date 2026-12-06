@@ -70,6 +70,21 @@ Results are saved automatically to **`Documents/Pagewell/<tool folder>`**, for e
 
 **Leaving with unsaved work** (back button, gesture or arrow) asks *Discard your changes?* first.
 
+## Read documents
+
+From Files or Android's **Open with** menu, Pagewell can open TXT, Markdown, HTML,
+DOCX, PPTX, and XLSX. The reader exposes headings, paragraphs, slide titles and
+spreadsheet cells as separate TalkBack targets. **Go to section** jumps between
+headings, slides, or sheets. **Open another document** opens a new reader, and
+Android Back returns to the previous one.
+
+HTML is read offline and scripts and page resources are ignored. Office files
+are presented as readable content. Complex visual layouts, charts, and
+presentation animations can be viewed in a compatible Office app. Excel
+formulas use saved results where available. Legacy DOC, PPT, and XLS files can
+be opened with another app. Large documents are loaded with size limits and the
+reader lays out only the visible portion of the document.
+
 ## Text extraction and OCR
 
 * **Digital pages**: exact text with headings, paragraphs, positions (used for editable PowerPoint and Excel tables).

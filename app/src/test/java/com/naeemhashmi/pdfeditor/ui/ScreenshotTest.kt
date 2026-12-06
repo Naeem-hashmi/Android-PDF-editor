@@ -207,7 +207,7 @@ class ScreenshotTest {
         shootTopWindow("14_crop", waitMs = 2000) { CropDialog(vm.pages[0].image!!, vm.pages[0].corners, {}, {}) }
     }
 
-    @Test fun files() = shoot("13_files") { FilesScreen(viewModel(), { _, _ -> }, { _, _ -> }) }
+    @Test fun files() = shoot("13_files") { FilesScreen(viewModel(), {}, { _, _ -> }) }
 
 
 }

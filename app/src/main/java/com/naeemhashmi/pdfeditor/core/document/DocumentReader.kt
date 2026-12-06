@@ -1,0 +1,193 @@
+package com.naeemhashmi.pdfeditor.core.document
+
+import org.commonmark.ext.gfm.tables.TablesExtension
+import org.commonmark.parser.Parser
+import org.commonmark.renderer.html.HtmlRenderer
+import org.jsoup.Jsoup
+import org.jsoup.nodes.Element
+import org.jsoup.nodes.TextNode
+import java.io.ByteArrayOutputStream
+import java.io.InputStream
+import java.net.URI
+
+internal enum class DocumentFormat(val label: String, val mime: String, vararg val extensions: String) {
+    TEXT("Text", "text/plain", "txt", "log"),
+    MARKDOWN("Markdown", "text/markdown", "md", "markdown"),
+    HTML("HTML", "text/html", "html", "htm"),
+    WORD("Word", "application/vnd.openxmlformats-officedocument.wordprocessingml.document", "docx"),
+    POWERPOINT("PowerPoint", "application/vnd.openxmlformats-officedocument.presentationml.presentation", "pptx"),
+    EXCEL("Excel", "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet", "xlsx");
+
+    val isOffice get() = this == WORD || this == POWERPOINT || this == EXCEL
+
+    companion object {
+        fun detect(name: String, mime: String?): DocumentFormat? {
+            val ext = name.substringAfterLast('.', "").lowercase()
+            if (ext in setOf("doc", "ppt", "xls")) return null
+            return entries.firstOrNull { ext in it.extensions }
+                ?: entries.firstOrNull { it.mime == mime?.substringBefore(';')?.trim()?.lowercase() }
+        }
+    }
+}
+
+internal enum class DocumentRole { HEADING, BODY, LINK }
+
+internal data class DocumentBlock(
+    val text: String,
+    val role: DocumentRole = DocumentRole.BODY,
+    val link: String? = null,
+)
+
+internal class DocumentLimitException : IllegalArgumentException("This document is too large for the built-in reader.")
+
+internal class DocumentBlocks {
+    private val blocks = mutableListOf<DocumentBlock>()
+    private var characters = 0
+
+    fun add(text: String, role: DocumentRole = DocumentRole.BODY, link: String? = null) {
+        if (text.isBlank()) return
+        characters += text.length
+        if (characters > TEXT_LIMIT || blocks.size >= 50_000) throw DocumentLimitException()
+        // Bound text layout per item. Prefer a word boundary for very long paragraphs.
+        var start = 0
+        while (start < text.length) {
+            val limit = (start + 4096).coerceAtMost(text.length)
+            val end = if (limit == text.length) limit else {
+                val space = text.lastIndexOf(' ', limit)
+                when {
+                    space > start + 2048 -> space + 1
+                    Character.isHighSurrogate(text[limit - 1]) -> limit - 1
+                    else -> limit
+                }
+            }
+            blocks += DocumentBlock(text.substring(start, end), if (start == 0) role else DocumentRole.BODY, link)
+            start = end
+        }
+    }
+
+    fun result(): List<DocumentBlock> = blocks
+}
+
+internal const val TEXT_LIMIT = 8 * 1024 * 1024
+
+internal fun readDocumentBytes(input: InputStream, limit: Int, checkCancelled: () -> Unit): ByteArray {
+    val output = ByteArrayOutputStream()
+    val buffer = ByteArray(32 * 1024)
+    while (true) {
+        checkCancelled()
+        val size = input.read(buffer)
+        if (size < 0) return output.toByteArray()
+        if (size > limit - output.size()) throw DocumentLimitException()
+        output.write(buffer, 0, size)
+    }
+}
+
+private fun decodeText(bytes: ByteArray): String = when {
+    bytes.size >= 2 && bytes[0] == 0xff.toByte() && bytes[1] == 0xfe.toByte() ->
+        String(bytes, 2, bytes.size - 2, Charsets.UTF_16LE)
+    bytes.size >= 2 && bytes[0] == 0xfe.toByte() && bytes[1] == 0xff.toByte() ->
+        String(bytes, 2, bytes.size - 2, Charsets.UTF_16BE)
+    else -> bytes.decodeToString().removePrefix("\uFEFF")
+}
+
+internal fun readTextDocument(
+    input: InputStream,
+    format: DocumentFormat,
+    checkCancelled: () -> Unit = {},
+): List<DocumentBlock> {
+    val bytes = readDocumentBytes(input, TEXT_LIMIT, checkCancelled)
+    return when (format) {
+        DocumentFormat.TEXT -> DocumentBlocks().apply {
+            val paragraph = StringBuilder()
+            fun flush() {
+                add(paragraph.toString())
+                paragraph.clear()
+            }
+            decodeText(bytes).lineSequence().forEach { line ->
+                checkCancelled()
+                if (line.isBlank()) flush()
+                else {
+                    if (paragraph.isNotEmpty()) paragraph.append('\n')
+                    paragraph.append(line)
+                    if (paragraph.length >= 4096) flush()
+                }
+            }
+            flush()
+        }.result()
+        DocumentFormat.HTML -> htmlBlocks(Jsoup.parse(bytes.inputStream(), null, "").body(), checkCancelled)
+        DocumentFormat.MARKDOWN -> {
+            val extensions = listOf(TablesExtension.create())
+            val parser = Parser.builder().extensions(extensions).build()
+            val renderer = HtmlRenderer.builder().extensions(extensions).escapeHtml(true).build()
+            htmlBlocks(Jsoup.parse(renderer.render(parser.parse(decodeText(bytes)))).body(), checkCancelled)
+        }
+        else -> error("This format is not a text document.")
+    }
+}
+
+private fun htmlBlocks(body: Element, checkCancelled: () -> Unit): List<DocumentBlock> {
+    body.select("script,style,noscript,template,iframe,object,svg,[hidden],[aria-hidden=true]").remove()
+    val output = DocumentBlocks()
+    val pending = StringBuilder()
+    fun flush(role: DocumentRole = DocumentRole.BODY) {
+        output.add(pending.toString().trim(), role)
+        pending.clear()
+    }
+
+    fun walk(element: Element, depth: Int) {
+        checkCancelled()
+        if (depth > 128) throw DocumentLimitException()
+        when (element.normalName()) {
+            "h1", "h2", "h3", "h4", "h5", "h6" -> {
+                flush()
+                output.add(element.text(), DocumentRole.HEADING)
+            }
+            "a" -> {
+                val linkText = element.text().ifBlank { element.attr("aria-label") }
+                val address = webLink(element.attr("href"))
+                if (address == null || linkText.isBlank()) pending.append(linkText)
+                else {
+                    flush()
+                    output.add(linkText, DocumentRole.LINK, address)
+                }
+            }
+            "img" -> if (element.attr("alt").isNotBlank()) {
+                pending.append(' ').append(element.attr("alt")).append(' ')
+            }
+            "br" -> pending.append('\n')
+            "pre" -> {
+                flush()
+                output.add(element.wholeText())
+            }
+            "tr" -> {
+                flush()
+                element.children().forEachIndexed { index, cell ->
+                    if (cell.normalName() in setOf("th", "td") && cell.text().isNotBlank()) {
+                        output.add("Column ${index + 1}: ${cell.text()}")
+                    }
+                }
+            }
+            else -> {
+                val boundary = element.isBlock
+                if (boundary) flush()
+                if (element.normalName() == "li") pending.append("• ")
+                element.childNodes().forEach { child ->
+                    when (child) {
+                        is TextNode -> pending.append(child.text())
+                        is Element -> walk(child, depth + 1)
+                    }
+                }
+                if (boundary) flush()
+            }
+        }
+    }
+
+    walk(body, 0)
+    flush()
+    return output.result()
+}
+
+private fun webLink(value: String): String? {
+    val uri = runCatching { URI(value) }.getOrNull() ?: return null
+    return value.takeIf { uri.scheme?.lowercase() in setOf("https", "http") && uri.host != null && uri.userInfo == null }
+}

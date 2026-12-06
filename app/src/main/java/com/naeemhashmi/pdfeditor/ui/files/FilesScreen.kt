@@ -66,7 +66,6 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.repeatOnLifecycle
 import com.naeemhashmi.pdfeditor.core.storage.DeviceFiles
 import com.naeemhashmi.pdfeditor.core.storage.FileStore
-import com.naeemhashmi.pdfeditor.core.storage.OutputStore
 import com.naeemhashmi.pdfeditor.core.storage.SavedFile
 import com.naeemhashmi.pdfeditor.core.tasks.TaskStatus
 import com.naeemhashmi.pdfeditor.ui.AppViewModel
@@ -88,6 +87,8 @@ import com.naeemhashmi.pdfeditor.ui.common.formatDate
 import com.naeemhashmi.pdfeditor.ui.common.iconFor
 import com.naeemhashmi.pdfeditor.ui.common.openExternally
 import com.naeemhashmi.pdfeditor.ui.common.shareFiles
+import com.naeemhashmi.pdfeditor.ui.document.DocumentFile
+import com.naeemhashmi.pdfeditor.ui.document.pickedDocument
 import com.naeemhashmi.pdfeditor.ui.components.FilterGroup
 import com.naeemhashmi.pdfeditor.ui.components.FilterMenuButton
 import com.naeemhashmi.pdfeditor.ui.components.FilterOption
@@ -114,7 +115,7 @@ private fun SavedFile.matches(type: TypeFilter): Boolean {
         TypeFilter.PPT -> ext in setOf("pptx", "ppt")
         TypeFilter.EXCEL -> ext in setOf("xlsx", "xls")
         TypeFilter.IMAGE -> mimeType.startsWith("image/")
-        TypeFilter.TEXT -> ext in setOf("txt", "md")
+        TypeFilter.TEXT -> ext in setOf("txt", "log", "md", "markdown", "html", "htm")
     }
 }
 
@@ -125,7 +126,7 @@ private fun SavedFile.matches(type: TypeFilter): Boolean {
  */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-fun FilesScreen(app: AppViewModel, onOpenPdf: (Uri, String) -> Unit, onUseTool: (Tool, Uri) -> Unit) {
+internal fun FilesScreen(app: AppViewModel, onOpenDocument: (DocumentFile) -> Unit, onUseTool: (Tool, Uri) -> Unit) {
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
     val lifecycle = LocalLifecycleOwner.current.lifecycle
@@ -147,12 +148,9 @@ fun FilesScreen(app: AppViewModel, onOpenPdf: (Uri, String) -> Unit, onUseTool: 
 
     val openAny = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
         uri ?: return@rememberLauncherForActivityResult
-        val name = runCatching {
-            context.contentResolver.query(uri, arrayOf(android.provider.OpenableColumns.DISPLAY_NAME), null, null, null)?.use { c -> if (c.moveToFirst()) c.getString(0) else null }
-        }.getOrNull() ?: "document"
-        val mime = context.contentResolver.getType(uri) ?: OutputStore.guessMime(name)
-        app.recentFiles.add(uri, name, mime, 0)
-        if (FileKind.of(mime, name) == FileKind.PDF) onOpenPdf(uri, name) else openExternally(context, uri, mime)
+        val document = pickedDocument(context, uri)
+        app.recentFiles.add(uri, document.name, document.mime, 0)
+        onOpenDocument(document)
     }
 
     // Reload when the screen resumes, the source changes, or a task finishes.
@@ -178,8 +176,7 @@ fun FilesScreen(app: AppViewModel, onOpenPdf: (Uri, String) -> Unit, onUseTool: 
         }
 
     fun open(file: SavedFile) {
-        val uri = Uri.parse(file.uri)
-        if (FileKind.of(file.mimeType, file.name) == FileKind.PDF) onOpenPdf(uri, file.name) else openExternally(context, uri, file.mimeType)
+        onOpenDocument(DocumentFile(Uri.parse(file.uri), file.name, file.mimeType))
     }
 
     val filtersActive = type != TypeFilter.ALL || folder != null || sort != SortOrder.NEWEST

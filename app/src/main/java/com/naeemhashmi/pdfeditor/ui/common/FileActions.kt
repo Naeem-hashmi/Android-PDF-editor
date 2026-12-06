@@ -2,6 +2,7 @@ package com.naeemhashmi.pdfeditor.ui.common
 
 import android.content.ActivityNotFoundException
 import android.content.Context
+import android.content.ComponentName
 import android.content.Intent
 import android.net.Uri
 import android.widget.Toast
@@ -14,6 +15,7 @@ import androidx.compose.material.icons.outlined.Slideshow
 import androidx.compose.material.icons.outlined.TableChart
 import androidx.compose.material.icons.automirrored.outlined.TextSnippet
 import androidx.compose.ui.graphics.vector.ImageVector
+import com.naeemhashmi.pdfeditor.MainActivity
 import java.text.DateFormat
 import java.util.Date
 
@@ -21,7 +23,9 @@ import java.util.Date
 fun openExternally(context: Context, uri: Uri, mimeType: String) {
     val intent = Intent(Intent.ACTION_VIEW).setDataAndType(uri, mimeType).addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
     try {
-        context.startActivity(Intent.createChooser(intent, "Open with"))
+        val chooser = Intent.createChooser(intent, "Open with")
+            .putExtra(Intent.EXTRA_EXCLUDE_COMPONENTS, arrayOf(ComponentName(context, MainActivity::class.java)))
+        context.startActivity(chooser)
     } catch (e: ActivityNotFoundException) {
         Toast.makeText(context, "No app on this phone can open this file type", Toast.LENGTH_LONG).show()
     }

@@ -18,6 +18,10 @@ import androidx.core.content.ContextCompat
 import androidx.core.content.IntentCompat
 import androidx.core.content.edit
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import androidx.lifecycle.lifecycleScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 import com.naeemhashmi.pdfeditor.core.storage.OutputStore
 import com.naeemhashmi.pdfeditor.core.storage.ThemeMode
 import com.naeemhashmi.pdfeditor.core.tasks.TaskManager
@@ -75,14 +79,52 @@ class MainActivity : ComponentActivity() {
             Intent.ACTION_SEND_MULTIPLE -> IntentCompat.getParcelableArrayListExtra(intent, Intent.EXTRA_STREAM, Uri::class.java).orEmpty()
             else -> emptyList()
         }
-        if (uris.isEmpty()) return
+        if (uris.isEmpty()) {
+            if (intent.action == Intent.ACTION_SEND) openSharedText(intent)
+            return
+        }
         val names = uris.map { displayName(it) }
         val type = intent.type?.takeIf { it != "*/*" } ?: contentResolver.getType(uris.first()) ?: OutputStore.guessMime(names.first())
         uris.zip(names).forEach { (uri, name) -> appViewModel.recentFiles.add(uri, name, contentResolver.getType(uri) ?: OutputStore.guessMime(name), 0) }
         appViewModel.receive(IncomingFiles(uris, FileKind.of(type, names.first()), names))
     }
 
+    private fun openSharedText(intent: Intent) {
+        val document = sharedTextDocument(intent) ?: return
+        lifecycleScope.launch {
+            val file = try {
+                withContext(Dispatchers.IO) {
+                    appViewModel.fileStore.newTempFile(".${document.extension}")
+                        .apply { writeText(document.content) }
+                }
+            } catch (_: java.io.IOException) {
+                android.widget.Toast.makeText(this@MainActivity, "Couldn't open the shared text.", android.widget.Toast.LENGTH_LONG).show()
+                return@launch
+            }
+            val name = "Shared text.${document.extension}"
+            val uri = Uri.fromFile(file)
+            appViewModel.receive(IncomingFiles(listOf(uri), FileKind.of(document.mime, name), listOf(name)))
+        }
+    }
+
     private fun displayName(uri: Uri): String = runCatching {
         contentResolver.query(uri, arrayOf(OpenableColumns.DISPLAY_NAME), null, null, null)?.use { c -> if (c.moveToFirst()) c.getString(0) else null }
     }.getOrNull() ?: uri.lastPathSegment ?: "Document"
+}
+
+internal data class SharedTextDocument(val content: String, val extension: String, val mime: String)
+
+internal fun sharedTextDocument(intent: Intent): SharedTextDocument? {
+    val mime = intent.type?.substringBefore(';')
+    if (mime == "text/html") {
+        intent.getStringExtra(Intent.EXTRA_HTML_TEXT)?.takeIf { it.isNotBlank() }?.let {
+            return SharedTextDocument(it, "html", "text/html")
+        }
+    }
+    val text = intent.getCharSequenceExtra(Intent.EXTRA_TEXT)?.toString()?.takeIf { it.isNotBlank() } ?: return null
+    return when (mime) {
+        "text/markdown" -> SharedTextDocument(text, "md", "text/markdown")
+        "text/plain", "text/html" -> SharedTextDocument(text, "txt", "text/plain")
+        else -> null
+    }
 }

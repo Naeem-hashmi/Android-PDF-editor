@@ -54,7 +54,7 @@ internal class XNode(val name: String, val attrs: Map<String, String>) {
     }
 
     companion object {
-        fun parse(input: InputStream): XNode {
+        fun parse(input: InputStream, onStartTag: (Int) -> Unit = {}): XNode {
             val parser = Xml.newPullParser()
             parser.setFeature(XmlPullParser.FEATURE_PROCESS_NAMESPACES, false)
             parser.setInput(input, null)
@@ -63,6 +63,7 @@ internal class XNode(val name: String, val attrs: Map<String, String>) {
             while (true) {
                 when (parser.next()) {
                     XmlPullParser.START_TAG -> {
+                        onStartTag(stack.size)
                         val attrs = (0 until parser.attributeCount).associate { parser.getAttributeName(it) to parser.getAttributeValue(it) }
                         val node = XNode(parser.name, attrs)
                         stack.last().children += node
@@ -248,7 +249,7 @@ private fun ZipFile.rels(partPath: String): Map<String, String> {
     }
 }
 
-private fun resolvePath(dir: String, target: String): String {
+internal fun resolvePath(dir: String, target: String): String {
     if (target.startsWith("/")) return target.drop(1)
     val parts = (if (dir.isEmpty()) emptyList() else dir.split('/')).toMutableList()
     for (p in target.split('/')) when (p) { ".." -> if (parts.isNotEmpty()) parts.removeAt(parts.lastIndex); ".", "" -> Unit; else -> parts += p }

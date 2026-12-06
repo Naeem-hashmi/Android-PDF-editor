@@ -78,10 +78,11 @@ every release. Update `docs/RELEASE_NOTES.md`, then tag the tested commit
 an unsigned, updater-enabled APK in a job that has no release key. After the
 reviewer verifies the tagged commit and approves the signing job, Actions signs
 that APK using the saved environment secrets. It verifies the signing
-certificate, package, tag, and bundled OCR, then creates a release draft with
-`pagewell-universal.apk` and `pagewell-update.json`. Review the draft and publish
-it when ready. Later release jobs reuse the saved key. Restrict changes to the
-release workflow and protect the account of the reviewer.
+certificate, package, tag, and bundled OCR, then publishes the GitHub release
+with `pagewell-universal.apk` and `pagewell-update.json` attached. The signing job
+approval authorizes publishing that version. Later release jobs reuse the saved
+key. Restrict changes to the release workflow and protect the account of the
+reviewer.
 
 The updater requires a public release endpoint. People signed into a private
 repository can download its release assets manually.

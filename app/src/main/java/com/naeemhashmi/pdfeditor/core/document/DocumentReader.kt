@@ -8,6 +8,7 @@ import org.jsoup.nodes.Element
 import org.jsoup.nodes.TextNode
 import java.io.ByteArrayOutputStream
 import java.io.InputStream
+import java.io.OutputStream
 import java.net.URI
 
 internal enum class DocumentFormat(val label: String, val mime: String, vararg val extensions: String) {
@@ -215,4 +216,12 @@ private fun htmlBlocks(body: Element, checkCancelled: () -> Unit): List<Document
 private fun webLink(value: String): String? {
     val uri = runCatching { URI(value) }.getOrNull() ?: return null
     return value.takeIf { uri.scheme?.lowercase() in setOf("https", "http") && uri.host != null && uri.userInfo == null }
+}
+
+/** The UTF-8 BOM takes precedence over legacy HTML charset declarations without rewriting source. */
+internal fun writeDocumentSource(output: OutputStream, source: String, format: DocumentFormat) {
+    output.bufferedWriter(Charsets.UTF_8).use { writer ->
+        if (format == DocumentFormat.HTML) writer.write("\uFEFF")
+        writer.write(source)
+    }
 }

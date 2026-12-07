@@ -32,6 +32,15 @@ class DocumentReaderTest {
         assertNull(DocumentFormat.detect("legacy.xls", "application/vnd.ms-excel"))
     }
 
+    @Test fun savingHtmlWithLegacyCharsetPreservesUnicodeWhenOpenedAgain() {
+        val source = """<meta charset="windows-1256"><h1>اردو دستاویز</h1><p>Updated text</p>"""
+        val output = java.io.ByteArrayOutputStream()
+        writeDocumentSource(output, source, DocumentFormat.HTML)
+        val loaded = readDocumentSource(output.toByteArray().inputStream(), DocumentFormat.HTML) {}
+        assertEquals(source, loaded)
+        assertEquals("اردو دستاویز", parseDocumentSource(loaded, DocumentFormat.HTML).first().text)
+    }
+
     @Test fun sourceEditsProduceUpdatedMarkdownPreview() {
         val source = readDocumentSource("# Original".byteInputStream(), DocumentFormat.MARKDOWN) {}
         val edited = source.replace("Original", "Updated")

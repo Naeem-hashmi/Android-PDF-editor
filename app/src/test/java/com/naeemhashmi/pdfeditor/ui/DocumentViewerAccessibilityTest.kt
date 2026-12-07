@@ -66,6 +66,14 @@ class DocumentViewerAccessibilityTest {
         compose.onNodeWithText("Reading page 1 of 2").assertExists()
     }
 
+    @Test fun sharedCodeTextKeepsItsFormatForTheSourceEditor() {
+        for ((mime, extension) in listOf("application/json" to "json", "text/css" to "css", "text/javascript" to "js", "application/javascript" to "js", "TEXT/JAVASCRIPT ; charset=UTF-8" to "js")) {
+            val incoming = Intent(Intent.ACTION_SEND).setType(mime).putExtra(Intent.EXTRA_TEXT, "source content")
+            assertEquals(extension, sharedTextDocument(incoming)?.extension)
+            assertEquals("source content", sharedTextDocument(incoming)?.content)
+        }
+    }
+
     @Test fun AndroidTextSharesPreservePlainTextAndPreferExplicitHtml() {
         val plain = Intent(Intent.ACTION_SEND).setType("text/html").putExtra(Intent.EXTRA_TEXT, "2 < 3")
         assertEquals("txt", sharedTextDocument(plain)?.extension)

@@ -31,8 +31,8 @@ android {
         applicationId = "com.naeemhashmi.pdfeditor"
         minSdk = 29
         targetSdk = 36
-        versionCode = 16
-        versionName = "0.16.0"
+        versionCode = 17
+        versionName = "0.16.1"
         val notes = rootProject.file("docs/RELEASE_NOTES.md").readText()
             .replace("\\", "\\\\").replace("\"", "\\\"").replace("\r", "").replace("\n", "\\n")
         buildConfigField("String", "WHATS_NEW", "\"${notes}\"")

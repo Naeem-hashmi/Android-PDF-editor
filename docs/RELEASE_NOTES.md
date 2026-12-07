@@ -11,3 +11,4 @@
 • Read large documents as logical reading pages, with whole-page and paragraph reading modes.
 • Offline Urdu and English OCR remains bundled.
 • Smaller APK downloads through lossless model and native-library compression. Newer updaters select the APK for your device processor.
+• Preserve Urdu and other Unicode text when saving legacy-charset HTML. Shared JSON, CSS, and JavaScript text opens in its matching editor.

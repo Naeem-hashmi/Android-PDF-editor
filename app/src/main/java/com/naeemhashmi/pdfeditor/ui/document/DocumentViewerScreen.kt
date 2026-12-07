@@ -73,6 +73,7 @@ import com.naeemhashmi.pdfeditor.core.document.DocumentFormat
 import com.naeemhashmi.pdfeditor.core.document.DocumentLimitException
 import com.naeemhashmi.pdfeditor.core.document.DocumentRole
 import com.naeemhashmi.pdfeditor.core.document.readOfficeDocument
+import com.naeemhashmi.pdfeditor.core.document.writeDocumentSource
 import com.naeemhashmi.pdfeditor.core.document.readDocumentSource
 import com.naeemhashmi.pdfeditor.core.document.parseDocumentSource
 import com.naeemhashmi.pdfeditor.ui.common.CopyDocumentDialog
@@ -144,7 +145,7 @@ internal fun DocumentViewerScreen(
                 try {
                     withContext(Dispatchers.IO) {
                         val output = context.contentResolver.openOutputStream(uri, "wt") ?: throw IOException("File is unavailable")
-                        output.bufferedWriter(Charsets.UTF_8).use { it.write(snapshot) }
+                        writeDocumentSource(output, snapshot, format)
                     }
                     savedSource = snapshot
                     message = "Document copy saved."

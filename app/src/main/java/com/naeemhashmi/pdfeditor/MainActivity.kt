@@ -115,7 +115,7 @@ class MainActivity : ComponentActivity() {
 internal data class SharedTextDocument(val content: String, val extension: String, val mime: String)
 
 internal fun sharedTextDocument(intent: Intent): SharedTextDocument? {
-    val mime = intent.type?.substringBefore(';')
+    val mime = intent.type?.substringBefore(';')?.trim()?.lowercase()
     if (mime == "text/html") {
         intent.getStringExtra(Intent.EXTRA_HTML_TEXT)?.takeIf { it.isNotBlank() }?.let {
             return SharedTextDocument(it, "html", "text/html")
@@ -124,6 +124,9 @@ internal fun sharedTextDocument(intent: Intent): SharedTextDocument? {
     val text = intent.getCharSequenceExtra(Intent.EXTRA_TEXT)?.toString()?.takeIf { it.isNotBlank() } ?: return null
     return when (mime) {
         "text/markdown" -> SharedTextDocument(text, "md", "text/markdown")
+        "application/json" -> SharedTextDocument(text, "json", "application/json")
+        "text/css" -> SharedTextDocument(text, "css", "text/css")
+        "text/javascript", "application/javascript" -> SharedTextDocument(text, "js", "text/javascript")
         "text/plain", "text/html" -> SharedTextDocument(text, "txt", "text/plain")
         else -> null
     }

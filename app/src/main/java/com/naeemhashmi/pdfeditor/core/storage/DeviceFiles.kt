@@ -25,7 +25,7 @@ object DeviceFiles {
         "application/vnd.openxmlformats-officedocument.wordprocessingml.document",
         "application/vnd.openxmlformats-officedocument.presentationml.presentation",
         "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
-        "application/msword", "application/vnd.ms-powerpoint", "application/vnd.ms-excel", "text/plain", "text/markdown", "text/html",
+        "application/msword", "application/vnd.ms-powerpoint", "application/vnd.ms-excel", "text/plain", "text/markdown", "text/html", "application/json", "text/css", "text/javascript", "application/javascript",
     )
 
     suspend fun listDocuments(context: Context): List<SavedFile> = withContext(Dispatchers.IO) {

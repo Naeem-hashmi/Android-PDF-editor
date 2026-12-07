@@ -1,10 +1,6 @@
 package com.naeemhashmi.pdfeditor.ui.reader
 
-import android.content.ClipData
-import android.content.ClipboardManager
-import android.content.Context
 import androidx.compose.foundation.layout.Arrangement
-import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.WindowInsetsSides
 import androidx.compose.foundation.layout.imePadding
@@ -23,12 +19,14 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.KeyboardArrowLeft
 import androidx.compose.material.icons.automirrored.filled.KeyboardArrowRight
 import androidx.compose.material.icons.outlined.ContentCopy
+import androidx.compose.material.icons.outlined.Search
+import androidx.compose.material.icons.outlined.Subject
+import androidx.compose.material.icons.outlined.Article
 import androidx.compose.material.icons.outlined.Save
 import androidx.compose.material.icons.outlined.Share
 import androidx.compose.material.icons.outlined.TextDecrease
 import androidx.compose.material.icons.outlined.TextIncrease
 import androidx.compose.material3.CircularProgressIndicator
-import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.FilledTonalButton
 import androidx.compose.material3.Icon
@@ -40,6 +38,8 @@ import androidx.compose.material3.SegmentedButton
 import androidx.compose.material3.SegmentedButtonDefaults
 import androidx.compose.material3.SingleChoiceSegmentedButtonRow
 import androidx.compose.material3.Text
+import androidx.compose.material3.FilledTonalIconButton
+import androidx.compose.ui.semantics.stateDescription
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.key
@@ -78,12 +78,16 @@ import com.naeemhashmi.pdfeditor.core.text.ExtractedPage
 import com.naeemhashmi.pdfeditor.core.text.TextBlock
 import com.naeemhashmi.pdfeditor.core.text.TextSource
 import com.naeemhashmi.pdfeditor.ui.AppViewModel
+import com.naeemhashmi.pdfeditor.ui.common.ActionDialog
+import com.naeemhashmi.pdfeditor.ui.common.CopyDocumentDialog
+import com.naeemhashmi.pdfeditor.ui.common.FindTextDialog
+import com.naeemhashmi.pdfeditor.ui.common.findTextMatches
 import com.naeemhashmi.pdfeditor.ui.common.shareText
 import com.naeemhashmi.pdfeditor.ui.components.ToolScaffold
-import com.naeemhashmi.pdfeditor.ui.components.ChoiceChips
-import com.naeemhashmi.pdfeditor.ui.components.rememberAnnouncer
 import com.naeemhashmi.pdfeditor.ui.toUserMessage
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.currentCoroutineContext
+import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
@@ -117,7 +121,6 @@ private fun annotated(blocks: List<TextBlock>, highlight: Color): AnnotatedStrin
 fun ReaderScreen(app: AppViewModel, taskId: String, onBack: () -> Unit) {
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
-    val announce = rememberAnnouncer()
     val tasks by app.taskList.collectAsStateWithLifecycle()
     val readingMode by app.settings.readingMode.collectAsStateWithLifecycle()
     val task = tasks.firstOrNull { it.id == taskId }
@@ -128,6 +131,8 @@ fun ReaderScreen(app: AppViewModel, taskId: String, onBack: () -> Unit) {
     var editing by rememberSaveable { mutableStateOf(false) }
     var fontSize by rememberSaveable { mutableFloatStateOf(18f) }
     var saveMenu by remember { mutableStateOf(false) }
+    var showCopy by remember { mutableStateOf(false) }
+    var showFind by remember { mutableStateOf(false) }
     var shareMenu by remember { mutableStateOf(false) }
     var message by remember { mutableStateOf<String?>(null) }
     val running = task?.status?.isActive == true
@@ -154,7 +159,6 @@ fun ReaderScreen(app: AppViewModel, taskId: String, onBack: () -> Unit) {
     fun go(to: Int) {
         commitEdit()
         index = to.coerceIn(0, (total - 1).coerceAtLeast(0))
-        announce("Page ${index + 1} of $total")
     }
 
     fun save(format: TextFormat) {
@@ -181,34 +185,67 @@ fun ReaderScreen(app: AppViewModel, taskId: String, onBack: () -> Unit) {
         }
     }
 
+    if (showCopy) CopyDocumentDialog(
+        loadText = { withContext(Dispatchers.IO) { store.document().pages.joinToString("\n\n") { it.text } } },
+        onClose = { showCopy = false },
+    )
+    if (showFind) FindTextDialog(
+        onClose = { showFind = false },
+        search = { query ->
+            withContext(Dispatchers.IO) {
+                val job = currentCoroutineContext()
+                findTextMatches(store.document().pages.asSequence().map { it.index to it.text }, query) { job.ensureActive() }
+            }
+        },
+        onPick = { showFind = false; go(it) },
+    )
+    if (shareMenu) ActionDialog("Share text", onClose = { shareMenu = false }) {
+        DropdownMenuItem(text = { Text("Share this page") }, enabled = page != null, onClick = {
+            shareMenu = false
+            shareText(context, pageText(), "Page ${index + 1}")
+        })
+        DropdownMenuItem(text = { Text("Share all ready pages") }, onClick = {
+            shareMenu = false
+            commitEdit()
+            scope.launch {
+                val text = withContext(Dispatchers.IO) { store.document().pages.joinToString("\n\n") { it.text } }
+                shareText(context, text, task?.spec?.title ?: "Text")
+            }
+        })
+    }
+    if (saveMenu) ActionDialog("Save as", onClose = { saveMenu = false }) {
+        DropdownMenuItem(text = { Text("Text (.txt)") }, onClick = { saveMenu = false; save(TextFormat.TXT) })
+        DropdownMenuItem(text = { Text("Word (.docx)") }, onClick = { saveMenu = false; save(TextFormat.DOCX) })
+        DropdownMenuItem(text = { Text("Markdown (.md)") }, onClick = { saveMenu = false; save(TextFormat.MD) })
+    }
+
     ToolScaffold(
         title = task?.spec?.title ?: "Read text",
         onBack = { commitEdit(); onBack() },
         message = message,
         onMessageShown = { message = null },
         actions = {
-            IconButton(onClick = { copy(context, pageText()); announce("Page text copied") }, enabled = page != null) { Icon(Icons.Outlined.ContentCopy, "Copy page text") }
-            Box {
-                IconButton(onClick = { shareMenu = true }, enabled = ready > 0) { Icon(Icons.Outlined.Share, "Share text") }
-                DropdownMenu(shareMenu, { shareMenu = false }) {
-                    DropdownMenuItem(text = { Text("Share this page") }, onClick = { shareMenu = false; shareText(context, pageText(), "Page ${index + 1}") })
-                    DropdownMenuItem(text = { Text("Share all ready pages") }, onClick = {
-                        shareMenu = false; commitEdit()
-                        shareText(context, store.document().pages.joinToString("\n\n") { it.text }, task?.spec?.title ?: "Text")
-                    })
-                }
+            IconButton(onClick = { commitEdit(); showFind = true }, enabled = ready > 0) {
+                Icon(Icons.Outlined.Search, "Find in text")
             }
-            Box {
-                IconButton(onClick = { saveMenu = true }, enabled = ready > 0) { Icon(Icons.Outlined.Save, "Save as") }
-                DropdownMenu(saveMenu, { saveMenu = false }) {
-                    DropdownMenuItem(text = { Text("Save as text (.txt)") }, onClick = { saveMenu = false; save(TextFormat.TXT) })
-                    DropdownMenuItem(text = { Text("Save as Word (.docx)") }, onClick = { saveMenu = false; save(TextFormat.DOCX) })
-                    DropdownMenuItem(text = { Text("Save as Markdown (.md)") }, onClick = { saveMenu = false; save(TextFormat.MD) })
-                }
+            IconButton(onClick = { commitEdit(); showCopy = true }, enabled = ready > 0) {
+                Icon(Icons.Outlined.ContentCopy, "Select and copy text")
             }
+            IconButton(onClick = { shareMenu = true }, enabled = ready > 0) { Icon(Icons.Outlined.Share, "Share text") }
+            IconButton(onClick = { saveMenu = true }, enabled = ready > 0) { Icon(Icons.Outlined.Save, "Save as") }
         },
         bottomBar = {
-            ReaderPageNavigation(index, total, onPage = ::go)
+            ReaderPageNavigation(
+                index,
+                total,
+                mode = readingMode.takeUnless { editing },
+                onToggle = {
+                    app.settings.setReadingMode(
+                        if (readingMode == ReadingMode.FULL_PAGE) ReadingMode.PARAGRAPHS else ReadingMode.FULL_PAGE,
+                    )
+                },
+                onPage = ::go,
+            )
         },
     ) { padding ->
         Column(Modifier.fillMaxSize().padding(padding).padding(horizontal = 16.dp)) {
@@ -247,7 +284,6 @@ fun ReaderScreen(app: AppViewModel, taskId: String, onBack: () -> Unit) {
                         modifier = Modifier.fillMaxWidth().padding(vertical = 8.dp).weight(1f),
                     )
                 } else {
-                    ChoiceChips("Read page as", ReadingMode.entries, readingMode, app.settings::setReadingMode) { it.label }
                     key(taskId, index, readingMode) {
                         ReaderPageContent(page, store.edited(index), readingMode, fontSize, Modifier.weight(1f))
                     }
@@ -262,6 +298,8 @@ internal fun ReaderPageNavigation(
     index: Int,
     total: Int,
     insets: WindowInsets = WindowInsets.safeDrawing,
+    mode: ReadingMode? = null,
+    onToggle: () -> Unit = {},
     onPage: (Int) -> Unit,
 ) {
     Column(
@@ -276,13 +314,24 @@ internal fun ReaderPageNavigation(
             style = MaterialTheme.typography.titleSmall,
             modifier = Modifier.semantics { liveRegion = LiveRegionMode.Polite },
         )
-        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
             FilledTonalButton(onClick = { onPage(index - 1) }, enabled = index > 0, modifier = Modifier.weight(1f)) {
                 Icon(Icons.AutoMirrored.Filled.KeyboardArrowLeft, null)
-                Text("Previous")
+                Text("Previous", maxLines = 1)
+            }
+            if (mode != null) {
+                FilledTonalIconButton(
+                    onClick = onToggle,
+                    modifier = Modifier.semantics { stateDescription = mode.label },
+                ) {
+                    Icon(
+                        if (mode == ReadingMode.FULL_PAGE) Icons.Outlined.Article else Icons.Outlined.Subject,
+                        "Reading mode",
+                    )
+                }
             }
             FilledTonalButton(onClick = { onPage(index + 1) }, enabled = index < total - 1, modifier = Modifier.weight(1f)) {
-                Text("Next")
+                Text("Next", maxLines = 1)
                 Icon(Icons.AutoMirrored.Filled.KeyboardArrowRight, null)
             }
         }
@@ -322,8 +371,4 @@ internal fun ReaderPageContent(
             }
         }
     }
-}
-
-private fun copy(context: Context, text: String) {
-    context.getSystemService(ClipboardManager::class.java).setPrimaryClip(ClipData.newPlainText("Page text", text))
 }

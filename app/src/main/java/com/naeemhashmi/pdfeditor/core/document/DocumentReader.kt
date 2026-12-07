@@ -14,6 +14,9 @@ internal enum class DocumentFormat(val label: String, val mime: String, vararg v
     TEXT("Text", "text/plain", "txt", "log"),
     MARKDOWN("Markdown", "text/markdown", "md", "markdown"),
     HTML("HTML", "text/html", "html", "htm"),
+    JSON("JSON", "application/json", "json", "jsonc"),
+    CSS("CSS", "text/css", "css"),
+    JAVASCRIPT("JavaScript", "text/javascript", "js", "mjs", "cjs"),
     WORD("Word", "application/vnd.openxmlformats-officedocument.wordprocessingml.document", "docx"),
     POWERPOINT("PowerPoint", "application/vnd.openxmlformats-officedocument.presentationml.presentation", "pptx"),
     EXCEL("Excel", "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet", "xlsx");
@@ -25,7 +28,10 @@ internal enum class DocumentFormat(val label: String, val mime: String, vararg v
             val ext = name.substringAfterLast('.', "").lowercase()
             if (ext in setOf("doc", "ppt", "xls")) return null
             return entries.firstOrNull { ext in it.extensions }
-                ?: entries.firstOrNull { it.mime == mime?.substringBefore(';')?.trim()?.lowercase() }
+                ?: when (val type = mime?.substringBefore(';')?.trim()?.lowercase()) {
+                    "application/javascript" -> JAVASCRIPT
+                    else -> entries.firstOrNull { it.mime == type }
+                }
         }
     }
 }
@@ -95,15 +101,34 @@ internal fun readTextDocument(
     format: DocumentFormat,
     checkCancelled: () -> Unit = {},
 ): List<DocumentBlock> {
+    return parseDocumentSource(readDocumentSource(input, format, checkCancelled), format, checkCancelled)
+}
+
+internal fun readDocumentSource(input: InputStream, format: DocumentFormat, checkCancelled: () -> Unit): String {
     val bytes = readDocumentBytes(input, TEXT_LIMIT, checkCancelled)
+    if (format == DocumentFormat.HTML && bytes.isNotEmpty() &&
+        !(bytes.size >= 2 && (bytes[0] == 0xff.toByte() || bytes[0] == 0xfe.toByte()))
+    ) {
+        val charset = Jsoup.parse(bytes.inputStream(), null, "").charset()
+        return String(bytes, charset).removePrefix("\uFEFF")
+    }
+    return decodeText(bytes)
+}
+
+internal fun parseDocumentSource(
+    source: String,
+    format: DocumentFormat,
+    checkCancelled: () -> Unit = {},
+): List<DocumentBlock> {
+    if (source.length > TEXT_LIMIT) throw DocumentLimitException()
     return when (format) {
-        DocumentFormat.TEXT -> DocumentBlocks().apply {
+        DocumentFormat.TEXT, DocumentFormat.JSON, DocumentFormat.CSS, DocumentFormat.JAVASCRIPT -> DocumentBlocks().apply {
             val paragraph = StringBuilder()
             fun flush() {
                 add(paragraph.toString())
                 paragraph.clear()
             }
-            decodeText(bytes).lineSequence().forEach { line ->
+            source.lineSequence().forEach { line ->
                 checkCancelled()
                 if (line.isBlank()) flush()
                 else {
@@ -114,12 +139,12 @@ internal fun readTextDocument(
             }
             flush()
         }.result()
-        DocumentFormat.HTML -> htmlBlocks(Jsoup.parse(bytes.inputStream(), null, "").body(), checkCancelled)
+        DocumentFormat.HTML -> htmlBlocks(Jsoup.parse(source).body(), checkCancelled)
         DocumentFormat.MARKDOWN -> {
             val extensions = listOf(TablesExtension.create())
             val parser = Parser.builder().extensions(extensions).build()
             val renderer = HtmlRenderer.builder().extensions(extensions).escapeHtml(true).build()
-            htmlBlocks(Jsoup.parse(renderer.render(parser.parse(decodeText(bytes)))).body(), checkCancelled)
+            htmlBlocks(Jsoup.parse(renderer.render(parser.parse(source))).body(), checkCancelled)
         }
         else -> error("This format is not a text document.")
     }

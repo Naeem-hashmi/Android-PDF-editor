@@ -102,12 +102,12 @@ internal fun ApkUpdateDialog() {
 
     AlertDialog(
         onDismissRequest = { if (!downloading) dismissedVersion = available.versionCode },
-        title = { Text("Pagewell ${available.versionName} available") },
+        title = { Text("Update Pagewell to ${available.versionName}") },
         text = {
             val message = error ?: when {
                 downloading -> "Downloading and verifying Pagewell ${available.versionName}."
                 apk != null -> "Update verified. If Android asks you to allow installs from Pagewell, enable that permission. Android will then show its installation confirmation."
-                else -> "Pagewell ${available.versionName} is available. Download it from GitHub, then confirm the update in Android."
+                else -> "Hello! A new version of Pagewell is ready. Download it now and confirm the installation when Android asks."
             }
             Column(Modifier.heightIn(max = 360.dp).verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(12.dp)) {
                 Text(message, Modifier.semantics { liveRegion = LiveRegionMode.Polite })

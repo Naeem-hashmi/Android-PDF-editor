@@ -31,8 +31,8 @@ android {
         applicationId = "com.naeemhashmi.pdfeditor"
         minSdk = 29
         targetSdk = 36
-        versionCode = 14
-        versionName = "0.14.0"
+        versionCode = 15
+        versionName = "0.15.0"
         buildConfigField("boolean", "GITHUB_APK_UPDATES", githubApkUpdates.toString())
         buildConfigField("String", "GITHUB_UPDATES_REPOSITORY", "\"$updatesRepository\"")
     }

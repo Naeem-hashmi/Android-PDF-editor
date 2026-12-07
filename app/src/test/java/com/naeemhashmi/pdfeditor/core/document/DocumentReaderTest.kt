@@ -14,6 +14,9 @@ class DocumentReaderTest {
     @Test fun recognizesEachSupportedFormatAndLeavesLegacyOfficeToOtherApps() {
         val cases = mapOf(
             "file.txt" to DocumentFormat.TEXT,
+            "file.json" to DocumentFormat.JSON,
+            "file.css" to DocumentFormat.CSS,
+            "file.js" to DocumentFormat.JAVASCRIPT,
             "file.markdown" to DocumentFormat.MARKDOWN,
             "file.HTML" to DocumentFormat.HTML,
             "file.docx" to DocumentFormat.WORD,
@@ -27,6 +30,15 @@ class DocumentReaderTest {
         assertNull(DocumentFormat.detect("legacy.doc", "text/plain"))
         assertNull(DocumentFormat.detect("legacy.ppt", "application/vnd.ms-powerpoint"))
         assertNull(DocumentFormat.detect("legacy.xls", "application/vnd.ms-excel"))
+    }
+
+    @Test fun sourceEditsProduceUpdatedMarkdownPreview() {
+        val source = readDocumentSource("# Original".byteInputStream(), DocumentFormat.MARKDOWN) {}
+        val edited = source.replace("Original", "Updated")
+        val blocks = parseDocumentSource(edited, DocumentFormat.MARKDOWN)
+        assertEquals("Updated", blocks.single().text)
+        assertEquals(DocumentRole.HEADING, blocks.single().role)
+        assertEquals(DocumentFormat.JAVASCRIPT, DocumentFormat.detect("code", "application/javascript"))
     }
 
     @Test fun textSupportsUtf16ParagraphsAndBoundsLongFocusTargets() {

@@ -30,16 +30,13 @@ import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.outlined.MoreVert
-import androidx.compose.material.icons.outlined.Add
 import com.naeemhashmi.pdfeditor.ui.common.AddPagesAction
-import com.naeemhashmi.pdfeditor.ui.theme.LocalCtaColors
-import androidx.compose.material3.ExtendedFloatingActionButton
-import com.naeemhashmi.pdfeditor.ui.common.AddPagesMenuItems
+import com.naeemhashmi.pdfeditor.ui.common.ActionDialog
+import com.naeemhashmi.pdfeditor.ui.common.AddPagesButton
 import androidx.compose.material.icons.outlined.Search
 import androidx.compose.material.icons.outlined.Share
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.CircularProgressIndicator
-import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
@@ -199,7 +196,6 @@ fun ViewerScreen(
     val scope = rememberCoroutineScope()
     val listState = rememberLazyListState()
     var menu by remember { mutableStateOf(false) }
-    var addMenu by remember { mutableStateOf(false) }
     var showSearch by remember { mutableStateOf(false) }
     var goTo by remember { mutableStateOf(false) }
     var renaming by remember { mutableStateOf(false) }
@@ -219,7 +215,7 @@ fun ViewerScreen(
                 IconButton(onClick = { vm.uriValue?.let { shareFiles(context, listOf(it), listOf("application/pdf")) } }) { Icon(Icons.Outlined.Share, "Share") }
                 Box {
                     IconButton(onClick = { menu = true }) { Icon(Icons.Outlined.MoreVert, "More options") }
-                    DropdownMenu(menu, { menu = false }) {
+                    if (menu) ActionDialog("PDF options", onClose = { menu = false }) {
                         DropdownMenuItem(text = { Text("Use a tool…") }, onClick = { menu = false; tools = true })
                         DropdownMenuItem(text = { Text("Read text page by page") }, onClick = { menu = false; vm.workingFile?.let { onReadText(it, vm.name) } })
                         DropdownMenuItem(text = { Text("Go to page…") }, onClick = { menu = false; goTo = true })
@@ -231,18 +227,8 @@ fun ViewerScreen(
         },
         // Always at hand while reading: add scanned pages, photos, another PDF or a blank page.
         floatingActionButton = {
-            if (renderer != null) Box {
-                val cta = LocalCtaColors.current
-                ExtendedFloatingActionButton(
-                    onClick = { addMenu = true },
-                    icon = { Icon(Icons.Outlined.Add, null) },
-                    text = { Text("Add pages") },
-                    containerColor = cta?.container ?: MaterialTheme.colorScheme.primaryContainer,
-                    contentColor = cta?.content ?: MaterialTheme.colorScheme.onPrimaryContainer,
-                )
-                DropdownMenu(addMenu, { addMenu = false }) {
-                    AddPagesMenuItems { action -> addMenu = false; vm.workingFile?.let { onAddPages(action, it) } }
-                }
+            if (renderer != null) AddPagesButton { action ->
+                vm.workingFile?.let { onAddPages(action, it) }
             }
         },
     ) { padding ->

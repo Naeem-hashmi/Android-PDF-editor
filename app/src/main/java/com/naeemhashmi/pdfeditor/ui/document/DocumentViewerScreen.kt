@@ -8,6 +8,14 @@ import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.WindowInsetsSides
+import androidx.compose.foundation.layout.only
+import androidx.compose.foundation.layout.safeDrawing
+import androidx.compose.foundation.layout.windowInsetsPadding
+import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
@@ -16,6 +24,9 @@ import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.outlined.FolderOpen
+import androidx.compose.material.icons.outlined.ContentCopy
+import androidx.compose.material.icons.outlined.Search
+import androidx.compose.material.icons.outlined.Save
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.Icon
@@ -23,6 +34,10 @@ import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
+import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.SegmentedButton
+import androidx.compose.material3.SegmentedButtonDefaults
+import androidx.compose.material3.SingleChoiceSegmentedButtonRow
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -31,6 +46,7 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalUriHandler
 import androidx.compose.ui.semantics.LiveRegionMode
@@ -43,7 +59,11 @@ import com.naeemhashmi.pdfeditor.core.document.DocumentFormat
 import com.naeemhashmi.pdfeditor.core.document.DocumentLimitException
 import com.naeemhashmi.pdfeditor.core.document.DocumentRole
 import com.naeemhashmi.pdfeditor.core.document.readOfficeDocument
-import com.naeemhashmi.pdfeditor.core.document.readTextDocument
+import com.naeemhashmi.pdfeditor.core.document.readDocumentSource
+import com.naeemhashmi.pdfeditor.core.document.parseDocumentSource
+import com.naeemhashmi.pdfeditor.ui.common.CopyDocumentDialog
+import com.naeemhashmi.pdfeditor.ui.common.FindTextDialog
+import com.naeemhashmi.pdfeditor.ui.common.findTextMatches
 import com.naeemhashmi.pdfeditor.core.storage.OutputStore
 import com.naeemhashmi.pdfeditor.ui.common.openExternally
 import com.naeemhashmi.pdfeditor.ui.components.ToolScaffold
@@ -83,15 +103,56 @@ internal fun DocumentViewerScreen(
 ) {
     val context = LocalContext.current
     var content by remember(file) { mutableStateOf<List<DocumentBlock>?>(null) }
+    val scope = rememberCoroutineScope()
+    var savedSource by remember(file) { mutableStateOf<String?>(null) }
+    var source by remember(file) { mutableStateOf<String?>(null) }
+    var editing by remember(file) { mutableStateOf(false) }
+    var showCopy by remember(file) { mutableStateOf(false) }
+    var askOpen by remember(file) { mutableStateOf(false) }
+    var saving by remember(file) { mutableStateOf(false) }
+    val hasChanges = source != savedSource
+    val editable = source?.length?.let { it <= 256_000 } == true
     var error by remember(file) { mutableStateOf<String?>(null) }
     var message by remember { mutableStateOf<String?>(null) }
     val picker = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
         uri?.let { onOpenAnother(pickedDocument(context, it)) }
     }
 
+    val savePicker = rememberLauncherForActivityResult(ActivityResultContracts.CreateDocument(format.mime)) { uri ->
+        val snapshot = source
+        if (uri != null && snapshot != null) {
+            saving = true
+            scope.launch {
+                try {
+                    withContext(Dispatchers.IO) {
+                        val output = context.contentResolver.openOutputStream(uri, "wt") ?: throw IOException("File is unavailable")
+                        output.bufferedWriter(Charsets.UTF_8).use { it.write(snapshot) }
+                    }
+                    savedSource = snapshot
+                    message = "Document copy saved."
+                } catch (cancelled: CancellationException) {
+                    throw cancelled
+                } catch (_: Exception) {
+                    message = "Couldn't save this document. Choose a different location and try again."
+                } finally {
+                    saving = false
+                }
+            }
+        }
+    }
+
     LaunchedEffect(file, format) {
         try {
-            content = loadDocument(context, file, format)
+            if (format.isOffice) content = loadOfficeDocument(context, file, format)
+            else {
+                val loaded = withContext(Dispatchers.IO) {
+                    val job = currentCoroutineContext()
+                    val input = context.contentResolver.openInputStream(file.uri) ?: throw IOException("File is unavailable")
+                    input.use { readDocumentSource(it, format) { job.ensureActive() } }
+                }
+                savedSource = loaded
+                source = loaded
+            }
         } catch (cancelled: CancellationException) {
             throw cancelled
         } catch (limit: DocumentLimitException) {
@@ -103,14 +164,82 @@ internal fun DocumentViewerScreen(
         }
     }
 
+    // Keep preview work cancellable and off the UI thread when switching out of the editor.
+    LaunchedEffect(source, editing) {
+        val snapshot = source ?: return@LaunchedEffect
+        if (editing) return@LaunchedEffect
+        content = null
+        error = null
+        try {
+            content = withContext(Dispatchers.Default) {
+                val job = currentCoroutineContext()
+                parseDocumentSource(snapshot, format) { job.ensureActive() }
+            }
+        } catch (cancelled: CancellationException) {
+            throw cancelled
+        } catch (failure: DocumentLimitException) {
+            error = failure.message
+        } catch (_: Exception) {
+            error = "Couldn't prepare the preview."
+        }
+    }
+
+    if (showCopy) {
+        val snapshot = source
+        val blocks = content.orEmpty()
+        CopyDocumentDialog(
+            loadText = {
+                withContext(Dispatchers.Default) {
+                    if (editing || format == DocumentFormat.TEXT || format == DocumentFormat.JSON ||
+                        format == DocumentFormat.CSS || format == DocumentFormat.JAVASCRIPT
+                    ) snapshot.orEmpty() else blocks.joinToString("\n\n") { it.text }
+                }
+            },
+            onClose = { showCopy = false },
+        )
+    }
+
+    if (askOpen) AlertDialog(
+        onDismissRequest = { askOpen = false },
+        title = { Text("Open another document?") },
+        text = { Text("Save a copy first if you want to keep your edits.") },
+        confirmButton = { TextButton(onClick = { askOpen = false; picker.launch(arrayOf("*/*")) }) { Text("Open another") } },
+        dismissButton = { TextButton(onClick = { askOpen = false }) { Text("Keep editing") } },
+    )
+
     ToolScaffold(
         title = file.name,
         onBack = onBack,
         message = message,
         onMessageShown = { message = null },
+        confirmDiscard = hasChanges,
         actions = {
-            IconButton(onClick = { picker.launch(arrayOf("*/*")) }) {
+            IconButton(
+                onClick = { showCopy = true },
+                enabled = if (editing) !source.isNullOrEmpty() else content?.isNotEmpty() == true,
+            ) {
+                Icon(Icons.Outlined.ContentCopy, "Select and copy text")
+            }
+            if (editing) IconButton(onClick = { savePicker.launch(file.name) }, enabled = !saving) {
+                Icon(Icons.Outlined.Save, "Save a copy")
+            }
+            IconButton(onClick = {
+                if (hasChanges) askOpen = true else picker.launch(arrayOf("*/*"))
+            }, enabled = !saving) {
                 Icon(Icons.Outlined.FolderOpen, "Open another document")
+            }
+        },
+        bottomBar = {
+            if (editable) {
+                SingleChoiceSegmentedButtonRow(
+                    Modifier.fillMaxWidth()
+                        .windowInsetsPadding(WindowInsets.safeDrawing.only(WindowInsetsSides.Horizontal + WindowInsetsSides.Bottom))
+                        .imePadding()
+                        .padding(horizontal = 16.dp, vertical = 6.dp),
+                ) {
+                    SegmentedButton(!editing, { editing = false }, SegmentedButtonDefaults.itemShape(0, 2)) { Text("Preview") }
+                    SegmentedButton(editing, { editing = true }, SegmentedButtonDefaults.itemShape(1, 2)) { Text("Edit source") }
+                }
             }
         },
     ) { padding ->
@@ -118,6 +247,16 @@ internal fun DocumentViewerScreen(
         val failure = error
         val modifier = Modifier.fillMaxSize().padding(padding)
         when {
+            editing -> OutlinedTextField(
+                value = source.orEmpty(),
+                onValueChange = {
+                    if (it.length <= 256_000) source = it
+                    else message = "The source editor supports up to 256,000 characters."
+                },
+                modifier = modifier.padding(16.dp),
+                label = { Text("${format.label} source") },
+                textStyle = MaterialTheme.typography.bodyLarge.copy(fontFamily = FontFamily.Monospace),
+            )
             failure != null -> Column(modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                 Text(failure, Modifier.semantics { liveRegion = LiveRegionMode.Polite })
                 if (file.uri.scheme == "content") {
@@ -140,11 +279,15 @@ internal fun DocumentContent(blocks: List<DocumentBlock>, modifier: Modifier = M
     val scope = rememberCoroutineScope()
     val headings = remember(blocks) { blocks.withIndex().filter { it.value.role == DocumentRole.HEADING } }
     var showSections by remember { mutableStateOf(false) }
+    var showFind by remember { mutableStateOf(false) }
     val links = LocalUriHandler.current
 
     Column(modifier.padding(horizontal = 16.dp)) {
-        if (headings.size > 1) {
-            TextButton(onClick = { showSections = true }) { Text("Go to section") }
+        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.End) {
+            if (headings.size > 1) {
+                TextButton(onClick = { showSections = true }) { Text("Go to section") }
+            }
+            IconButton(onClick = { showFind = true }) { Icon(Icons.Outlined.Search, "Find in text") }
         }
         LazyColumn(
             state = list,
@@ -169,6 +312,20 @@ internal fun DocumentContent(blocks: List<DocumentBlock>, modifier: Modifier = M
         }
     }
 
+    if (showFind) FindTextDialog(
+        onClose = { showFind = false },
+        search = { query ->
+            withContext(Dispatchers.Default) {
+                val job = currentCoroutineContext()
+                findTextMatches(blocks.asSequence().mapIndexed { index, block -> index to block.text }, query) { job.ensureActive() }
+            }
+        },
+        onPick = { index ->
+            showFind = false
+            scope.launch { list.scrollToItem(index) }
+        },
+    )
+
     if (showSections) {
         AlertDialog(
             onDismissRequest = { showSections = false },
@@ -188,13 +345,11 @@ internal fun DocumentContent(blocks: List<DocumentBlock>, modifier: Modifier = M
     }
 }
 
-private suspend fun loadDocument(context: Context, file: DocumentFile, format: DocumentFormat): List<DocumentBlock> =
+private suspend fun loadOfficeDocument(context: Context, file: DocumentFile, format: DocumentFormat): List<DocumentBlock> =
     withContext(Dispatchers.IO) {
         val job = currentCoroutineContext()
         val input = context.contentResolver.openInputStream(file.uri) ?: throw IOException("File is unavailable")
         input.use { source ->
-            if (!format.isOffice) return@withContext readTextDocument(source, format) { job.ensureActive() }
-
             val temporary = File.createTempFile("document-", ".office", context.cacheDir)
             try {
                 temporary.outputStream().buffered().use { target ->

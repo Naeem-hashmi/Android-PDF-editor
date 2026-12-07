@@ -100,7 +100,22 @@ jobs:
           set -euo pipefail
           ./gradlew assembleRelease -PpagewellUnsignedRelease=true -PpagewellGithubUpdates=true -PpagewellUpdatesRepository="$GITHUB_REPOSITORY"
           mkdir -p release-input
-          cp app/build/outputs/apk/release/app-universal-release-unsigned.apk release-input/pagewell-unsigned.apk
+          for abi in arm64-v8a armeabi-v7a x86_64 universal; do
+            cp "app/build/outputs/apk/release/app-$abi-release-unsigned.apk" "release-input/pagewell-$abi-unsigned.apk"
+          done
+          python3 - <<'PY'
+          import hashlib, pathlib, zipfile
+          for apk in pathlib.Path("release-input").glob("*.apk"):
+              with zipfile.ZipFile(apk) as archive:
+                  for language in ("eng", "urd"):
+                      path = f"assets/tessdata/{language}.traineddata"
+                      expected = pathlib.Path(f"app/src/main/assets/tessdata/{language}.traineddata").read_bytes()
+                      assert hashlib.sha256(archive.read(path)).digest() == hashlib.sha256(expected).digest()
+                      assert archive.getinfo(path).compress_type == zipfile.ZIP_DEFLATED
+                  native = [item for item in archive.infolist() if item.filename.startswith("lib/") and item.filename.endswith(".so")]
+                  assert native and all(item.compress_type == zipfile.ZIP_DEFLATED for item in native)
+              print(apk.name, f"{apk.stat().st_size / 1048576:.1f} MiB", "OCR model checksums verified")
+          PY
           cp docs/RELEASE_NOTES.md release-input/release-notes.md
       - uses: actions/upload-artifact@v4
         with:
@@ -137,9 +152,8 @@ jobs:
           done
           umask 077
           mkdir -p release-assets
-          apk=release-assets/pagewell-universal.apk
           tools="${ANDROID_HOME:-${ANDROID_SDK_ROOT:-/usr/local/lib/android/sdk}}/build-tools/35.0.0"
-          "$tools/aapt2" dump badging release-input/pagewell-unsigned.apk > release-assets/badging.txt
+          "$tools/aapt2" dump badging release-input/pagewell-universal-unsigned.apk > release-assets/badging.txt
           python3 - <<'PYTHON'
           import os, pathlib, re
           badging = pathlib.Path("release-assets/badging.txt").read_text()
@@ -151,38 +165,50 @@ jobs:
           trap 'rm -rf "$work"' EXIT
           printf '%s' "$PAGEWELL_KEYSTORE_BASE64" | base64 --decode > "$work/keystore"
           unset PAGEWELL_KEYSTORE_BASE64
-          "$tools/apksigner" sign --ks "$work/keystore" --ks-key-alias "$PAGEWELL_KEY_ALIAS" \
-            --ks-pass env:PAGEWELL_STORE_PASSWORD --key-pass env:PAGEWELL_KEY_PASSWORD \
-            --out "$apk" release-input/pagewell-unsigned.apk
+          for abi in arm64-v8a armeabi-v7a x86_64 universal; do
+            apk="release-assets/pagewell-$abi.apk"
+            "$tools/apksigner" sign --ks "$work/keystore" --ks-key-alias "$PAGEWELL_KEY_ALIAS" \
+              --ks-pass env:PAGEWELL_STORE_PASSWORD --key-pass env:PAGEWELL_KEY_PASSWORD \
+              --out "$apk" "release-input/pagewell-$abi-unsigned.apk"
+            actual=$("$tools/apksigner" verify --print-certs "$apk" | awk '/certificate SHA-256 digest:/ {print $NF}')
+            [[ "${actual,,}" == "${PAGEWELL_CERT_SHA256,,}" ]] || { echo "::error::The signing certificate does not match PAGEWELL_SIGNER_SHA256."; exit 1; }
+            "$tools/aapt2" dump badging "$apk" > "release-assets/badging-$abi.txt"
+          done
           rm -f "$work/keystore"
           unset PAGEWELL_STORE_PASSWORD PAGEWELL_KEY_PASSWORD
-          actual=$("$tools/apksigner" verify --print-certs "$apk" | awk '/certificate SHA-256 digest:/ {print $NF}')
-          [[ "${actual,,}" == "${PAGEWELL_CERT_SHA256,,}" ]] || { echo "::error::The signing certificate does not match PAGEWELL_SIGNER_SHA256."; exit 1; }
-          "$tools/aapt2" dump badging "$apk" > release-assets/badging.txt
           python3 - <<'PY'
           import hashlib, json, os, pathlib, re, zipfile
           root = pathlib.Path("release-assets")
-          apk = root / "pagewell-universal.apk"
-          badging = (root / "badging.txt").read_text()
-          match = re.search(r"^package: name='com\.naeemhashmi\.pdfeditor' versionCode='(\d+)' versionName='([^']+)'", badging, re.M)
+          metadata = re.compile(r"^package: name='com\.naeemhashmi\.pdfeditor' versionCode='(\d+)' versionName='([^']+)'", re.M)
+          match = metadata.search((root / "badging-universal.txt").read_text())
           assert match, "Unexpected package metadata"
           code, version = match.groups()
           tag = os.environ["GITHUB_REF_NAME"]
           assert tag == f"v{version}", "Tag must match the APK version"
-          with zipfile.ZipFile(apk) as archive:
-              entries = set(archive.namelist())
-              for model in ("eng", "urd"):
-                  assert f"assets/tessdata/{model}.traineddata" in entries
-              for abi in ("arm64-v8a", "armeabi-v7a", "x86_64"):
-                  for library in ("libtesseract.so", "libmlkit_google_ocr_pipeline.so"):
-                      assert f"lib/{abi}/{library}" in entries
-          with apk.open("rb") as source:
-              sha = hashlib.file_digest(source, "sha256").hexdigest()
           notes = pathlib.Path("release-input/release-notes.md").read_text().strip()
           assert 0 < len(notes) <= 3000
-          (root / "pagewell-update.json").write_text(json.dumps(dict(
-              tag=tag, versionCode=int(code), versionName=version, sha256=sha, notes=notes
-          )))
+          for abi in ("arm64-v8a", "armeabi-v7a", "x86_64", "universal"):
+              apk = root / f"pagewell-{abi}.apk"
+              current = metadata.search((root / f"badging-{abi}.txt").read_text())
+              assert current and current.groups() == (code, version), "APK versions must match"
+              with zipfile.ZipFile(apk) as archive:
+                  entries = set(archive.namelist())
+                  for model in ("eng", "urd"):
+                      assert f"assets/tessdata/{model}.traineddata" in entries
+                  expected = ("arm64-v8a", "armeabi-v7a", "x86_64") if abi == "universal" else (abi,)
+                  for architecture in expected:
+                      for library in ("libtesseract.so", "libmlkit_google_ocr_pipeline.so"):
+                          assert f"lib/{architecture}/{library}" in entries
+              with apk.open("rb") as source:
+                  sha = hashlib.file_digest(source, "sha256").hexdigest()
+              manifest = dict(tag=tag, versionCode=int(code), versionName=version, sha256=sha, notes=notes)
+              # Keep the original manifest compatible with existing installed updaters.
+              if abi == "universal":
+                  name = "pagewell-update.json"
+              else:
+                  manifest["apkName"] = apk.name
+                  name = f"pagewell-update-{abi}.json"
+              (root / name).write_text(json.dumps(manifest))
           PY
       - name: Publish GitHub release
         env:
@@ -190,4 +216,4 @@ jobs:
         run: |
           gh release create "$GITHUB_REF_NAME" --repo "$GITHUB_REPOSITORY" --verify-tag \
             --title "Pagewell ${GITHUB_REF_NAME#v}" --notes-file release-input/release-notes.md \
-            release-assets/pagewell-universal.apk release-assets/pagewell-update.json
+            release-assets/*.apk release-assets/pagewell-update*.json

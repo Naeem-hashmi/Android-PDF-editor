@@ -141,7 +141,7 @@ fun ScanReviewScreen(app: AppViewModel, onBack: () -> Unit, onStarted: (String) 
         actions = {
             Box {
                 IconButton(onClick = { menuOpen = true }) { Icon(Icons.Outlined.Add, "Add pages") }
-                DropdownMenu(expanded = menuOpen, onDismissRequest = { menuOpen = false }) {
+                if (menuOpen) com.naeemhashmi.pdfeditor.ui.common.ActionDialog("Menu", onClose = { menuOpen = false }) {
                     AddPagesMenuItems(listOf(AddPagesAction.SCAN, AddPagesAction.PHOTOS)) {
                         menuOpen = false
                         if (it == AddPagesAction.SCAN) scanMore() else photos()

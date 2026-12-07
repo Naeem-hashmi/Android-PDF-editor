@@ -44,7 +44,7 @@ import kotlinx.coroutines.flow.MutableStateFlow
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 
 @Composable
-internal fun ApkUpdateDialog() {
+internal fun ApkUpdateDialog(checkRequest: Int = 0, onCheckResult: (String) -> Unit = {}) {
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
     var release by remember { mutableStateOf<ApkRelease?>(null) }
@@ -88,14 +88,24 @@ internal fun ApkUpdateDialog() {
         }
     }
 
-    LaunchedEffect(Unit) {
+    LaunchedEffect(checkRequest) {
+        if (!BuildConfig.GITHUB_APK_UPDATES) {
+            if (checkRequest > 0) onCheckResult("Update checks are available in the signed GitHub release.")
+            return@LaunchedEffect
+        }
         try {
+            dismissedVersion = 0L
             cleanApkUpdateCache(context, BuildConfig.VERSION_CODE.toLong())
             release = checkForApkUpdate(BuildConfig.VERSION_CODE.toLong())
+            if (checkRequest > 0) onCheckResult(
+                if (!BuildConfig.GITHUB_APK_UPDATES) "Update checks are available in the signed GitHub release."
+                else if (release == null) "You're using the latest available version."
+                else "A new version is available.",
+            )
         } catch (cancelled: CancellationException) {
             throw cancelled
         } catch (_: Exception) {
-            // A missing release or offline startup should never interrupt document editing.
+            if (checkRequest > 0) onCheckResult("Couldn't check for updates. Check your connection and try again.")
         }
     }
     val available = release?.takeUnless { it.versionCode == dismissedVersion } ?: return

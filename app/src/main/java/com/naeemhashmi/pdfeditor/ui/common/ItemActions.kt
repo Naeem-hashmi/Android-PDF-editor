@@ -101,7 +101,7 @@ fun SelectableCard(
             trailing()
             if (!selecting) Box {
                 IconButton(onClick = { menu = true }) { Icon(Icons.Outlined.MoreVert, moreDescription) }
-                DropdownMenu(menu, { menu = false }) {
+                if (menu) com.naeemhashmi.pdfeditor.ui.common.ActionDialog("Actions", onClose = { menu = false }) {
                     actions.forEach { a ->
                         DropdownMenuItem(
                             text = { Text(a.label, color = if (a.destructive) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.onSurface) },
@@ -136,7 +136,7 @@ fun SelectionHeader(count: Int, total: Int, onClear: () -> Unit, onSelectAll: ()
             val rest = actions.drop(visible)
             if (rest.isNotEmpty()) Box {
                 IconButton(onClick = { menu = true }) { Icon(Icons.Outlined.MoreVert, "More actions for selected") }
-                DropdownMenu(menu, { menu = false }) {
+                if (menu) com.naeemhashmi.pdfeditor.ui.common.ActionDialog("Actions", onClose = { menu = false }) {
                     rest.forEach { a ->
                         DropdownMenuItem(
                             text = { Text(a.label, color = if (a.destructive) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.onSurface) },

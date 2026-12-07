@@ -1,5 +1,7 @@
 package com.naeemhashmi.pdfeditor.core.update
 
+import android.os.Build
+import kotlinx.coroutines.CancellationException
 import android.content.Context
 import android.content.pm.PackageInfo
 import android.content.pm.PackageManager
@@ -25,22 +27,49 @@ internal data class ApkRelease(
     val tag: String,
     val sha256: String,
     val notes: String = "",
+    val apkName: String = "pagewell-universal.apk",
 ) {
     init {
         require(versionCode > 0 && versionName.isNotBlank() && versionName.length <= 40)
         require(tag.matches(Regex("[A-Za-z0-9][A-Za-z0-9._-]{0,99}")) && !tag.contains(".."))
         require(sha256.matches(Regex("[a-fA-F0-9]{64}")))
         require(notes.length <= 3000)
+        require(apkName in (APK_ABIS.map { "pagewell-$it.apk" } + "pagewell-universal.apk"))
     }
 
-    val apkUrl: String get() = "$releaseBase/download/$tag/pagewell-universal.apk"
+    val apkUrl: String get() = "$releaseBase/download/$tag/$apkName"
 }
 
 internal fun newerApkRelease(json: String, installedVersion: Long): ApkRelease? =
     Json.decodeFromString<ApkRelease>(json).takeIf { it.versionCode > installedVersion }
 
+internal val APK_ABIS = setOf("arm64-v8a", "armeabi-v7a", "x86_64")
+
+internal fun preferredApkAbi(abis: List<String>): String? = abis.firstOrNull { it in APK_ABIS }
+
+internal fun matchingAbiRelease(canonical: ApkRelease, candidate: ApkRelease, abi: String): ApkRelease =
+    candidate.takeIf {
+        it.tag == canonical.tag && it.versionCode == canonical.versionCode &&
+            it.versionName == canonical.versionName && it.apkName == "pagewell-$abi.apk" && abi in APK_ABIS
+    } ?: canonical
+
 internal suspend fun checkForApkUpdate(installedVersion: Long): ApkRelease? = withContext(Dispatchers.IO) {
-    openReleaseFile("$releaseBase/latest/download/pagewell-update.json") { input, _ ->
+    val release = readReleaseManifest("$releaseBase/latest/download/pagewell-update.json", installedVersion)
+        ?: return@withContext null
+    val abi = preferredApkAbi(Build.SUPPORTED_ABIS.toList()) ?: return@withContext release
+    try {
+        val candidate = readReleaseManifest("$releaseBase/download/${release.tag}/pagewell-update-$abi.json", installedVersion)
+        candidate?.let { matchingAbiRelease(release, it, abi) } ?: release
+    } catch (cancelled: CancellationException) {
+        throw cancelled
+    } catch (_: Exception) {
+        // Older releases contain only the universal APK and its original manifest.
+        release
+    }
+}
+
+private fun readReleaseManifest(address: String, installedVersion: Long): ApkRelease? =
+    openReleaseFile(address) { input, _ ->
         val bytes = ByteArray(16_385)
         var size = 0
         while (size < bytes.size) {
@@ -51,7 +80,6 @@ internal suspend fun checkForApkUpdate(installedVersion: Long): ApkRelease? = wi
         require(size < bytes.size)
         newerApkRelease(bytes.decodeToString(endIndex = size), installedVersion)
     }
-}
 
 @Suppress("DEPRECATION")
 internal suspend fun downloadVerifiedApk(

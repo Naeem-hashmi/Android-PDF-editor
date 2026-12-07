@@ -312,7 +312,7 @@ fun TaskDetailScreen(
                         var addMenu by remember { mutableStateOf(false) }
                         Box(Modifier.fillMaxWidth()) {
                             SecondaryButton("Add more pages", { addMenu = true }, Modifier.fillMaxWidth(), Icons.Outlined.Add)
-                            DropdownMenu(addMenu, { addMenu = false }) {
+                            if (addMenu) com.naeemhashmi.pdfeditor.ui.common.ActionDialog("Add pages", onClose = { addMenu = false }) {
                                 AddPagesMenuItems { action -> addMenu = false; onAddPages(task.outputs[0], action) }
                             }
                         }

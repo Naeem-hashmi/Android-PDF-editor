@@ -72,6 +72,17 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.asImageBitmap
+import androidx.compose.ui.platform.LocalView
+import androidx.compose.runtime.snapshotFlow
+import kotlinx.coroutines.flow.distinctUntilChanged
+import android.view.SoundEffectConstants
+import androidx.compose.ui.graphics.ColorFilter
+import androidx.compose.ui.graphics.ColorMatrix
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.material.icons.outlined.Contrast
+import androidx.compose.ui.semantics.stateDescription
+import com.naeemhashmi.pdfeditor.ui.common.pageInversionMatrix
+import com.naeemhashmi.pdfeditor.ui.reader.ReaderPageNavigation
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.input.pointer.pointerInput
@@ -118,10 +129,23 @@ fun PageViewer(
     val announce = rememberAnnouncer()
     val scope = rememberCoroutineScope()
     var showFilters by remember { mutableStateOf(showFiltersAtStart && features.filters) }
+    var inverted by rememberSaveable { mutableStateOf(false) }
     var cropping by remember { mutableStateOf<PageItem?>(null) }
 
     Dialog(onDismissRequest = onDismiss, properties = DialogProperties(usePlatformDefaultWidth = false)) {
+        val announcePage = rememberAnnouncer()
+        val pageView = LocalView.current
         val pager = rememberPagerState(initialPage = startIndex.coerceIn(0, vm.pages.lastIndex)) { vm.pages.size }
+        LaunchedEffect(pager) {
+            var previous = pager.currentPage
+            snapshotFlow { pager.settledPage }.distinctUntilChanged().collect { current ->
+                if (current != previous) {
+                    pageView.playSoundEffect(if (current > previous) SoundEffectConstants.NAVIGATION_RIGHT else SoundEffectConstants.NAVIGATION_LEFT)
+                    announcePage("Page ${current + 1} of ${vm.pages.size}")
+                    previous = current
+                }
+            }
+        }
         LaunchedEffect(vm.pages.size) { if (vm.pages.isEmpty()) onDismiss() }
         val index = pager.currentPage.coerceIn(0, (vm.pages.size - 1).coerceAtLeast(0))
         val page = vm.pages.getOrNull(index) ?: return@Dialog
@@ -132,10 +156,14 @@ fun PageViewer(
                     Row(Modifier.fillMaxWidth().padding(4.dp), verticalAlignment = Alignment.CenterVertically) {
                         IconButton(onClick = onDismiss) { Icon(Icons.Filled.Close, "Close page view") }
                         Text(
-                            "Page ${index + 1} of ${vm.pages.size}",
+                            "Page view",
                             style = MaterialTheme.typography.titleMedium,
                             modifier = Modifier.weight(1f).semantics { heading(); liveRegion = LiveRegionMode.Polite },
                         )
+                        IconButton(
+                            onClick = { inverted = !inverted },
+                            modifier = Modifier.semantics { stateDescription = if (inverted) "On" else "Off" },
+                        ) { Icon(Icons.Outlined.Contrast, "Invert page colors") }
                         Row(
                             Modifier.toggleable(value = page.selected, role = Role.Checkbox) { vm.toggle(page.id) }.padding(end = 12.dp),
                             verticalAlignment = Alignment.CenterVertically,
@@ -146,7 +174,7 @@ fun PageViewer(
                     }
 
                     HorizontalPager(pager, modifier = Modifier.weight(1f).fillMaxWidth(), key = { vm.pages.getOrNull(it)?.id ?: it }) { i ->
-                        vm.pages.getOrNull(i)?.let { ZoomablePage(vm, it, describePage(vm, i)) }
+                        vm.pages.getOrNull(i)?.let { ZoomablePage(vm, it, describePage(vm, i), inverted) }
                     }
 
                     if (showFilters && features.filters) FilterStrip(vm, page) { filter ->
@@ -154,14 +182,9 @@ fun PageViewer(
                         announce("${filter.label} for page ${index + 1}")
                     }
 
-                    // Previous / next.
-                    Row(Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 4.dp), verticalAlignment = Alignment.CenterVertically) {
-                        FilledTonalButton(onClick = { scope.launch { pager.animateScrollToPage(index - 1) } }, enabled = index > 0) {
-                            Icon(Icons.AutoMirrored.Filled.KeyboardArrowLeft, null); Text("Previous")
-                        }
-                        Box(Modifier.weight(1f))
-                        FilledTonalButton(onClick = { scope.launch { pager.animateScrollToPage(index + 1) } }, enabled = index < vm.pages.lastIndex) {
-                            Text("Next"); Icon(Icons.AutoMirrored.Filled.KeyboardArrowRight, null)
+                    Surface(color = MaterialTheme.colorScheme.surface) {
+                        ReaderPageNavigation(index, vm.pages.size) { target ->
+                            scope.launch { pager.animateScrollToPage(target) }
                         }
                     }
 
@@ -265,7 +288,7 @@ private fun ViewerAction(icon: ImageVector, label: String, description: String, 
 }
 
 @Composable
-private fun ZoomablePage(vm: ToolViewModel, page: PageItem, description: String) {
+private fun ZoomablePage(vm: ToolViewModel, page: PageItem, description: String, inverted: Boolean) {
     val image = if (page.isBlank) null else rememberPageImage(vm, page, 1800, progressive = true)
     val bitmap: Bitmap? = image?.bitmap
     var scale by remember { mutableFloatStateOf(1f) }
@@ -282,11 +305,12 @@ private fun ZoomablePage(vm: ToolViewModel, page: PageItem, description: String)
         contentAlignment = Alignment.Center,
     ) {
         when {
-            page.isBlank -> Box(Modifier.fillMaxSize(0.8f).aspectRatio(0.707f).graphicsLayer { rotationZ = page.rotation.toFloat() }.background(Color.White))
+            page.isBlank -> Box(Modifier.fillMaxSize(0.8f).aspectRatio(0.707f).graphicsLayer { rotationZ = page.rotation.toFloat() }.background(if (inverted) Color.Black else Color.White))
             bitmap == null -> CircularProgressIndicator(color = Color.White)
             else -> Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
                 Image(
                     bitmap.asImageBitmap(), contentDescription = null, contentScale = ContentScale.Fit,
+                    colorFilter = if (inverted) ColorFilter.colorMatrix(ColorMatrix(pageInversionMatrix())) else null,
                     modifier = Modifier.fillMaxSize().padding(8.dp).graphicsLayer {
                         scaleX = scale; scaleY = scale
                         translationX = offset.x; translationY = offset.y

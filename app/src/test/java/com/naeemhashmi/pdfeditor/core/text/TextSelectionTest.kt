@@ -16,6 +16,14 @@ class TextSelectionTest {
         assertEquals("One\r\n\r\nTwo", parts.copy(setOf(1, 0)))
     }
 
+    @Test fun filteringUsesOriginalIndexesAndKeepsSelectionIndependentOfResults() {
+        val parts = segmentText("First\n\nSecond\n\nFIRST again", CopyUnit.PARAGRAPH)
+        assertEquals(listOf(0, 2), parts.matchingIndices("first").toList())
+        assertEquals(emptyList<Int>(), parts.matchingIndices("absent").toList())
+        assertEquals("Second", parts.copy(setOf(1)))
+        assertEquals(listOf(0, 1, 2), parts.matchingIndices("").toList())
+    }
+
     @Test fun wordsAndLinesPreserveOriginalSpacingBetweenAdjacentSelections() {
         assertEquals("Hello,  world!", segmentText("Hello,  world!", CopyUnit.WORD).copy(setOf(0, 1, 2, 3)))
         val lines = segmentText("First\r\nSecond\nThird", CopyUnit.LINE)

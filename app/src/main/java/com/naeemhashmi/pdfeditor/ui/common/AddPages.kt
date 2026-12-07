@@ -1,6 +1,26 @@
 package com.naeemhashmi.pdfeditor.ui.common
 
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.safeDrawing
+import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.windowInsetsPadding
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.gestures.detectTapGestures
+import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.paneTitle
+import androidx.compose.ui.semantics.isTraversalGroup
+import androidx.compose.ui.semantics.traversalIndex
+import androidx.compose.ui.window.Dialog
+import androidx.compose.ui.window.DialogProperties
+import androidx.compose.material3.Surface
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
@@ -47,12 +67,27 @@ fun AddPagesMenuItems(actions: List<AddPagesAction> = AddPagesAction.entries, on
 
 @Composable
 internal fun ActionDialog(title: String, onClose: () -> Unit, content: @Composable () -> Unit) {
-    AlertDialog(
-        onDismissRequest = onClose,
-        title = { Text(title, Modifier.semantics { heading() }) },
-        text = { Column(Modifier.heightIn(max = 360.dp).verticalScroll(rememberScrollState())) { content() } },
-        confirmButton = { TextButton(onClick = onClose) { Text("Close") } },
-    )
+    Dialog(onDismissRequest = onClose, properties = DialogProperties(usePlatformDefaultWidth = false)) {
+        Box(Modifier.fillMaxSize().windowInsetsPadding(WindowInsets.safeDrawing).imePadding().semantics { isTraversalGroup = true }, contentAlignment = Alignment.Center) {
+            Box(
+                Modifier.fillMaxSize()
+                    .semantics { contentDescription = "Outside menu. Double tap to close"; traversalIndex = 1f }
+                    .clickable(role = Role.Button, onClickLabel = "Close menu", onClick = onClose),
+            )
+            Surface(
+                shape = MaterialTheme.shapes.extraLarge,
+                modifier = Modifier.fillMaxWidth().padding(24.dp)
+                    .semantics { paneTitle = title; traversalIndex = 0f }
+                    .pointerInput(Unit) { detectTapGestures { } },
+            ) {
+                Column(Modifier.padding(20.dp)) {
+                    Text(title, Modifier.semantics { heading() }, style = MaterialTheme.typography.headlineSmall)
+                    Column(Modifier.weight(1f, fill = false).verticalScroll(rememberScrollState())) { content() }
+                    TextButton(onClick = onClose, modifier = Modifier.align(Alignment.End)) { Text("Close") }
+                }
+            }
+        }
+    }
 }
 
 @Composable

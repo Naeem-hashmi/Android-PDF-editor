@@ -182,7 +182,7 @@ fun ReorderableCollectionItemScope.OrderedRow(
                 IconButton(onClick = { moveTo(index + 1) }, enabled = index < count - 1) { Icon(Icons.Outlined.KeyboardArrowDown, "Move down") }
                 Box {
                     IconButton(onClick = { menu = true }) { Icon(Icons.Outlined.MoreVert, "More actions") }
-                    DropdownMenu(expanded = menu, onDismissRequest = { menu = false }) {
+                    if (menu) com.naeemhashmi.pdfeditor.ui.common.ActionDialog("Actions", onClose = { menu = false }) {
                         moreActions.forEach { a ->
                             DropdownMenuItem(text = { Text(a.label) }, leadingIcon = { Icon(a.icon, null) }, onClick = { menu = false; a.onClick() })
                         }

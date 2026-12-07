@@ -6,6 +6,16 @@ import android.content.pm.PackageManager
 import android.net.Uri
 import android.os.Build
 import android.provider.Settings
+import androidx.activity.compose.BackHandler
+import androidx.compose.foundation.clickable
+import androidx.compose.ui.semantics.Role
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.filled.ArrowBack
+import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.saveable.rememberSaveable
+import com.naeemhashmi.pdfeditor.ui.update.ApkUpdateDialog
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.layout.Column
@@ -22,6 +32,7 @@ import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.material3.TopAppBar
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
@@ -29,6 +40,7 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.semantics.liveRegion
 import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.dp
@@ -49,6 +61,17 @@ import com.naeemhashmi.pdfeditor.ui.tools.LabeledSwitch
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun SettingsScreen(app: AppViewModel, onPrivacy: () -> Unit, onLicenses: () -> Unit) {
+    var section by rememberSaveable { mutableStateOf<String?>(null) }
+    var updateRequest by remember { mutableIntStateOf(0) }
+    var updateStatus by remember { mutableStateOf<String?>(null) }
+    var showNotes by remember { mutableStateOf(false) }
+    val scroll = rememberScrollState()
+    LaunchedEffect(section) { scroll.scrollTo(0) }
+    BackHandler(enabled = section != null) { section = null }
+    if (updateRequest > 0) ApkUpdateDialog(checkRequest = updateRequest, onCheckResult = { updateStatus = it })
+    if (showNotes) com.naeemhashmi.pdfeditor.ui.common.ActionDialog("What's new in ${BuildConfig.VERSION_NAME}", onClose = { showNotes = false }) {
+        Text(BuildConfig.WHATS_NEW)
+    }
     val context = LocalContext.current
     val readingMode by app.settings.readingMode.collectAsStateWithLifecycle()
     val theme by app.settings.theme.collectAsStateWithLifecycle()
@@ -64,83 +87,112 @@ fun SettingsScreen(app: AppViewModel, onPrivacy: () -> Unit, onLicenses: () -> U
         Build.VERSION.SDK_INT < 33 || ContextCompat.checkSelfPermission(context, Manifest.permission.POST_NOTIFICATIONS) == PackageManager.PERMISSION_GRANTED
     }
 
-    Scaffold(topBar = { TopAppBar(title = { Text("Settings", Modifier.semantics { heading() }) }) }) { padding ->
-        Column(Modifier.fillMaxSize().padding(padding).verticalScroll(rememberScrollState()).padding(horizontal = 16.dp)) {
-            SectionTitle("Appearance")
-            ChoiceChips("Theme", ThemeMode.entries, theme, app.settings::setTheme) {
-                when (it) { ThemeMode.SYSTEM -> "Follow phone"; ThemeMode.LIGHT -> "Light"; ThemeMode.DARK -> "Dark" }
+    Scaffold(topBar = {
+        TopAppBar(
+            title = { Text(section ?: "Settings", Modifier.semantics { heading() }) },
+            navigationIcon = {
+                if (section != null) IconButton(onClick = { section = null }) { Icon(Icons.AutoMirrored.Filled.ArrowBack, "Back to settings") }
+            },
+        )
+    }) { padding ->
+        Column(Modifier.fillMaxSize().padding(padding).verticalScroll(scroll).padding(horizontal = 16.dp)) {
+            if (section == null) {
+                listOf("General", "Documents", "Scanning", "Text recognition (OCR)", "Storage", "Notifications", "Updates and about").forEach { name ->
+                    ListItem(
+                        headlineContent = { Text(name) },
+                        modifier = Modifier.clickable(role = Role.Button) { section = name },
+                    )
+                }
             }
-            if (Build.VERSION.SDK_INT >= 31) LabeledSwitch("Use wallpaper colors", dynamic, app.settings::setDynamicColor, "Material You colors from your wallpaper")
+            if (section == "General") {
+                SectionTitle("Appearance")
+                ChoiceChips("Theme", ThemeMode.entries, theme, app.settings::setTheme) {
+                    when (it) { ThemeMode.SYSTEM -> "Follow phone"; ThemeMode.LIGHT -> "Light"; ThemeMode.DARK -> "Dark" }
+                }
+                if (Build.VERSION.SDK_INT >= 31) LabeledSwitch("Use wallpaper colors", dynamic, app.settings::setDynamicColor, "Material You colors from your wallpaper")
 
-            ChoiceChips("Default reading mode", ReadingMode.entries, readingMode, app.settings::setReadingMode) { it.label }
-            Text(
-                "Read one heading or paragraph at a time, or focus the whole page to hear it together. You can change the mode while reading.",
-                style = MaterialTheme.typography.bodySmall,
-                modifier = Modifier.padding(bottom = 8.dp),
-            )
+            }
+            if (section == "Documents") {
+                ChoiceChips("Default reading mode", ReadingMode.entries, readingMode, app.settings::setReadingMode) { it.label }
+                Text(
+                    "Read one heading or paragraph at a time, or focus the whole page to hear it together. You can change the mode while reading.",
+                    style = MaterialTheme.typography.bodySmall,
+                    modifier = Modifier.padding(bottom = 8.dp),
+                )
 
-            SectionTitle("Scanning")
-            LabeledSwitch(
-                "Auto capture", autoCapture, app.settings::setAutoCapture,
-                "Takes the photo by itself once the page is steady. Off: you press the shutter.",
-            )
-            LabeledSwitch(
-                "Use Google's scanner", googleScanner, app.settings::setGoogleScanner,
-                "Google's camera screen instead of Pagewell's. It always starts with auto capture on.",
-            )
+            }
+            if (section == "Scanning") {
+                LabeledSwitch(
+                    "Auto capture", autoCapture, app.settings::setAutoCapture,
+                    "Takes the photo by itself once the page is steady. Off: you press the shutter.",
+                )
+                LabeledSwitch(
+                    "Use Google's scanner", googleScanner, app.settings::setGoogleScanner,
+                    "Google's camera screen instead of Pagewell's. It always starts with auto capture on.",
+                )
 
-            SectionTitle("Text recognition (OCR)")
-            ChoiceChips("Default document language", OcrLanguage.entries, language, app.settings::setOcrLanguage) { it.label }
-            LabeledSwitch(
-                "Accurate mode", accurate, app.settings::setAccurateOcr,
-                "Reads Urdu pages at higher resolution (400 DPI). Slower, but recognises Nastaliq dots and joins better.",
-            )
+            }
+            if (section == "Text recognition (OCR)") {
+                ChoiceChips("Default document language", OcrLanguage.entries, language, app.settings::setOcrLanguage) { it.label }
+                LabeledSwitch(
+                    "Accurate mode", accurate, app.settings::setAccurateOcr,
+                    "Reads Urdu pages at higher resolution (400 DPI). Slower, but recognises Nastaliq dots and joins better.",
+                )
 
-            SectionTitle("Storage")
-            ListItem(
-                headlineContent = { Text("Saved files") },
-                supportingContent = { Text("Internal storage › ${app.outputStore.rootRelativePath.trimEnd('/')} (one folder per tool). Files stay if you uninstall the app.") },
-            )
-            if (DeviceFiles.canRequestAllFilesAccess) ListItem(
-                headlineContent = { Text("All files access") },
-                supportingContent = { Text(if (DeviceFiles.hasAllFilesAccess) "Allowed: the Files tab can list every document on your phone." else "Not allowed: the Files tab shows this app's files and files you open.") },
-                trailingContent = {
-                    TextButton(onClick = { requestAllFilesAccess(context) }) {
-                        Text(if (DeviceFiles.hasAllFilesAccess) "Change" else "Allow")
-                    }
-                },
-            )
-            val finished = tasks.count { !it.status.isActive }
-            ListItem(
-                headlineContent = { Text("Task history") },
-                supportingContent = { Text("$finished finished tasks. Clearing the list keeps the saved files.") },
-                trailingContent = {
-                    TextButton(enabled = finished > 0, onClick = { tasks.filter { !it.status.isActive }.forEach { app.tasks.delete(it.id) } }) { Text("Clear") }
-                },
-            )
+            }
+            if (section == "Storage") {
+                ListItem(
+                    headlineContent = { Text("Saved files") },
+                    supportingContent = { Text("Internal storage › ${app.outputStore.rootRelativePath.trimEnd('/')} (one folder per tool). Files stay if you uninstall the app.") },
+                )
+                if (DeviceFiles.canRequestAllFilesAccess) ListItem(
+                    headlineContent = { Text("All files access") },
+                    supportingContent = { Text(if (DeviceFiles.hasAllFilesAccess) "Allowed: the Files tab can list every document on your phone." else "Not allowed: the Files tab shows this app's files and files you open.") },
+                    trailingContent = {
+                        TextButton(onClick = { requestAllFilesAccess(context) }) {
+                            Text(if (DeviceFiles.hasAllFilesAccess) "Change" else "Allow")
+                        }
+                    },
+                )
+                val finished = tasks.count { !it.status.isActive }
+                ListItem(
+                    headlineContent = { Text("Task history") },
+                    supportingContent = { Text("$finished finished tasks. Clearing the list keeps the saved files.") },
+                    trailingContent = {
+                        TextButton(enabled = finished > 0, onClick = { tasks.filter { !it.status.isActive }.forEach { app.tasks.delete(it.id) } }) { Text("Clear") }
+                    },
+                )
 
-            SectionTitle("Notifications")
-            ListItem(
-                headlineContent = { Text("Task notifications") },
-                supportingContent = { Text(if (notificationsAllowed) "On: you are told when a background task finishes." else "Off: tasks still run, but you won't be told when they finish.") },
-                trailingContent = {
-                    if (!notificationsAllowed && Build.VERSION.SDK_INT >= 33) TextButton(onClick = { notifications.launch(Manifest.permission.POST_NOTIFICATIONS) }) { Text("Turn on") }
-                },
-            )
+            }
+            if (section == "Notifications") {
+                ListItem(
+                    headlineContent = { Text("Task notifications") },
+                    supportingContent = { Text(if (notificationsAllowed) "On: you are told when a background task finishes." else "Off: tasks still run, but you won't be told when they finish.") },
+                    trailingContent = {
+                        if (!notificationsAllowed && Build.VERSION.SDK_INT >= 33) TextButton(onClick = { notifications.launch(Manifest.permission.POST_NOTIFICATIONS) }) { Text("Turn on") }
+                    },
+                )
 
-            SectionTitle("About")
-            ListItem(headlineContent = { Text("Privacy policy") }, supportingContent = { Text("No data collection. Everything stays on your phone.") }, trailingContent = { TextButton(onClick = onPrivacy) { Text("Read") } })
-            ListItem(headlineContent = { Text("Open-source licenses") }, trailingContent = { TextButton(onClick = onLicenses) { Text("View") } })
-            ListItem(headlineContent = { Text("Version") }, supportingContent = { Text(BuildConfig.VERSION_NAME) })
-            HorizontalDivider()
-            Text(
-                if (BuildConfig.GITHUB_APK_UPDATES) {
-                    "Document tools run offline. This build checks GitHub for app updates."
-                } else {
-                    "Pagewell works fully offline. It has no internet permission, so documents can never be uploaded."
-                },
-                style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.fillMaxWidth().padding(vertical = 16.dp),
-            )
+            }
+            if (section == "Updates and about") {
+                SectionTitle("Updates")
+                TextButton(onClick = { updateRequest++; updateStatus = "Checking for updates…" }) { Text("Check for updates") }
+                updateStatus?.let { Text(it, Modifier.semantics { liveRegion = androidx.compose.ui.semantics.LiveRegionMode.Polite }) }
+                TextButton(onClick = { showNotes = true }) { Text("What's new") }
+                SectionTitle("About")
+                ListItem(headlineContent = { Text("Privacy policy") }, supportingContent = { Text("No data collection. Everything stays on your phone.") }, trailingContent = { TextButton(onClick = onPrivacy) { Text("Read") } })
+                ListItem(headlineContent = { Text("Open-source licenses") }, trailingContent = { TextButton(onClick = onLicenses) { Text("View") } })
+                ListItem(headlineContent = { Text("Version") }, supportingContent = { Text(BuildConfig.VERSION_NAME) })
+                HorizontalDivider()
+                Text(
+                    if (BuildConfig.GITHUB_APK_UPDATES) {
+                        "Document tools run offline. This build checks GitHub for app updates."
+                    } else {
+                        "Pagewell works fully offline. It has no internet permission, so documents can never be uploaded."
+                    },
+                    style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.fillMaxWidth().padding(vertical = 16.dp),
+                )
+            }
         }
     }
 }

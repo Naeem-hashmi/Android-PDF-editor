@@ -4,6 +4,7 @@ import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
+import androidx.compose.ui.test.performTextInput
 import androidx.compose.ui.test.performTextReplacement
 import androidx.test.core.app.ApplicationProvider
 import android.content.Context
@@ -44,6 +45,35 @@ class TextActionsTest {
         compose.onNodeWithContentDescription("Copy all").assertExists()
         compose.onNodeWithText("Words").performClick()
         compose.onNodeWithContentDescription("Close copy selection").assertExists()
+    }
+
+    @Test fun filteringRetainsSelectedItemsAndCopyUsesTheirOriginalIndexes() {
+        var copied = ""
+        compose.setContent {
+            CopyDocumentDialog(loadText = { "First\n\nSecond" }, onClose = {}, onCopy = { copied = it; true })
+        }
+        compose.waitUntil(10000) {
+            compose.onAllNodes(androidx.compose.ui.test.hasText("Second")).fetchSemanticsNodes().isNotEmpty()
+        }
+        compose.onNodeWithText("Second").performClick()
+        compose.onNodeWithContentDescription("Search selection").performClick()
+        compose.onNodeWithText("Filter text").performTextInput("First")
+        compose.waitUntil(10000) {
+            compose.onAllNodes(androidx.compose.ui.test.hasText("Second")).fetchSemanticsNodes().isEmpty()
+        }
+        compose.onNodeWithContentDescription("Copy selected (1)").performClick()
+        compose.waitUntil(10000) { copied == "Second" }
+        compose.onNodeWithText("1 selected item copied").assertExists()
+        compose.onNodeWithText("Clear").performClick()
+        compose.onNodeWithContentDescription("Copy all").performClick()
+        compose.waitUntil(10000) { copied == "First\n\nSecond" }
+    }
+
+    @Test fun menuOutsideAreaCanBeActivatedToClose() {
+        compose.setContent { AddPagesButton {} }
+        compose.onNodeWithContentDescription("Add pages").performClick()
+        compose.onNodeWithContentDescription("Outside menu. Double tap to close").performClick()
+        compose.onNodeWithText("Scan pages").assertDoesNotExist()
     }
 
     @Test fun addPagesButtonHasLabelAndModalCanCloseAndSelect() {

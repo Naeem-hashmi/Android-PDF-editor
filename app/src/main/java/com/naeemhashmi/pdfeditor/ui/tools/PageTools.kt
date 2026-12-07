@@ -102,7 +102,7 @@ fun OrganizeScreen(host: ToolHost, vm: ToolViewModel) {
             if (vm.pdf != null) {
                 Box {
                     IconButton(onClick = { menuOpen = true }) { Icon(Icons.Outlined.Add, contentDescription = "Add pages") }
-                    DropdownMenu(expanded = menuOpen, onDismissRequest = { menuOpen = false }) {
+                    if (menuOpen) com.naeemhashmi.pdfeditor.ui.common.ActionDialog("Menu", onClose = { menuOpen = false }) {
                         AddPagesMenuItems { menuOpen = false; add(it) }
                     }
                 }

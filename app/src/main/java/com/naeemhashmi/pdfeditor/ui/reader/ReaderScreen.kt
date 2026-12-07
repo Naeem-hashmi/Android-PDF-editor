@@ -1,5 +1,12 @@
 package com.naeemhashmi.pdfeditor.ui.reader
 
+import androidx.compose.foundation.gestures.detectHorizontalDragGestures
+import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.platform.LocalView
+import android.view.SoundEffectConstants
+import com.naeemhashmi.pdfeditor.ui.components.rememberAnnouncer
+import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.TextButton
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.WindowInsetsSides
@@ -120,6 +127,8 @@ private fun annotated(blocks: List<TextBlock>, highlight: Color): AnnotatedStrin
 @Composable
 fun ReaderScreen(app: AppViewModel, taskId: String, onBack: () -> Unit) {
     val context = LocalContext.current
+    val view = LocalView.current
+    val announce = rememberAnnouncer()
     val scope = rememberCoroutineScope()
     val tasks by app.taskList.collectAsStateWithLifecycle()
     val readingMode by app.settings.readingMode.collectAsStateWithLifecycle()
@@ -158,7 +167,12 @@ fun ReaderScreen(app: AppViewModel, taskId: String, onBack: () -> Unit) {
 
     fun go(to: Int) {
         commitEdit()
-        index = to.coerceIn(0, (total - 1).coerceAtLeast(0))
+        val next = to.coerceIn(0, (total - 1).coerceAtLeast(0))
+        if (next != index) {
+            view.playSoundEffect(if (next > index) SoundEffectConstants.NAVIGATION_RIGHT else SoundEffectConstants.NAVIGATION_LEFT)
+            index = next
+            announce("Page ${index + 1} of $total")
+        }
     }
 
     fun save(format: TextFormat) {
@@ -248,7 +262,23 @@ fun ReaderScreen(app: AppViewModel, taskId: String, onBack: () -> Unit) {
             )
         },
     ) { padding ->
-        Column(Modifier.fillMaxSize().padding(padding).padding(horizontal = 16.dp)) {
+        Column(
+            Modifier.fillMaxSize().padding(padding).padding(horizontal = 16.dp)
+                .pointerInput(index, total, editing) {
+                    if (!editing) {
+                        var distance = 0f
+                        detectHorizontalDragGestures(
+                            onDragStart = { distance = 0f },
+                            onHorizontalDrag = { change, amount -> distance += amount; change.consume() },
+                            onDragEnd = {
+                                val threshold = 64.dp.toPx()
+                                if (distance < -threshold) go(index + 1)
+                                if (distance > threshold) go(index - 1)
+                            },
+                        )
+                    }
+                },
+        ) {
             if (running) {
                 val p = task?.progress
                 if (p != null) LinearProgressIndicator(progress = { p }, modifier = Modifier.fillMaxWidth()) else LinearProgressIndicator(Modifier.fillMaxWidth())
@@ -300,8 +330,27 @@ internal fun ReaderPageNavigation(
     insets: WindowInsets = WindowInsets.safeDrawing,
     mode: ReadingMode? = null,
     onToggle: () -> Unit = {},
+    pageLabel: String = "Page",
     onPage: (Int) -> Unit,
 ) {
+    var showGoTo by remember { mutableStateOf(false) }
+    if (showGoTo) {
+        var number by remember { mutableStateOf("") }
+        val target = number.toIntOrNull()
+        val valid = target != null && target in 1..total
+        AlertDialog(
+            onDismissRequest = { showGoTo = false },
+            title = { Text("Go to page") },
+            text = {
+                OutlinedTextField(
+                    number, { number = it }, label = { Text("Page number, 1 to $total") },
+                    singleLine = true, isError = number.isNotEmpty() && !valid,
+                )
+            },
+            confirmButton = { TextButton(enabled = valid, onClick = { showGoTo = false; onPage(requireNotNull(target) - 1) }) { Text("Go") } },
+            dismissButton = { TextButton(onClick = { showGoTo = false }) { Text("Close") } },
+        )
+    }
     Column(
         Modifier.fillMaxWidth()
             .windowInsetsPadding(insets.only(WindowInsetsSides.Horizontal + WindowInsetsSides.Bottom))
@@ -309,11 +358,13 @@ internal fun ReaderPageNavigation(
             .padding(8.dp),
         horizontalAlignment = Alignment.CenterHorizontally,
     ) {
+        TextButton(onClick = { showGoTo = true }, enabled = total > 0) {
         Text(
-            if (total > 0) "Page ${index + 1} of $total" else "No pages yet",
+            if (total > 0) "$pageLabel ${index + 1} of $total" else "No pages yet",
             style = MaterialTheme.typography.titleSmall,
             modifier = Modifier.semantics { liveRegion = LiveRegionMode.Polite },
         )
+        }
         Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
             FilledTonalButton(onClick = { onPage(index - 1) }, enabled = index > 0, modifier = Modifier.weight(1f)) {
                 Icon(Icons.AutoMirrored.Filled.KeyboardArrowLeft, null)

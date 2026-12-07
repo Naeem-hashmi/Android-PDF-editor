@@ -283,7 +283,7 @@ fun FillFormScreen(host: ToolHost, vm: ToolViewModel) {
                                         trailingIcon = { ExposedDropdownMenuDefaults.TrailingIcon(expanded) },
                                         modifier = Modifier.fillMaxWidth().menuAnchor(ExposedDropdownMenuAnchorType.PrimaryNotEditable),
                                     )
-                                    androidx.compose.material3.DropdownMenu(expanded, { expanded = false }) {
+                                    if (expanded) com.naeemhashmi.pdfeditor.ui.common.ActionDialog(field.label, onClose = { expanded = false }) {
                                         field.options.forEach { o -> DropdownMenuItem(text = { Text(o) }, onClick = { values[field.name] = o; expanded = false }) }
                                     }
                                 }

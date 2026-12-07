@@ -153,6 +153,13 @@ class ScreenshotTest {
         shoot("08_reader") { ReaderScreen(viewModel(), "e") {} }
     }
 
+    @Test fun copySelection() = shootTopWindow("14_copy_selection", waitMs = 1000) {
+        com.naeemhashmi.pdfeditor.ui.common.CopyDocumentDialog(
+            loadText = { "Chapter one\n\nThis paragraph can be selected and copied.\n\nیہ دوسرا پیراگراف ہے۔" },
+            onClose = {},
+        )
+    }
+
     @Test fun settings() = shoot("09_settings") { SettingsScreen(viewModel(), {}, {}) }
 
     /** A phone photo of a printed page lying on a desk, with a soft shadow. */

@@ -31,8 +31,11 @@ android {
         applicationId = "com.naeemhashmi.pdfeditor"
         minSdk = 29
         targetSdk = 36
-        versionCode = 15
-        versionName = "0.15.0"
+        versionCode = 16
+        versionName = "0.16.0"
+        val notes = rootProject.file("docs/RELEASE_NOTES.md").readText()
+            .replace("\\", "\\\\").replace("\"", "\\\"").replace("\r", "").replace("\n", "\\n")
+        buildConfigField("String", "WHATS_NEW", "\"${notes}\"")
         buildConfigField("boolean", "GITHUB_APK_UPDATES", githubApkUpdates.toString())
         buildConfigField("String", "GITHUB_UPDATES_REPOSITORY", "\"$updatesRepository\"")
     }
@@ -86,13 +89,15 @@ android {
         buildConfig = true
     }
     androidResources {
-        // Tesseract language models must stay uncompressed so they can be copied quickly.
-        noCompress += listOf("traineddata", "ttf")
+        // OCR models are copied from asset streams, allowing lossless APK compression.
+        noCompress += "ttf"
     }
     testOptions {
         unitTests.isIncludeAndroidResources = true
     }
     packaging {
+        // GitHub serves complete APK downloads. Deflate native libraries before signing.
+        jniLibs.useLegacyPackaging = true
         resources.excludes += "/META-INF/{AL2.0,LGPL2.1}"
         // Post-quantum crypto tables from BouncyCastle; PDF encryption never uses them.
         resources.excludes += "org/bouncycastle/pqc/**"

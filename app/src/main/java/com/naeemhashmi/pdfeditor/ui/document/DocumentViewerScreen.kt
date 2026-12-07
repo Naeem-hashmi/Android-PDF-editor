@@ -1,5 +1,15 @@
 package com.naeemhashmi.pdfeditor.ui.document
 
+import android.view.SoundEffectConstants
+import androidx.compose.ui.platform.LocalView
+import androidx.compose.foundation.gestures.detectHorizontalDragGestures
+import androidx.compose.ui.input.pointer.pointerInput
+import com.naeemhashmi.pdfeditor.PdfEditorApp
+import com.naeemhashmi.pdfeditor.core.storage.ReadingMode
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import com.naeemhashmi.pdfeditor.core.document.readingPages
+import com.naeemhashmi.pdfeditor.ui.reader.ReaderPageNavigation
+import com.naeemhashmi.pdfeditor.ui.components.rememberAnnouncer
 import android.content.Context
 import android.content.Intent
 import android.net.Uri
@@ -25,6 +35,10 @@ import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.outlined.FolderOpen
 import androidx.compose.material.icons.outlined.ContentCopy
+import androidx.compose.material.icons.outlined.PlayArrow
+import androidx.compose.material.icons.outlined.Edit
+import androidx.compose.material.icons.outlined.Toc
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.material.icons.outlined.Search
 import androidx.compose.material.icons.outlined.Save
 import androidx.compose.material3.AlertDialog
@@ -107,6 +121,10 @@ internal fun DocumentViewerScreen(
     var savedSource by remember(file) { mutableStateOf<String?>(null) }
     var source by remember(file) { mutableStateOf<String?>(null) }
     var editing by remember(file) { mutableStateOf(false) }
+    var findRequest by remember(file) { mutableIntStateOf(0) }
+    var sectionsRequest by remember(file) { mutableIntStateOf(0) }
+    var showCodePreview by remember(file) { mutableStateOf(false) }
+    var showOfficeEditor by remember(file) { mutableStateOf(false) }
     var showCopy by remember(file) { mutableStateOf(false) }
     var askOpen by remember(file) { mutableStateOf(false) }
     var saving by remember(file) { mutableStateOf(false) }
@@ -184,6 +202,17 @@ internal fun DocumentViewerScreen(
         }
     }
 
+    if (showCodePreview) LocalCodePreview(source.orEmpty(), format, onClose = { showCodePreview = false })
+
+    if (showOfficeEditor) OfficeEditorDialog(
+        file, format,
+        onClose = { showOfficeEditor = false },
+        onSaved = { saved ->
+            showOfficeEditor = false
+            onOpenAnother(saved)
+        },
+    )
+
     if (showCopy) {
         val snapshot = source
         val blocks = content.orEmpty()
@@ -207,6 +236,11 @@ internal fun DocumentViewerScreen(
         dismissButton = { TextButton(onClick = { askOpen = false }) { Text("Keep editing") } },
     )
 
+    // Read loading state in the screen scope so header and body update together.
+    val loadedBlocks = content
+    val documentReady = loadedBlocks != null
+    val hasReadableText = !loadedBlocks.isNullOrEmpty()
+    val hasSections = loadedBlocks?.count { it.role == DocumentRole.HEADING }?.let { it > 1 } == true
     ToolScaffold(
         title = file.name,
         onBack = onBack,
@@ -214,9 +248,21 @@ internal fun DocumentViewerScreen(
         onMessageShown = { message = null },
         confirmDiscard = hasChanges,
         actions = {
+            if (editing && format in setOf(DocumentFormat.HTML, DocumentFormat.JAVASCRIPT, DocumentFormat.CSS)) {
+                IconButton(onClick = { showCodePreview = true }) { Icon(Icons.Outlined.PlayArrow, "Run code") }
+            }
+            if (format.isOffice) IconButton(onClick = { showOfficeEditor = true }, enabled = documentReady) {
+                Icon(Icons.Outlined.Edit, "Edit document text")
+            }
+            if (!editing) {
+                IconButton(onClick = { findRequest++ }, enabled = hasReadableText) { Icon(Icons.Outlined.Search, "Find in text") }
+                if (hasSections) {
+                    IconButton(onClick = { sectionsRequest++ }) { Icon(Icons.Outlined.Toc, "Go to section") }
+                }
+            }
             IconButton(
                 onClick = { showCopy = true },
-                enabled = if (editing) !source.isNullOrEmpty() else content?.isNotEmpty() == true,
+                enabled = if (editing) !source.isNullOrEmpty() else hasReadableText,
             ) {
                 Icon(Icons.Outlined.ContentCopy, "Select and copy text")
             }
@@ -268,22 +314,68 @@ internal fun DocumentViewerScreen(
                 Text("Opening ${format.label} document", Modifier.semantics { liveRegion = LiveRegionMode.Polite })
             }
             blocks.isEmpty() -> Text("This document has no readable text.", modifier.padding(16.dp))
-            else -> DocumentContent(blocks, modifier, onLinkError = { message = "Couldn't open this link." })
+            else -> DocumentContent(blocks, modifier, onLinkError = { message = "Couldn't open this link." }, showControls = false, findRequest = findRequest, sectionsRequest = sectionsRequest)
         }
     }
 }
 
 @Composable
-internal fun DocumentContent(blocks: List<DocumentBlock>, modifier: Modifier = Modifier, onLinkError: () -> Unit = {}) {
+internal fun DocumentContent(
+    blocks: List<DocumentBlock>,
+    modifier: Modifier = Modifier,
+    onLinkError: () -> Unit = {},
+    showControls: Boolean = true,
+    findRequest: Int = 0,
+    sectionsRequest: Int = 0,
+) {
+    if (blocks.isEmpty()) {
+        Text("No readable text", modifier)
+        return
+    }
+    val context = LocalContext.current
+    val settings = remember(context) { (context.applicationContext as PdfEditorApp).settings }
+    val mode by settings.readingMode.collectAsStateWithLifecycle()
     val list = rememberLazyListState()
-    val scope = rememberCoroutineScope()
+    LaunchedEffect(mode) { list.requestScrollToItem(0) }
+    val pages = remember(blocks) { readingPages(blocks) }
+    var pageIndex by remember(blocks) { mutableIntStateOf(0) }
+    val page = pages[pageIndex]
+    val pageBlocks = blocks.subList(page.start, page.end)
+    val announce = rememberAnnouncer()
+    val view = LocalView.current
+    fun navigate(target: Int) {
+        val next = target.coerceIn(0, pages.lastIndex)
+        if (next != pageIndex) {
+            view.playSoundEffect(if (next > pageIndex) SoundEffectConstants.NAVIGATION_RIGHT else SoundEffectConstants.NAVIGATION_LEFT)
+            pageIndex = next
+            list.requestScrollToItem(0)
+            announce("Reading page ${next + 1} of ${pages.size}")
+        }
+    }
+    fun jumpToBlock(index: Int) {
+        val target = pages.indexOfFirst { index in it.start until it.end }.coerceAtLeast(0)
+        navigate(target)
+        list.requestScrollToItem(if (mode == ReadingMode.FULL_PAGE) 0 else index - pages[target].start)
+    }
     val headings = remember(blocks) { blocks.withIndex().filter { it.value.role == DocumentRole.HEADING } }
     var showSections by remember { mutableStateOf(false) }
     var showFind by remember { mutableStateOf(false) }
+    LaunchedEffect(findRequest) { if (findRequest > 0) showFind = true }
+    LaunchedEffect(sectionsRequest) { if (sectionsRequest > 0) showSections = true }
     val links = LocalUriHandler.current
 
-    Column(modifier.padding(horizontal = 16.dp)) {
-        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.End) {
+    Column(modifier.padding(horizontal = 16.dp).pointerInput(pageIndex, pages.size) {
+        var distance = 0f
+        detectHorizontalDragGestures(
+            onDragStart = { distance = 0f },
+            onHorizontalDrag = { change, amount -> distance += amount; change.consume() },
+            onDragEnd = {
+                if (distance < -64.dp.toPx()) navigate(pageIndex + 1)
+                if (distance > 64.dp.toPx()) navigate(pageIndex - 1)
+            },
+        )
+    }) {
+        if (showControls) Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.End) {
             if (headings.size > 1) {
                 TextButton(onClick = { showSections = true }) { Text("Go to section") }
             }
@@ -295,7 +387,9 @@ internal fun DocumentContent(blocks: List<DocumentBlock>, modifier: Modifier = M
             verticalArrangement = Arrangement.spacedBy(12.dp),
             contentPadding = androidx.compose.foundation.layout.PaddingValues(vertical = 12.dp),
         ) {
-            itemsIndexed(blocks, key = { index, _ -> index }) { _, block ->
+            if (mode == ReadingMode.FULL_PAGE) {
+                item { Text(pageBlocks.joinToString("\n\n") { it.text }, style = MaterialTheme.typography.bodyLarge) }
+            } else itemsIndexed(pageBlocks, key = { index, _ -> page.start + index }) { _, block ->
                 when (block.role) {
                     DocumentRole.HEADING -> Text(
                         block.text,
@@ -310,6 +404,13 @@ internal fun DocumentContent(blocks: List<DocumentBlock>, modifier: Modifier = M
                 }
             }
         }
+        ReaderPageNavigation(
+            pageIndex, pages.size, insets = WindowInsets(0), mode = mode,
+            onToggle = {
+                settings.setReadingMode(if (mode == ReadingMode.FULL_PAGE) ReadingMode.PARAGRAPHS else ReadingMode.FULL_PAGE)
+            },
+            pageLabel = "Reading page", onPage = ::navigate,
+        )
     }
 
     if (showFind) FindTextDialog(
@@ -322,26 +423,21 @@ internal fun DocumentContent(blocks: List<DocumentBlock>, modifier: Modifier = M
         },
         onPick = { index ->
             showFind = false
-            scope.launch { list.scrollToItem(index) }
+            jumpToBlock(index)
         },
     )
 
     if (showSections) {
-        AlertDialog(
-            onDismissRequest = { showSections = false },
-            title = { Text("Go to section") },
-            text = {
+        com.naeemhashmi.pdfeditor.ui.common.ActionDialog("Go to section", onClose = { showSections = false }) {
                 LazyColumn(Modifier.heightIn(max = 360.dp)) {
                     itemsIndexed(headings) { _, (position, block) ->
                         TextButton(onClick = {
                             showSections = false
-                            scope.launch { list.scrollToItem(position) }
+                            jumpToBlock(position)
                         }) { Text(block.text) }
                     }
                 }
-            },
-            confirmButton = { TextButton(onClick = { showSections = false }) { Text("Close") } },
-        )
+        }
     }
 }
 

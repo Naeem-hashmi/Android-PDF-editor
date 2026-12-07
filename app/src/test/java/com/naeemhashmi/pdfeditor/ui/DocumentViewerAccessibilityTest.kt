@@ -56,6 +56,16 @@ class DocumentViewerAccessibilityTest {
         compose.onNodeWithText("Appendix").assert(SemanticsMatcher.keyIsDefined(SemanticsProperties.Heading))
     }
 
+    @Test fun longDocumentsHaveBottomPageNavigation() {
+        val blocks = listOf(DocumentBlock("a".repeat(4000)), DocumentBlock("b".repeat(4000)), DocumentBlock("c".repeat(4000)))
+        compose.setContent { PdfEditorTheme { DocumentContent(blocks) } }
+        compose.onNodeWithText("Reading page 1 of 2").assertExists()
+        compose.onNodeWithText("Next").performClick()
+        compose.onNodeWithText("Reading page 2 of 2").assertExists()
+        compose.onNodeWithText("Previous").performClick()
+        compose.onNodeWithText("Reading page 1 of 2").assertExists()
+    }
+
     @Test fun AndroidTextSharesPreservePlainTextAndPreferExplicitHtml() {
         val plain = Intent(Intent.ACTION_SEND).setType("text/html").putExtra(Intent.EXTRA_TEXT, "2 < 3")
         assertEquals("txt", sharedTextDocument(plain)?.extension)

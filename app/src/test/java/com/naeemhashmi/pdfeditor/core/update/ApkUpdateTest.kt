@@ -32,6 +32,22 @@ class ApkUpdateTest {
         )
     }
 
+    @Test fun deviceAbiSelectionRespectsPreferenceAndFallsBackForUnknownDevices() {
+        assertEquals("arm64-v8a", preferredApkAbi(listOf("arm64-v8a", "armeabi-v7a")))
+        assertEquals("armeabi-v7a", preferredApkAbi(listOf("armeabi-v7a")))
+        assertNull(preferredApkAbi(listOf("unsupported")))
+    }
+
+    @Test fun abiManifestsMustMatchTheCanonicalReleaseAndExpectedFileName() {
+        val canonical = checkNotNull(newerApkRelease(manifest(), 11))
+        val arm64 = canonical.copy(apkName = "pagewell-arm64-v8a.apk", sha256 = "b".repeat(64))
+        assertEquals(arm64, matchingAbiRelease(canonical, arm64, "arm64-v8a"))
+        assertEquals(canonical, matchingAbiRelease(canonical, arm64.copy(versionCode = 13), "arm64-v8a"))
+        assertEquals(canonical, matchingAbiRelease(canonical, arm64.copy(tag = "v-other"), "arm64-v8a"))
+        assertEquals(canonical, matchingAbiRelease(canonical, arm64, "x86_64"))
+        assertThrows(IllegalArgumentException::class.java) { canonical.copy(apkName = "../other.apk") }
+    }
+
     @Test fun ignoresSameVersionAndDowngrades() {
         assertNull(newerApkRelease(manifest(), 12))
         assertNull(newerApkRelease(manifest(), 13))

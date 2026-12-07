@@ -1,5 +1,13 @@
 package com.naeemhashmi.pdfeditor.ui.home
 
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.outlined.FolderOpen
+import androidx.compose.material3.IconButton
+import com.naeemhashmi.pdfeditor.ui.document.DocumentFile
+import com.naeemhashmi.pdfeditor.ui.document.pickedDocument
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -57,12 +65,20 @@ private fun categoryColors(category: ToolCategory): Pair<Color, Color> = with(Ma
  * row so most of them fit on screen at once.
  */
 @Composable
-fun HomeScreen(recentTasks: List<TaskRecord>, onOpenTool: (Tool) -> Unit, onOpenTask: (String) -> Unit) {
+internal fun HomeScreen(recentTasks: List<TaskRecord>, onOpenTool: (Tool) -> Unit, onOpenTask: (String) -> Unit, onOpenDocument: (DocumentFile) -> Unit = {}) {
+    val context = LocalContext.current
+    val picker = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
+        uri?.let { onOpenDocument(pickedDocument(context, it)) }
+    }
     var query by rememberSaveable { mutableStateOf("") }
     val tools = Tool.entries.filter { query.isBlank() || it.title.contains(query, true) || it.description.contains(query, true) }
 
     Scaffold(
-        topBar = { SearchHeader("Pagewell", query, { query = it }, "Search tools") },
+        topBar = {
+            SearchHeader("Pagewell", query, { query = it }, "Search tools") {
+                IconButton(onClick = { picker.launch(arrayOf("*/*")) }) { Icon(Icons.Outlined.FolderOpen, "Open file") }
+            }
+        },
     ) { padding ->
         LazyVerticalGrid(
             columns = GridCells.Adaptive(minSize = 104.dp),

@@ -17,6 +17,7 @@ import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
+import androidx.compose.ui.test.performTextReplacement
 import androidx.test.core.app.ApplicationProvider
 import com.naeemhashmi.pdfeditor.core.storage.AppSettings
 import com.naeemhashmi.pdfeditor.core.storage.ReadingMode
@@ -60,6 +61,17 @@ class ReaderAccessibilityTest {
         compose.onNodeWithText("Chapter").assertDoesNotExist()
         compose.runOnIdle { mode.value = ReadingMode.FULL_PAGE }
         compose.onNodeWithText("Corrected text\n\nAnother paragraph").assertExists()
+    }
+
+    @Test fun bottomGoToPageRejectsInvalidPageAndNavigatesToValidPage() {
+        val page = mutableStateOf(0)
+        compose.setContent { ReaderPageNavigation(page.value, 5) { page.value = it } }
+        compose.onNodeWithText("Page 1 of 5").performClick()
+        compose.onNodeWithText("Page number, 1 to 5").performTextReplacement("9")
+        compose.onNodeWithText("Go").assertIsNotEnabled()
+        compose.onNodeWithText("Page number, 1 to 5").performTextReplacement("3")
+        compose.onNodeWithText("Go").performClick()
+        compose.onNodeWithText("Page 3 of 5").assertExists()
     }
 
     @Test fun navigationEnablesOnlyValidPages() {

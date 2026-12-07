@@ -28,6 +28,19 @@ import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
+import com.naeemhashmi.pdfeditor.ui.common.pageInversionMatrix
+import androidx.compose.ui.graphics.ColorFilter
+import androidx.compose.ui.graphics.ColorMatrix
+import androidx.compose.material.icons.outlined.Contrast
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.snapshotFlow
+import kotlinx.coroutines.flow.distinctUntilChanged
+import androidx.compose.ui.semantics.stateDescription
+import androidx.compose.ui.platform.LocalView
+import android.view.SoundEffectConstants
+import com.naeemhashmi.pdfeditor.ui.components.rememberAnnouncer
+import com.naeemhashmi.pdfeditor.ui.reader.ReaderPageNavigation
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.outlined.MoreVert
 import com.naeemhashmi.pdfeditor.ui.common.AddPagesAction
@@ -194,15 +207,31 @@ fun ViewerScreen(
     vm.open(uri, displayName)
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
+    val view = LocalView.current
+    val announce = rememberAnnouncer()
     val listState = rememberLazyListState()
     var menu by remember { mutableStateOf(false) }
     var showSearch by remember { mutableStateOf(false) }
     var goTo by remember { mutableStateOf(false) }
     var renaming by remember { mutableStateOf(false) }
     var tools by remember { mutableStateOf(false) }
+    var nightReading by rememberSaveable(uri.toString()) { mutableStateOf(false) }
     var scale by remember { mutableFloatStateOf(1f) }
     var offsetX by remember { mutableFloatStateOf(0f) }
     val renderer = vm.renderer
+
+    LaunchedEffect(listState, renderer) {
+        if (renderer != null) {
+            var previous = listState.firstVisibleItemIndex
+            snapshotFlow { listState.firstVisibleItemIndex }.distinctUntilChanged().collect { page ->
+                if (page != previous) {
+                    view.playSoundEffect(if (page > previous) SoundEffectConstants.NAVIGATION_RIGHT else SoundEffectConstants.NAVIGATION_LEFT)
+                    announce("Page ${page + 1} of ${vm.sizes.size}")
+                    previous = page
+                }
+            }
+        }
+    }
 
     ToolScaffold(
         title = vm.name,
@@ -211,6 +240,10 @@ fun ViewerScreen(
         onMessageShown = { vm.message = null },
         actions = {
             if (renderer != null) {
+                IconButton(
+                    onClick = { nightReading = !nightReading },
+                    modifier = Modifier.semantics { stateDescription = if (nightReading) "On" else "Off" },
+                ) { Icon(Icons.Outlined.Contrast, "Invert page colors") }
                 IconButton(onClick = { showSearch = true }) { Icon(Icons.Outlined.Search, "Search in document") }
                 IconButton(onClick = { vm.uriValue?.let { shareFiles(context, listOf(it), listOf("application/pdf")) } }) { Icon(Icons.Outlined.Share, "Share") }
                 Box {
@@ -222,6 +255,13 @@ fun ViewerScreen(
                         DropdownMenuItem(text = { Text("Rename") }, onClick = { menu = false; renaming = true })
                         DropdownMenuItem(text = { Text("Open with another app") }, onClick = { menu = false; vm.uriValue?.let { openExternally(context, it, "application/pdf") } })
                     }
+                }
+            }
+        },
+        bottomBar = {
+            if (renderer != null) ReaderPageNavigation(listState.firstVisibleItemIndex, vm.sizes.size) { page ->
+                if (page != listState.firstVisibleItemIndex) {
+                    scope.launch { listState.scrollToItem(page) }
                 }
             }
         },
@@ -254,9 +294,18 @@ fun ViewerScreen(
                             .pointerInput(Unit) {
                                 // Two fingers zoom and pan sideways; one finger keeps scrolling the pages.
                                 awaitEachGesture {
-                                    awaitFirstDown(requireUnconsumed = false)
+                                    val first = awaitFirstDown(requireUnconsumed = false)
+                                    var distance = 0f
+                                    var vertical = 0f
+                                    var multiplePointers = false
                                     do {
                                         val event = awaitPointerEvent()
+                                        if (event.changes.size > 1) multiplePointers = true
+                                        if (!multiplePointers && event.changes.size == 1) {
+                                            val change = event.changes.first()
+                                            distance = change.position.x - first.position.x
+                                            vertical = change.position.y - first.position.y
+                                        }
                                         if (event.changes.size >= 2) {
                                             scale = (scale * event.calculateZoom()).coerceIn(1f, 4f)
                                             val limit = (scale - 1f) * size.width / 2
@@ -264,12 +313,21 @@ fun ViewerScreen(
                                             event.changes.forEach { it.consume() }
                                         }
                                     } while (event.changes.any { it.pressed })
+                                    if (!multiplePointers && scale == 1f && kotlin.math.abs(distance) > 80.dp.toPx() &&
+                                        kotlin.math.abs(distance) > kotlin.math.abs(vertical) * 2
+                                    ) {
+                                        val target = (listState.firstVisibleItemIndex + if (distance < 0) 1 else -1)
+                                            .coerceIn(0, vm.sizes.lastIndex)
+                                        if (target != listState.firstVisibleItemIndex) {
+                                            scope.launch { listState.scrollToItem(target) }
+                                        }
+                                    }
                                 }
                             }
                             .graphicsLayer { scaleX = scale; scaleY = scale; translationX = offsetX },
                     ) {
                         itemsIndexed(vm.sizes) { index, (w, h) ->
-                            PageImage(renderer, index, w, h, (widthPx * 1.5f).toInt(), vm.sizes.size)
+                            PageImage(renderer, index, w, h, (widthPx * 1.5f).toInt(), vm.sizes.size, nightReading)
                         }
                     }
                     val current by remember { derivedStateOf { listState.firstVisibleItemIndex } }
@@ -360,17 +418,17 @@ fun ViewerScreen(
 }
 
 @Composable
-private fun PageImage(renderer: PdfPageRenderer, index: Int, w: Int, h: Int, targetWidthPx: Int, count: Int) {
+private fun PageImage(renderer: PdfPageRenderer, index: Int, w: Int, h: Int, targetWidthPx: Int, count: Int, inverted: Boolean = false) {
     val bitmap by produceState<Bitmap?>(null, renderer, index) {
         val longest = if (h > w) targetWidthPx * h / w.coerceAtLeast(1) else targetWidthPx
         value = runCatching { renderer.renderFit(index, longest.coerceAtMost(4000)) }.getOrNull()
     }
     Box(
-        Modifier.fillMaxWidth().aspectRatio(w.toFloat() / h.coerceAtLeast(1)).background(Color.White)
+        Modifier.fillMaxWidth().aspectRatio(w.toFloat() / h.coerceAtLeast(1)).background(if (inverted) Color.Black else Color.White)
             .semantics { contentDescription = "Page ${index + 1} of $count. To hear the words, use Read text in the menu." },
         contentAlignment = Alignment.Center,
     ) {
-        bitmap?.let { Image(it.asImageBitmap(), null, contentScale = ContentScale.FillBounds, modifier = Modifier.fillMaxSize()) }
+        bitmap?.let { Image(it.asImageBitmap(), null, contentScale = ContentScale.FillBounds, colorFilter = if (inverted) ColorFilter.colorMatrix(ColorMatrix(pageInversionMatrix())) else null, modifier = Modifier.fillMaxSize()) }
             ?: CircularProgressIndicator()
     }
 }

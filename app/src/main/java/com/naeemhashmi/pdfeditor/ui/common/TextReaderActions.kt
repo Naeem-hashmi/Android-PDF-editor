@@ -1,5 +1,7 @@
 package com.naeemhashmi.pdfeditor.ui.common
 
+import androidx.compose.animation.AnimatedContent
+import androidx.compose.runtime.mutableIntStateOf
 import android.content.ClipData
 import android.content.ClipboardManager
 import androidx.compose.foundation.clickable
@@ -10,6 +12,7 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.safeDrawing
@@ -19,6 +22,7 @@ import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.selection.toggleable
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.outlined.Search
 import androidx.compose.material.icons.outlined.Close
 import androidx.compose.material.icons.outlined.ContentCopy
 import androidx.compose.material3.AlertDialog
@@ -56,6 +60,7 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.window.Dialog
 import androidx.compose.ui.window.DialogProperties
+import com.naeemhashmi.pdfeditor.ui.components.rememberAnnouncer
 import com.naeemhashmi.pdfeditor.core.text.CopyUnit
 import com.naeemhashmi.pdfeditor.core.text.TextSegments
 import com.naeemhashmi.pdfeditor.core.text.segmentText
@@ -76,10 +81,14 @@ internal fun CopyDocumentDialog(
     val scope = rememberCoroutineScope()
     var source by remember { mutableStateOf<String?>(null) }
     var error by remember { mutableStateOf<String?>(null) }
+    var feedbackEvent by remember { mutableIntStateOf(0) }
     var status by remember { mutableStateOf<String?>(null) }
     var unit by remember { mutableStateOf(CopyUnit.PARAGRAPH) }
     val selected = remember(unit) { mutableStateMapOf<Int, Boolean>() }
     var segments by remember(source, unit) { mutableStateOf<TextSegments?>(null) }
+    var searching by remember { mutableStateOf(false) }
+    var query by remember { mutableStateOf("") }
+    var visible by remember(segments, query) { mutableStateOf<IntArray?>(null) }
     var copying by remember { mutableStateOf(false) }
     val count = selected.size
     val copyLabel = if (count == 0) "Copy all" else "Copy selected ($count)"
@@ -108,12 +117,30 @@ internal fun CopyDocumentDialog(
         }
     }
 
+    LaunchedEffect(segments, query) {
+        val parts = segments ?: return@LaunchedEffect
+        visible = withContext(Dispatchers.Default) {
+            val job = currentCoroutineContext()
+            parts.matchingIndices(query) { job.ensureActive() }
+        }
+    }
+
     Dialog(onDismissRequest = onClose, properties = DialogProperties(usePlatformDefaultWidth = false)) {
+        val announce = rememberAnnouncer()
+        val filterFocus = remember { FocusRequester() }
+        LaunchedEffect(searching) { if (searching) filterFocus.requestFocus() }
+        LaunchedEffect(feedbackEvent) {
+            if (feedbackEvent > 0) status?.let(announce)
+        }
         Surface(Modifier.fillMaxSize()) {
-            Column(Modifier.fillMaxSize().windowInsetsPadding(WindowInsets.safeDrawing)) {
+            Column(Modifier.fillMaxSize().windowInsetsPadding(WindowInsets.safeDrawing).imePadding()) {
                 Row(Modifier.fillMaxWidth().padding(horizontal = 8.dp), verticalAlignment = Alignment.CenterVertically) {
                     IconButton(onClick = onClose) { Icon(Icons.Outlined.Close, "Close copy selection") }
                     Text("Select text", Modifier.weight(1f).semantics { heading() }, style = MaterialTheme.typography.titleLarge)
+                    if (count > 0) TextButton(onClick = { selected.clear(); status = null; announce("Selection cleared") }) { Text("Clear") }
+                    IconButton(onClick = { searching = !searching; if (!searching) query = "" }) {
+                        Icon(Icons.Outlined.Search, if (searching) "Close filter" else "Search selection")
+                    }
                     IconButton(
                         enabled = source?.isNotEmpty() == true && !copying && (count == 0 || segments != null),
                         onClick = {
@@ -126,9 +153,17 @@ internal fun CopyDocumentDialog(
                                     val result = withContext(Dispatchers.Default) {
                                         if (picks.isEmpty()) text else checkNotNull(parts).copy(picks)
                                     }
-                                    status = if (copyToClipboard(result)) {
-                                        if (picks.isEmpty()) "Document text copied" else "${picks.size} selected items copied"
-                                    } else "Too much text to copy. Select fewer items and try again."
+                                    val feedback = if (copyToClipboard(result)) {
+                                        if (picks.isEmpty()) "Document text copied" else if (picks.size == 1) "1 selected item copied" else "${picks.size} selected items copied"
+                                    } else "Couldn't copy this text. Select fewer items and try again."
+                                    status = feedback
+                                    feedbackEvent++
+                                } catch (cancelled: CancellationException) {
+                                    throw cancelled
+                                } catch (_: Exception) {
+                                    val feedback = "Couldn't copy this text. Please try again."
+                                    status = feedback
+                                    feedbackEvent++
                                 } finally {
                                     copying = false
                                 }
@@ -137,21 +172,36 @@ internal fun CopyDocumentDialog(
                     ) { Icon(Icons.Outlined.ContentCopy, copyLabel) }
                 }
                 Row(Modifier.fillMaxWidth().padding(horizontal = 16.dp), verticalAlignment = Alignment.CenterVertically) {
-                    Text(
-                        status ?: if (count == 0) "Copy all" else "$count selected",
-                        Modifier.weight(1f).semantics { liveRegion = LiveRegionMode.Polite },
-                    )
-                    if (count > 0) TextButton(onClick = { selected.clear(); status = null }) { Text("Clear") }
+                    AnimatedContent(
+                        targetState = status ?: if (count == 0) "Copy all" else "$count selected",
+                        modifier = Modifier.weight(1f),
+                        label = "Copy feedback",
+                    ) { feedback ->
+                        Text(feedback, Modifier.semantics { liveRegion = LiveRegionMode.Polite })
+                    }
                 }
 
+                if (searching) OutlinedTextField(
+                    value = query,
+                    onValueChange = { query = it },
+                    label = { Text("Filter text") },
+                    singleLine = true,
+                    modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp).focusRequester(filterFocus),
+                )
                 val parts = segments
+                val matches = visible
+                if (searching && matches != null) Text(
+                    "${matches.size} matching items. $count selected.",
+                    Modifier.padding(horizontal = 16.dp).semantics { liveRegion = LiveRegionMode.Polite },
+                )
                 when {
-                    error != null -> Text(error.orEmpty(), Modifier.weight(1f).padding(16.dp))
+                    error != null -> Text(error.orEmpty(), Modifier.weight(1f).padding(16.dp).semantics { liveRegion = LiveRegionMode.Polite })
                     source == "" -> Text("No text to copy", Modifier.weight(1f).padding(16.dp))
-                    parts == null -> Column(Modifier.weight(1f).padding(16.dp)) { CircularProgressIndicator() }
+                    parts == null || matches == null -> Column(Modifier.weight(1f).padding(16.dp)) { CircularProgressIndicator() }
                     else -> key(unit) {
                         LazyColumn(state = rememberLazyListState(), modifier = Modifier.weight(1f)) {
-                            items(parts.size) { index ->
+                            items(matches.size, key = { matches[it] }) { position ->
+                                val index = matches[position]
                                 val part = parts.part(index)
                                 val checked = selected.containsKey(index)
                                 Row(
@@ -209,10 +259,7 @@ internal fun FindTextDialog(
             }
         }
     }
-    AlertDialog(
-        onDismissRequest = onClose,
-        title = { Text("Find in text", Modifier.semantics { heading() }) },
-        text = {
+    ActionDialog("Find in text", onClose = onClose) {
             Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                 OutlinedTextField(query, { query = it }, Modifier.fillMaxWidth().focusRequester(focus), label = { Text("Search text") }, singleLine = true)
                 LaunchedEffect(Unit) { focus.requestFocus() }
@@ -240,9 +287,7 @@ internal fun FindTextDialog(
                     }
                 }
             }
-        },
-        confirmButton = { TextButton(onClick = onClose) { Text("Close") } },
-    )
+    }
 }
 
 internal data class TextMatch(val index: Int, val preview: String)

@@ -101,7 +101,7 @@ fun FilterMenuButton(groups: List<FilterGroup>, active: Boolean, description: St
                 Icon(Icons.Outlined.FilterList, if (active) "$description, filters on" else description)
             }
         }
-        DropdownMenu(expanded = open, onDismissRequest = { open = false }) {
+        if (open) com.naeemhashmi.pdfeditor.ui.common.ActionDialog(description, onClose = { open = false }) {
             groups.forEachIndexed { i, group ->
                 if (i > 0) HorizontalDivider()
                 Text(

@@ -21,10 +21,7 @@ class TesseractOcrEngine(context: Context, languages: String) : OcrEngine {
         for (lang in languages.split('+')) {
             val target = File(tessdata, "$lang.traineddata")
             val assetPath = "tessdata/$lang.traineddata"
-            val assetSize = context.assets.openFd(assetPath).use { it.length }
-            if (!target.exists() || target.length() != assetSize) {
-                context.assets.open(assetPath).use { input -> target.outputStream().use { input.copyTo(it) } }
-            }
+            materializeBundledModel(target) { context.assets.open(assetPath) }
         }
         check(api.init(root.absolutePath, languages, TessBaseAPI.OEM_LSTM_ONLY)) {
             "Could not start the OCR engine for $languages"

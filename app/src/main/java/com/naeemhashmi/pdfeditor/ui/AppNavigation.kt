@@ -218,7 +218,7 @@ fun AppNavigation(app: AppViewModel, nav: NavHostController = rememberNavControl
             modifier = Modifier.padding(bottom = outer.calculateBottomPadding())
                 .consumeWindowInsets(PaddingValues(bottom = outer.calculateBottomPadding())),
         ) {
-            composable(Routes.TOOLS) { HomeScreen(tasks, onOpenTool = { openTool(it) }, onOpenTask = { nav.navigate(Routes.task(it)) }) }
+            composable(Routes.TOOLS) { HomeScreen(tasks, onOpenTool = { openTool(it) }, onOpenTask = { nav.navigate(Routes.task(it)) }, onOpenDocument = ::openDocument) }
             composable(Routes.FILES) {
                 FilesScreen(app, onOpenDocument = ::openDocument, onUseTool = { tool, uri -> openTool(tool, listOf(uri)) })
             }

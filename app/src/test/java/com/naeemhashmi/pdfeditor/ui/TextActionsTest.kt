@@ -37,9 +37,11 @@ class TextActionsTest {
             compose.onAllNodes(androidx.compose.ui.test.hasText("First")).fetchSemanticsNodes().isNotEmpty()
         }
         compose.onNodeWithContentDescription("Copy all").performClick()
+        compose.waitUntil(10000) { copied == "First\n\nSecond" }
         compose.runOnIdle { assertEquals("First\n\nSecond", copied) }
         compose.onNodeWithText("Second").performClick()
         compose.onNodeWithContentDescription("Copy selected (1)").performClick()
+        compose.waitUntil(10000) { copied == "Second" }
         compose.runOnIdle { assertEquals("Second", copied) }
         compose.onNodeWithText("Clear").performClick()
         compose.onNodeWithContentDescription("Copy all").assertExists()

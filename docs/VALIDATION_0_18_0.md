@@ -32,3 +32,13 @@ No real provider key was supplied, so authenticated cloud OCR/usage on a live ac
 Specific failing Office/PDF files and the Play Protect screenshot remain unavailable. Complex Office print layout is approximate; malformed, encrypted and unsupported document features are not universally supported. Play Protect reputation prompts cannot be disabled by app code.
 
 Physical TalkBack, OEM installer/camera and actual storage-provider checks remain necessary. Background work supports ordinary recents dismissal, subject to Android/OEM force-stop, service, permission, quota and network constraints. Periodic update checks are not instant push notifications. AI requests are interactive multi-image requests, not Gemini's asynchronous Batch API; interrupted in-flight requests may be charged again.
+
+## Android 17 test-harness follow-up
+
+The first API 37.0 attempt failed before app tests ran because the transitive Espresso version reflected `InputManager.getInstance`, removed on Android 17. The official AndroidX Test release notes identify stable Espresso 3.7.0 as replacing that reflection with getSystemService. The follow-up explicitly pins Espresso 3.7.0 for both host and device tests; it does not change production runtime dependencies.
+
+The same follow-up exposed a selective-copy test that asserted a callback immediately after asynchronous clipboard preparation. The test now waits for the actual callback result, retaining its content assertions. The original v0.18.0 tag passed all 191 cases; the follow-up must also pass after the test-harness fixes.
+
+Reference: https://developer.android.com/jetpack/androidx/releases/test#espresso-3.7.0
+
+Local verification after pinning Espresso 3.7.0 passed the selective-copy/reader tests and assembled the instrumentation APK. The Android 13–17 matrix is rerun on the follow-up; production app sources and release runtime dependencies are unchanged.

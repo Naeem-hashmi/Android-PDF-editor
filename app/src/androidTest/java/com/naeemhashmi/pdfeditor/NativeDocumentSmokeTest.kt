@@ -11,6 +11,7 @@ import android.net.Uri
 import android.webkit.WebView
 import android.webkit.WebViewClient
 import androidx.compose.runtime.mutableStateOf
+import androidx.activity.enableEdgeToEdge
 import androidx.activity.ComponentActivity
 import androidx.compose.ui.test.*
 import androidx.compose.ui.test.junit4.createAndroidComposeRule
@@ -40,6 +41,7 @@ class NativeDocumentSmokeTest {
     private val context get() = ApplicationProvider.getApplicationContext<Context>()
 
     @Test fun readerEditingSettingsAndAdaptiveNavigationAreAccessible() {
+        compose.activity.enableEdgeToEdge()
         val app = context.applicationContext as PdfEditorApp
         val id = "visual-qa-fixture"
         app.tasks.repo.add(com.naeemhashmi.pdfeditor.core.tasks.TaskRecord(id,
@@ -63,6 +65,14 @@ class NativeDocumentSmokeTest {
         }
         fun capture(name: String) {
             compose.waitForIdle()
+            // Semantics can settle before RenderThread presents the updated toolbar.
+            val committed = CountDownLatch(1)
+            compose.runOnIdle {
+                val decor = compose.activity.window.decorView
+                decor.viewTreeObserver.registerFrameCommitCallback { committed.countDown() }
+                decor.invalidate()
+            }
+            assertTrue("The capture frame did not commit", committed.await(5,TimeUnit.SECONDS))
             // Gradle removes the app after connected tests; shell-owned captures survive it.
             fun shell(command: String) {
                 android.os.ParcelFileDescriptor.AutoCloseInputStream(
@@ -82,6 +92,9 @@ class NativeDocumentSmokeTest {
             compose.onNodeWithContentDescription("Editing mode").assertExists()
             compose.onNodeWithContentDescription("Save changes").assertExists()
             compose.onNodeWithContentDescription("Save as").assertExists()
+            compose.onNodeWithText("Sample OCR result").assertIsDisplayed()
+            val titleBounds = compose.onNodeWithText("Sample OCR result").fetchSemanticsNode().boundsInRoot
+            assertTrue("Editor title must retain visible bounds",titleBounds.width > 0 && titleBounds.height > 0)
             capture("02-editor")
             compose.runOnIdle { surface.value = "settings" }
             capture("03-settings")

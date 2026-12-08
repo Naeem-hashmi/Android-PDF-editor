@@ -117,6 +117,7 @@ enum class TextFormat(val extension: String, val mimeType: String) {
 data class ExtractTextSpec(
     override val tool: String, override val title: String, val input: String,
     val ocrMode: String, val language: String, val format: String, val baseName: String,
+    val ai: com.naeemhashmi.pdfeditor.core.ai.AiOcrConfig? = null,
 ) : TaskSpec
 
 @Serializable @SerialName("ppt")

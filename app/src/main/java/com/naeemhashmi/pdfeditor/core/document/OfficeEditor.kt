@@ -5,6 +5,7 @@ import org.xmlpull.v1.XmlPullParser
 import org.xml.sax.SAXException
 import com.naeemhashmi.pdfeditor.core.office.officeMainPart
 import com.naeemhashmi.pdfeditor.core.office.resolvePath
+import com.naeemhashmi.pdfeditor.core.office.relatedPart
 import java.io.File
 import java.util.zip.ZipEntry
 import java.util.zip.ZipFile
@@ -188,8 +189,9 @@ internal class OfficeEditSession private constructor(
                         val path = mainPart
                         val links = relationships(path)
                         val namespace = xml(path).documentElement.namespaceURI ?: SHEET_NS
-                        val strings = if (zip.getEntry("xl/sharedStrings.xml") != null) {
-                            xml("xl/sharedStrings.xml").elements(namespace, "si").map { node ->
+                        val stringsPath = zip.relatedPart(path, "sharedStrings") ?: "xl/sharedStrings.xml"
+                        val strings = if (zip.getEntry(stringsPath) != null) {
+                            xml(stringsPath).elements(namespace, "si").map { node ->
                                 node.elements(namespace, "t").joinToString("") { it.textContent }
                             }
                         } else emptyList()

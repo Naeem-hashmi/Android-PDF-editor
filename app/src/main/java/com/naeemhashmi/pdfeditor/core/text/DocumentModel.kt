@@ -18,6 +18,8 @@ enum class TextSource {
     DIGITAL,
     /** Read from the page image with OCR: may contain recognition errors. */
     OCR,
+    /** Provider-generated transcription; no word-position or confidence claims. */
+    AI,
     /** Nothing readable on this page. */
     EMPTY,
 }
@@ -33,7 +35,7 @@ data class PositionedWord(val text: String, val x: Float, val y: Float, val widt
 data class PositionedLine(val text: String, val x: Float, val top: Float, val width: Float, val fontSize: Float, val bold: Boolean)
 
 data class ExtractedDocument(val pages: List<ExtractedPage>) {
-    val ocrPageCount: Int get() = pages.count { it.source == TextSource.OCR }
+    val ocrPageCount: Int get() = pages.count { it.source == TextSource.OCR || it.source == TextSource.AI }
     val emptyPageCount: Int get() = pages.count { it.source == TextSource.EMPTY }
 }
 

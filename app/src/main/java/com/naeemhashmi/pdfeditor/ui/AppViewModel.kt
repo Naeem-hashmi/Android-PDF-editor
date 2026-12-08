@@ -48,6 +48,10 @@ class AppViewModel(application: Application) : AndroidViewModel(application) {
     val tasks = app.tasks
     val taskList: StateFlow<List<TaskRecord>> = app.tasks.repo.tasks
 
+    private val _folderToBrowse = MutableStateFlow<Uri?>(null)
+    val folderToBrowse = _folderToBrowse.asStateFlow()
+    fun browseFolder(uri: Uri?) { _folderToBrowse.value = uri }
+
     private val _incoming = MutableStateFlow<IncomingFiles?>(null)
     val incoming: StateFlow<IncomingFiles?> = _incoming.asStateFlow()
 
@@ -92,6 +96,7 @@ class AppViewModel(application: Application) : AndroidViewModel(application) {
 }
 
 fun Throwable.toUserMessage(): String = when (this) {
+    is com.naeemhashmi.pdfeditor.core.ai.AiApiException, is com.naeemhashmi.pdfeditor.core.ai.AiResponseException, is com.naeemhashmi.pdfeditor.core.ai.AiConnectionException -> message ?: "AI OCR failed. Completed pages are retained."
     is PdfPasswordException -> message!!
     is PageRanges.InvalidRangeException -> message!!
     is IllegalArgumentException, is IllegalStateException -> message ?: "This file can't be processed"

@@ -1,12 +1,10 @@
-• See the APK download size before updating, plus downloaded and remaining MB, percentage and estimated time during download.
-• Continuous PDF viewing has no bottom page controls. Switch to one-page view for smooth horizontal paging and one Previous / Go to page / Next row.
-• PowerPoint opens one slide at a time, with slide navigation, swiping and editing of the current slide.
-• A soft page-change cue replaces the system click. Turn it off under Settings > Documents. Continuous scrolling stays silent.
-• Text, HTML, Markdown and code documents scroll naturally without invented page numbers. Use Text view, Web view or Edit where supported.
-• Edit text normally or by character, word, line or paragraph. Office text fields also offer unit editing.
-• Save Office edits as a new DOCX, PPTX or XLSX. Files with write access also support Save, with an original backup before replacement.
-• Word tables expose cell coordinates to accessibility services. Office print preview shows a generated layout; complex formatting can differ from Microsoft Office.
-• Browse selected folders directly, including files outside Android's media index. Search, filter, sort, rename and delete files with clear results or error messages.
-• Share several saved files together with the required Android access grants. Tasks without saved output no longer offer Share.
-• Storage permission status refreshes after returning from Android settings. Settings sections include short summaries.
-• More compact document headers, with document options grouped in a closable menu. Offline English and Urdu OCR remain bundled in compressed, processor-specific APKs.
+• Optional AI OCR with Gemini, OpenRouter or OpenAI: save an encrypted API key, fetch available models and choose the default method in Settings. Page images are sent only when cloud OCR is enabled; provider charges and privacy policies apply.
+• Send up to 20 page images per request, with saved page results, progress, pause/resume and individual failed-page retries. Incomplete batches fall back to individual pages. Offline English and Urdu OCR remain bundled.
+• View actual OpenRouter key-budget/usage values. Other providers link to their usage dashboards when their API does not expose a remaining balance.
+• Browse folders inside Pagewell, including primary-storage folders with granted access. Folder errors offer a way to choose access again.
+• Reader and source-document view/edit controls are in the header. Editing hides reading/font controls; Office editing units use the editor header. Text-size changes are announced.
+• Share the current document from Document options. Markdown uses its text reader and editor without a Web view option.
+• HTML previews support inline images, an explicitly selected local asset folder, and optional HTTPS resources. Online access starts disabled.
+• Better support for custom Office style/shared-string parts and PowerPoint slide paths containing percent signs. Office print preview is a generated approximation of complex layouts.
+• APK downloads continue in background work, with MB, remaining size and estimated time in notifications. Return to Pagewell to install the verified update. Optional update alerts check periodically when Android permits.
+• Updated privacy information explains optional cloud OCR and online previews. Keys remain encrypted and excluded from backups. Existing release-signing and update-integrity checks remain in place.

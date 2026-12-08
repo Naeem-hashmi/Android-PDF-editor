@@ -45,6 +45,7 @@ import androidx.compose.runtime.remember
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.semantics.LiveRegionMode
 import androidx.compose.ui.semantics.liveRegion
+import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.viewinterop.AndroidView
@@ -58,13 +59,13 @@ import org.json.JSONTokener
 
 /** Runs code only after the user chooses Run. Source previews use the native document reader. */
 @SuppressLint("SetJavaScriptEnabled")
-internal fun configureLocalPreview(view: WebView) {
+internal fun configureLocalPreview(view: WebView, online: Boolean = false) {
     view.settings.apply {
         javaScriptEnabled = true
         allowFileAccess = false
         allowContentAccess = false
-        blockNetworkLoads = true
-        blockNetworkImage = true
+        blockNetworkLoads = !online
+        blockNetworkImage = !online
         domStorageEnabled = false
         databaseEnabled = false
         javaScriptCanOpenWindowsAutomatically = false
@@ -80,6 +81,17 @@ internal fun javaScriptProgram(source: String): String =
 
 @Composable
 internal fun LocalCodePreview(source: String, format: DocumentFormat, onClose: () -> Unit) {
+    val context = androidx.compose.ui.platform.LocalContext.current
+    val links = androidx.compose.ui.platform.LocalUriHandler.current
+    var online by remember { mutableStateOf(false) }
+    var assetRoot by remember { mutableStateOf<android.net.Uri?>(null) }
+    var options by remember { mutableStateOf(false) }
+    val assetPicker = androidx.activity.compose.rememberLauncherForActivityResult(androidx.activity.result.contract.ActivityResultContracts.OpenDocumentTree()) { uri ->
+        if (uri != null) {
+            try { context.contentResolver.takePersistableUriPermission(uri, android.content.Intent.FLAG_GRANT_READ_URI_PERMISSION) } catch (_: SecurityException) { }
+            assetRoot = uri
+        }
+    }
     val javascript = format == DocumentFormat.JAVASCRIPT
     var running by remember { mutableStateOf(true) }
     var error by remember { mutableStateOf<String?>(null) }
@@ -88,10 +100,12 @@ internal fun LocalCodePreview(source: String, format: DocumentFormat, onClose: (
         if (output.size < 100) output.add(text.take(2000))
     }
 
-    LaunchedEffect(running) {
+    LaunchedEffect(source, online, assetRoot) { error = null; output.clear(); running = true }
+    LaunchedEffect(running, online, assetRoot) {
         if (running) {
-            delay(10_000)
-            error = "Execution timed out. Close this preview and check the code."
+            delay(if (javascript) 10_000 else 30_000)
+            if (javascript) error = "Execution timed out. Close this preview and check the code."
+            else log("Some resources are slow. The page remains available; check preview options and local folder access.")
             running = false
         }
     }
@@ -109,11 +123,14 @@ internal fun LocalCodePreview(source: String, format: DocumentFormat, onClose: (
                             else -> "HTML web preview"
                         },
                         style = MaterialTheme.typography.titleLarge,
+                        modifier = Modifier.weight(1f),
                     )
+                    androidx.compose.material3.TextButton(onClick = { options = true }) { Text("Options") }
                 }
-                Text("Local preview", Modifier.padding(horizontal = 16.dp), style = MaterialTheme.typography.labelLarge)
+                Text(if (online) "Online resources allowed" else "Offline preview", Modifier.padding(horizontal = 16.dp), style = MaterialTheme.typography.labelLarge)
                 if (error != null) Text(error.orEmpty(), Modifier.padding(16.dp).semantics { liveRegion = LiveRegionMode.Polite })
                 else {
+                    androidx.compose.runtime.key(source, online, assetRoot) {
                     AndroidView(
                         factory = { context ->
                             FrameLayout(context).apply {
@@ -121,7 +138,7 @@ internal fun LocalCodePreview(source: String, format: DocumentFormat, onClose: (
                                     val preview = WebView(context)
                                     addView(preview, FrameLayout.LayoutParams(FrameLayout.LayoutParams.MATCH_PARENT, FrameLayout.LayoutParams.MATCH_PARENT))
                                     preview.apply {
-                                        configureLocalPreview(this)
+                                        configureLocalPreview(this, online)
                                         if (javascript) importantForAccessibility = View.IMPORTANT_FOR_ACCESSIBILITY_NO_HIDE_DESCENDANTS
                                         webChromeClient = object : WebChromeClient() {
                                             override fun onConsoleMessage(message: ConsoleMessage): Boolean {
@@ -132,9 +149,21 @@ internal fun LocalCodePreview(source: String, format: DocumentFormat, onClose: (
                                         }
                                         webViewClient = object : WebViewClient() {
                                             private var evaluated = false
-                                            override fun shouldOverrideUrlLoading(view: WebView, request: WebResourceRequest): Boolean = true
-                                            override fun shouldInterceptRequest(view: WebView, request: WebResourceRequest): WebResourceResponse =
-                                                WebResourceResponse("text/plain", "UTF-8", ByteArrayInputStream(ByteArray(0)))
+                                            override fun shouldOverrideUrlLoading(view: WebView, request: WebResourceRequest): Boolean {
+                                                if (request.url.host == "pagewell.local") return false
+                                                if (request.hasGesture() && request.url.scheme in setOf("https", "http")) {
+                                                    try { links.openUri(request.url.toString()) } catch (_: Exception) { log("Couldn't open this link in a browser.") }
+                                                } else log("Navigation was blocked in this preview.")
+                                                return true
+                                            }
+                                            override fun shouldInterceptRequest(view: WebView, request: WebResourceRequest): WebResourceResponse? = when (previewResource(request.url, online)) {
+                                                PreviewResource.INLINE, PreviewResource.ONLINE -> null
+                                                PreviewResource.LOCAL -> previewAsset(context, assetRoot, request.url)
+                                                PreviewResource.BLOCKED -> WebResourceResponse("text/plain", "UTF-8", 403, "Offline preview", emptyMap(), ByteArrayInputStream(ByteArray(0)))
+                                            }
+                                            override fun onReceivedError(view: WebView, request: WebResourceRequest, failure: android.webkit.WebResourceError) {
+                                                log(if (request.isForMainFrame) "The page couldn't load. Check preview options." else "A page resource couldn't load. Check local folder access or online resources.")
+                                            }
 
                                             override fun onPageFinished(view: WebView, url: String) {
                                                 if (javascript && !evaluated) {
@@ -156,7 +185,7 @@ internal fun LocalCodePreview(source: String, format: DocumentFormat, onClose: (
                                             }
                                         }
                                         loadDataWithBaseURL(
-                                            "about:blank",
+                                            "https://pagewell.local/index.html",
                                             localPreviewHtml(source, format),
                                             "text/html", "UTF-8", null,
                                         )
@@ -174,6 +203,7 @@ internal fun LocalCodePreview(source: String, format: DocumentFormat, onClose: (
                             container.removeAllViews()
                         },
                     )
+                    }
                 }
                 if (running) LinearProgressIndicator(Modifier.fillMaxWidth())
                 if (output.isNotEmpty() || javascript) LazyColumn(
@@ -190,6 +220,17 @@ internal fun LocalCodePreview(source: String, format: DocumentFormat, onClose: (
             }
         }
     }
+    if (options) com.naeemhashmi.pdfeditor.ui.common.ActionDialog("Preview options", { options = false }) {
+        Text("Choose a local asset folder for relative CSS, scripts, fonts and images. The preview can read files in that selected folder.")
+        androidx.compose.material3.TextButton(onClick = { options = false; assetPicker.launch(null) }) { Text("Choose local assets folder") }
+        Text("Online resources can send page content to external sites. Enable only for trusted pages.")
+        Row(Modifier.fillMaxWidth(), verticalAlignment = androidx.compose.ui.Alignment.CenterVertically) {
+            Text("Allow HTTPS resources", Modifier.weight(1f))
+            androidx.compose.material3.Switch(online, { online = it; options = false }, modifier = Modifier.semantics { contentDescription = "Allow HTTPS resources" })
+        }
+    }
+
+
 }
 
 internal fun localPreviewHtml(source: String, format: DocumentFormat): String = when (format) {

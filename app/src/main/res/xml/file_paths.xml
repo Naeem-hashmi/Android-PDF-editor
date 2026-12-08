@@ -3,4 +3,5 @@
     <files-path name="outputs" path="outputs/" />
     <cache-path name="camera" path="camera/" />
     <cache-path name="app-updates" path="app-updates/" />
+    <external-path name="shared-documents" path="." />
 </paths>

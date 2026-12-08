@@ -3,7 +3,7 @@
 *The app name is set in one place (`app/src/main/res/values/strings.xml`) and the output folder follows it.*
 
 An iLovePDF-style PDF toolkit as a **fully native Android app** (Kotlin, Jetpack Compose, Material 3).
-Every tool runs **on the phone**: the app has **no internet permission**. It is designed to be
+Offline document tools run **on the phone**. Optional AI OCR sends selected page images to a provider you configure; online HTML resources require an explicit opt-in. It is designed to be
 **screen-reader (TalkBack) friendly** throughout.
 
 ## App structure

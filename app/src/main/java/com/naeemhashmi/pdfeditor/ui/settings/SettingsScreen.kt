@@ -95,7 +95,7 @@ fun SettingsScreen(app: AppViewModel, onPrivacy: () -> Unit, onLicenses: () -> U
         Build.VERSION.SDK_INT < 33 || ContextCompat.checkSelfPermission(context, Manifest.permission.POST_NOTIFICATIONS) == PackageManager.PERMISSION_GRANTED
     }
 
-    LaunchedEffect(section) { scroll.scrollTo(0) }
+
 
     Scaffold(topBar = {
         TopAppBar(
@@ -110,7 +110,8 @@ fun SettingsScreen(app: AppViewModel, onPrivacy: () -> Unit, onLicenses: () -> U
                 listOf(
                     "General" to "Theme and appearance",
                     "Documents" to "Reading, viewing and page navigation",
-                    "Text recognition (OCR)" to "Languages and recognition quality",
+                    "Text recognition (OCR)" to "Offline languages and recognition quality",
+                    "AI OCR" to "Provider keys, live models, page batches and usage",
                     "Scanning" to "Camera and automatic capture",
                     "Storage" to "File access, saved files and task history",
                     "Notifications" to "Background task alerts",
@@ -141,6 +142,7 @@ fun SettingsScreen(app: AppViewModel, onPrivacy: () -> Unit, onLicenses: () -> U
                 )
 
             }
+            if (section == "AI OCR") AiOcrSettings()
             if (section == "Scanning") {
                 LabeledSwitch(
                     "Auto capture", autoCapture, app.settings::setAutoCapture,
@@ -196,19 +198,30 @@ fun SettingsScreen(app: AppViewModel, onPrivacy: () -> Unit, onLicenses: () -> U
             }
             if (section == "Updates and about") {
                 SectionTitle("Updates")
+                if (BuildConfig.GITHUB_APK_UPDATES) {
+                    var alerts by remember { mutableStateOf(com.naeemhashmi.pdfeditor.core.update.updateAlertsEnabled(context)) }
+                    LabeledSwitch("Update notifications", alerts, { value ->
+                        try {
+                            com.naeemhashmi.pdfeditor.core.update.scheduleUpdateAlerts(context,value)
+                            alerts = value
+                            if (value && !notificationsAllowed) notifications.launch(Manifest.permission.POST_NOTIFICATIONS)
+                        } catch (_: Exception) { updateStatus = "Couldn't save update notification settings. Try again." }
+                    })
+                    Text("Checks about twice a day when Android permits background work. Open Pagewell for an immediate check.", style = MaterialTheme.typography.bodySmall)
+                }
                 TextButton(onClick = { updateRequest++; updateStatus = "Checking for updates…" }) { Text("Check for updates") }
                 updateStatus?.let { Text(it, Modifier.semantics { liveRegion = androidx.compose.ui.semantics.LiveRegionMode.Polite }) }
                 TextButton(onClick = { showNotes = true }) { Text("What's new") }
                 SectionTitle("About")
-                ListItem(headlineContent = { Text("Privacy policy") }, supportingContent = { Text("No data collection. Everything stays on your phone.") }, trailingContent = { TextButton(onClick = onPrivacy) { Text("Read") } })
+                ListItem(headlineContent = { Text("Privacy policy") }, supportingContent = { Text("Offline tools, optional cloud OCR and update connections.") }, trailingContent = { TextButton(onClick = onPrivacy) { Text("Read") } })
                 ListItem(headlineContent = { Text("Open-source licenses") }, trailingContent = { TextButton(onClick = onLicenses) { Text("View") } })
                 ListItem(headlineContent = { Text("Version") }, supportingContent = { Text(BuildConfig.VERSION_NAME) })
                 HorizontalDivider()
                 Text(
                     if (BuildConfig.GITHUB_APK_UPDATES) {
-                        "Document tools run offline. This build checks GitHub for app updates."
+                        "Offline tools stay on your device. Optional AI OCR sends selected page images to your chosen provider. This build also checks GitHub for updates."
                     } else {
-                        "Pagewell works fully offline. It has no internet permission, so documents can never be uploaded."
+                        "Offline tools stay on your device. Optional AI OCR sends selected page images to your chosen provider only after you configure and enable it."
                     },
                     style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.fillMaxWidth().padding(vertical = 16.dp),
                 )
@@ -219,12 +232,12 @@ fun SettingsScreen(app: AppViewModel, onPrivacy: () -> Unit, onLicenses: () -> U
 
 private const val PRIVACY = """Pagewell – Privacy Policy
 
-Last updated: October 2026
+Last updated: December 2026
 
-Summary: Pagewell does not collect, store on any server, share or sell any personal data. All processing of your documents happens on your device.
+Summary: Offline document tools process files on your device. Optional AI OCR sends selected page images and an OCR prompt to the provider you configure. Optional online HTML previews contact the resources in the page. Pagewell has no advertising or analytics.
 
 1. Data we collect
-None. Pagewell has no user accounts, no analytics, no advertising and no crash reporting service. Standard builds omit internet permission. Direct APK builds with updates enabled contact the release server to check for and download app updates.
+Pagewell has no user accounts, analytics, advertising or own data-collection server. Optional provider transfers are described below. Internet access supports optional AI OCR and online HTML previews. Direct APK builds with updates enabled contact the release server to check for and download app updates.
 
 2. Files you open
 When you choose a file, Android gives Pagewell access to that file only. The app copies it into its private storage to process it. Temporary copies are deleted automatically within a day. Files that tools create are saved to Documents/Pagewell on your device, where you control them.
@@ -232,10 +245,10 @@ When you choose a file, Android gives Pagewell access to that file only. The app
 3. Optional permissions
 • All files access (optional): lets the Files tab list documents stored anywhere on your phone. It is only used to show and open documents you choose. You can withdraw it in Android settings at any time.
 • Notifications (optional): to tell you when a background task finishes.
-• Camera: used only by Google's on-device document scanner (part of Google Play services) when you choose to scan. Images stay on your device.
+• Camera: used by the built-in document camera or Google’s on-device document scanner when you choose to scan. Images stay on your device unless you explicitly choose cloud OCR.
 
 4. Text recognition (OCR)
-Text recognition uses Google ML Kit's on-device model and Tesseract, both running entirely on your phone. Google Play services' document scanner and ML Kit may collect anonymous usage statistics under Google's own policies; standard builds omit internet permission. Direct APK builds with GitHub updates enabled contact GitHub to check for and download app updates. Document tools process your files on your phone.
+Text recognition uses Google ML Kit's on-device model and Tesseract, both running entirely on your phone. Google Play services and ML Kit follow Google’s own policies. AI OCR is optional: Gemini, OpenRouter or OpenAI receives page images, the OCR prompt and your authentication key. The provider may charge for requests and applies its own retention policy. Provider privacy: policies.google.com/privacy, openrouter.ai/privacy, openai.com/policies/privacy-policy. Keys are encrypted using Android Keystore, excluded from backups and can be removed in Settings. Completed AI text is saved locally. Pause stops further requests; an interrupted request may already be charged. Online HTML resources are disabled until explicitly enabled. Direct APK builds with GitHub updates enabled contact GitHub to check for and download app updates. Offline document tools process your files on your phone.
 
 5. Passwords
 Passwords you enter to protect or unlock PDFs are kept in memory only while the task runs and are never written to storage.

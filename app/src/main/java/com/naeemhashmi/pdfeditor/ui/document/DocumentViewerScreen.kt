@@ -136,6 +136,8 @@ internal fun DocumentViewerScreen(
     val scope = rememberCoroutineScope()
     var savedSource by remember(file) { mutableStateOf<String?>(null) }
     var source by remember(file) { mutableStateOf<String?>(null) }
+    val editorMode = remember(file) { EditorModeState() }
+    var showViewModes by remember { mutableStateOf(false) }
     var editing by remember(file) { mutableStateOf(false) }
     var findRequest by remember(file) { mutableIntStateOf(0) }
     var sectionsRequest by remember(file) { mutableIntStateOf(0) }
@@ -286,10 +288,21 @@ internal fun DocumentViewerScreen(
         )
     }
 
+    if (showViewModes) com.naeemhashmi.pdfeditor.ui.common.ActionDialog("Document view", { showViewModes = false }) {
+        TextButton(onClick = { editing = false; showViewModes = false }) { Text("Text view") }
+        TextButton(onClick = { editing = true; editorMode.unit = null; showViewModes = false }) { Text("Edit") }
+        com.naeemhashmi.pdfeditor.core.text.CopyUnit.entries.forEach { unit ->
+            TextButton(onClick = { editing = true; editorMode.unit = unit; showViewModes = false }) { Text("Edit by ${unit.label.lowercase()}") }
+        }
+        if (format in setOf(DocumentFormat.HTML, DocumentFormat.CSS, DocumentFormat.JAVASCRIPT))
+            TextButton(onClick = { showCodePreview = true; showViewModes = false }) { Text(if (format == DocumentFormat.JAVASCRIPT) "Run JavaScript" else "Web view") }
+    }
+
     if (more) com.naeemhashmi.pdfeditor.ui.common.ActionDialog("Document options", onClose = { more = false }) {
         if (format.isOffice) TextButton(onClick = { more = false; showPrintPreview = true }) { Text("Print preview") }
         if (content?.any { it.role == DocumentRole.HEADING } == true) TextButton(onClick = { more = false; sectionsRequest++ }) { Text("Go to section") }
         TextButton(onClick = { more = false; showCopy = true }, enabled = content != null) { Text("Select and copy text") }
+        TextButton(onClick = { more = false; com.naeemhashmi.pdfeditor.ui.common.shareFiles(context, listOf(file.uri), listOf(file.mime)) }) { Text("Share file") }
         TextButton(onClick = { more = false; savePicker.launch(file.name) }, enabled = content != null && !saving) { Text("Save as") }
     }
 
@@ -305,6 +318,7 @@ internal fun DocumentViewerScreen(
         onMessageShown = { message = null },
         confirmDiscard = hasChanges,
         actions = {
+            if (!format.isOffice && editable) TextButton(onClick = { showViewModes = true }) { Text(if (editing) "Edit: ${editorMode.unit?.label ?: "Normal"}" else "Text view") }
             if (format.isOffice) IconButton(onClick = { showOfficeEditor = true }, enabled = documentReady) {
                 Icon(Icons.Outlined.Edit, "Edit document text")
             }
@@ -313,22 +327,6 @@ internal fun DocumentViewerScreen(
             if (editing) IconButton(onClick = { savePicker.launch(file.name) }, enabled = !saving) { Icon(Icons.Outlined.Save, "Save a copy") }
             IconButton(onClick = { more = true }) { Icon(Icons.Outlined.MoreVert, "Document options") }
         },
-        bottomBar = {
-            if (editable) {
-                SingleChoiceSegmentedButtonRow(
-                    Modifier.fillMaxWidth()
-                        .windowInsetsPadding(WindowInsets.safeDrawing.only(WindowInsetsSides.Horizontal + WindowInsetsSides.Bottom))
-                        .imePadding()
-                        .padding(horizontal = 16.dp, vertical = 6.dp),
-                ) {
-                    val web = format in setOf(DocumentFormat.HTML, DocumentFormat.CSS, DocumentFormat.JAVASCRIPT, DocumentFormat.MARKDOWN)
-                    val count = if (web) 3 else 2
-                    SegmentedButton(!editing, { editing = false }, SegmentedButtonDefaults.itemShape(0, count), icon = {}) { Text("Text view") }
-                    if (web) SegmentedButton(false, { showCodePreview = true }, SegmentedButtonDefaults.itemShape(1, count), icon = {}) { Text(if (format == DocumentFormat.JAVASCRIPT) "Run" else "Web view") }
-                    SegmentedButton(editing, { editing = true }, SegmentedButtonDefaults.itemShape(count - 1, count), icon = {}) { Text("Edit") }
-                }
-            }
-        },
     ) { padding ->
         val blocks = content
         val failure = error
@@ -336,6 +334,7 @@ internal fun DocumentViewerScreen(
         when {
             editing -> AccessibleSourceEditor(
                 value = source.orEmpty(),
+                mode = editorMode, showModePicker = false,
                 onValueChange = {
                     if (it.length <= 256_000) source = it
                     else message = "The source editor supports up to 256,000 characters."

@@ -17,7 +17,7 @@ class GranularEditingTest {
     @Test fun lineEditingChangesOnlyTheChosenUnitAndCancelKeepsTheSource() {
         val source = mutableStateOf("First\r\nSecond\r\nThird")
         compose.setContent { AccessibleSourceEditor(source.value, { source.value = it }) }
-        compose.onNodeWithText("Editing: Normal").performClick()
+        compose.onNodeWithContentDescription("Editing mode").performClick()
         compose.onNodeWithText("Lines").performClick()
         compose.waitUntil(5000) { compose.onAllNodesWithText("2. Second").fetchSemanticsNodes().isNotEmpty() }
         compose.onNodeWithText("2. Second").performClick()

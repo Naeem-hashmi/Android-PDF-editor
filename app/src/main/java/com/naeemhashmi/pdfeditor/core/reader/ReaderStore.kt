@@ -41,17 +41,23 @@ class ReaderStore(taskDir: File) {
                 }
             },
         )
-        File(dir, "${page.index}.json").writeText(json.encodeToString(stored))
-        File(dir, "total").writeText(total.toString())
+        writeAtomic("${page.index}.json", json.encodeToString(stored))
+        setTotal(total)
     }
 
     val totalPages: Int get() = runCatching { File(dir, "total").readText().trim().toInt() }.getOrDefault(0)
 
-    fun readyPages(): Int {
-        var n = 0
-        while (File(dir, "$n.json").exists()) n++
-        return n
+    fun setTotal(total: Int) { require(total >= 0); writeAtomic("total", total.toString()) }
+
+    private fun writeAtomic(name: String, text: String) {
+        val temporary = File.createTempFile("page-", ".tmp", dir)
+        try {
+            temporary.outputStream().use { it.write(text.toByteArray(Charsets.UTF_8)); it.fd.sync() }
+            check(temporary.renameTo(File(dir, name))) { "Couldn't save the page result." }
+        } finally { temporary.delete() }
     }
+
+    fun readyPages(): Int = dir.listFiles().orEmpty().count { it.name.matches(Regex("[0-9]+\\.json")) }
 
     fun page(index: Int): ExtractedPage? =
         runCatching { json.decodeFromString<StoredPage>(File(dir, "$index.json").readText()).toPage() }.getOrNull()
@@ -59,11 +65,11 @@ class ReaderStore(taskDir: File) {
     /** The user's corrected text for a page, if they edited it. */
     fun edited(index: Int): String? = File(dir, "$index.edit.txt").takeIf { it.exists() }?.readText()
 
-    fun saveEdit(index: Int, text: String) { File(dir, "$index.edit.txt").writeText(text) }
+    fun saveEdit(index: Int, text: String) { writeAtomic("$index.edit.txt", text) }
 
     /** Text of every ready page, using the user's corrections where present. */
     fun document(): ExtractedDocument = ExtractedDocument(
-        (0 until readyPages()).mapNotNull { i ->
+        (0 until totalPages).mapNotNull { i ->
             val page = page(i) ?: return@mapNotNull null
             val edit = edited(i)
             if (edit == null) page

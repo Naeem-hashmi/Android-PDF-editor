@@ -75,6 +75,7 @@ internal fun OfficeEditorDialog(
     val scope = rememberCoroutineScope()
     val temporary = remember(file) { File.createTempFile("office-edit-", ".zip", context.cacheDir) }
     var session by remember { mutableStateOf<OfficeEditSession?>(null) }
+    val editorMode = remember { EditorModeState() }
     val changes = remember { mutableStateMapOf<String, String>() }
     var message by remember { mutableStateOf<String?>(null) }
     var saving by remember { mutableStateOf(false) }
@@ -202,6 +203,7 @@ internal fun OfficeEditorDialog(
                 Row(Modifier.fillMaxWidth(), verticalAlignment = androidx.compose.ui.Alignment.CenterVertically) {
                     IconButton(onClick = close, enabled = !saving) { Icon(Icons.Outlined.Close, "Close Office editor") }
                     Text("Edit ${format.label}", Modifier.weight(1f), style = MaterialTheme.typography.titleLarge)
+                    EditorModePicker(editorMode)
                     if (canSaveCurrent) TextButton(onClick = ::saveCurrent, enabled = loadedSession != null && !saving && changes.isNotEmpty()) { Text("Save") }
                     IconButton(onClick = { save.launch(file.name) }, enabled = loadedSession != null && !saving && changes.isNotEmpty()) {
                         Icon(Icons.Outlined.Save, "Save a copy")
@@ -223,7 +225,11 @@ internal fun OfficeEditorDialog(
                 ) {
                     if (loaded.fields.isEmpty()) item { Text("This document has no editable text.") }
                     items(loaded.fields.filter { selectedSlide == null || it.label.startsWith("Slide ${selectedSlide + 1},") }, key = { it.id }) { field ->
-                        OutlinedTextField(
+                        if (editorMode.unit != null && field.editable) TextButton(onClick = {
+                            unitDraft = changes[field.id] ?: field.text; unitEditId = field.id
+                        }, enabled = !saving, modifier = Modifier.fillMaxWidth()) {
+                            Text("${field.label}: ${changes[field.id] ?: field.text}", Modifier.fillMaxWidth())
+                        } else OutlinedTextField(
                             value = changes[field.id] ?: field.text,
                             onValueChange = { text ->
                                 if (text.length <= 64_000) {
@@ -236,9 +242,6 @@ internal fun OfficeEditorDialog(
                             supportingText = if (!field.editable) { { Text("Read only") } } else null,
                             modifier = Modifier.fillMaxWidth(),
                         )
-                        if (field.editable) TextButton(onClick = {
-                            unitDraft = changes[field.id] ?: field.text; unitEditId = field.id
-                        }, enabled = !saving) { Text("Edit ${field.label.lowercase()} by units") }
                     }
                 }
             }
@@ -256,13 +259,14 @@ internal fun OfficeEditorDialog(
                 Column(Modifier.fillMaxSize().windowInsetsPadding(WindowInsets.safeDrawing).imePadding()) {
                     Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
                         TextButton(onClick = { unitEditId = null }) { Text("Cancel") }
+                        EditorModePicker(editorMode)
                         TextButton(onClick = {
                             val original = session?.fields?.firstOrNull { it.id == id }?.text
                             if (unitDraft.length > 64_000) message = "Each text field supports up to 64,000 characters."
                             else { if (unitDraft == original) changes.remove(id) else changes[id] = unitDraft; unitEditId = null }
                         }) { Text("Apply edits") }
                     }
-                    AccessibleSourceEditor(unitDraft, { unitDraft = it }, Modifier.fillMaxWidth().weight(1f), label = { Text("Document text") })
+                    AccessibleSourceEditor(unitDraft, { unitDraft = it }, Modifier.fillMaxWidth().weight(1f), label = { Text("Document text") }, mode = editorMode, showModePicker = false)
                 }
             }
         }

@@ -39,6 +39,13 @@ private class OfficeParts(private val zip: ZipFile, private val checkCancelled: 
         }
     }
 
+    fun relatedPart(path: String, type: String): String? {
+        val dir = path.substringBeforeLast('/', "")
+        return xml((if (dir.isEmpty()) "" else "$dir/") + "_rels/${path.substringAfterLast('/')}.rels")
+            ?.find("Relationship")?.firstOrNull { it.attr("Type")?.endsWith("/$type") == true && !it.attr("TargetMode").equals("External", true) }
+            ?.attr("Target")?.let { resolvePath(dir,it) }
+    }
+
     fun required(path: String): XNode = requireNotNull(xml(path)) { "This file does not contain the expected Office document data." }
 
     fun relationships(path: String): Map<String, String> {
@@ -58,7 +65,7 @@ private fun DocumentBlocks.word(source: OfficeParts, mainPart: String) {
     val body = requireNotNull(source.required(mainPart).find("body").firstOrNull()) {
         "This Word document has no readable body."
     }
-    val headingStyles = source.xml("word/styles.xml")?.find("style").orEmpty()
+    val headingStyles = source.xml(source.relatedPart(mainPart, "styles") ?: "word/styles.xml")?.find("style").orEmpty()
         .filter { style ->
             style.path("pPr", "outlineLvl")?.attr("val")?.toIntOrNull()?.let { it in 0..8 } == true ||
                 style.child("name")?.attr("val").orEmpty().matches(Regex("heading ?[1-9]", RegexOption.IGNORE_CASE))
@@ -154,7 +161,7 @@ private fun drawingText(paragraph: XNode): String = paragraph.children.joinToStr
 private fun DocumentBlocks.workbook(source: OfficeParts, checkCancelled: () -> Unit, part: String) {
     val relationships = source.relationships(part)
     val sheets = source.required(part).find("sheet")
-    val shared = source.xml("xl/sharedStrings.xml")?.find("si").orEmpty().map { it.spreadsheetText() }
+    val shared = source.xml(source.relatedPart(part, "sharedStrings") ?: "xl/sharedStrings.xml")?.find("si").orEmpty().map { it.spreadsheetText() }
     sheets.forEach { sheet ->
         checkCancelled()
         val path = relationships[sheet.relId()] ?: error("A sheet is missing from this workbook.")

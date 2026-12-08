@@ -47,14 +47,23 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 
 @Composable
 internal fun ApkUpdateDialog(checkRequest: Int = 0, onCheckResult: (String) -> Unit = {}) {
+    if (!BuildConfig.GITHUB_APK_UPDATES) {
+        LaunchedEffect(checkRequest) {
+            if (checkRequest > 0) onCheckResult("Update checks are available in the signed GitHub release.")
+        }
+        return
+    }
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
     var release by remember { mutableStateOf<ApkRelease?>(null) }
     var apk by remember { mutableStateOf<File?>(null) }
-    var downloadJob by remember { mutableStateOf<Job?>(null) }
+    val workManager = remember { androidx.work.WorkManager.getInstance(context) }
+    val work by workManager.getWorkInfosForUniqueWorkFlow(com.naeemhashmi.pdfeditor.core.update.DOWNLOAD_WORK).collectAsStateWithLifecycle(emptyList())
+    val activeWork = work.firstOrNull { !it.state.isFinished }
+
     val progressState = remember { MutableStateFlow<DownloadProgress?>(null) }
     val downloadProgress by progressState.collectAsStateWithLifecycle()
-    val downloading = downloadJob != null
+    val downloading = activeWork != null
     var error by remember { mutableStateOf<String?>(null) }
 
     var dismissedVersion by rememberSaveable { mutableStateOf(0L) }
@@ -90,13 +99,15 @@ internal fun ApkUpdateDialog(checkRequest: Int = 0, onCheckResult: (String) -> U
         }
     }
 
-    LaunchedEffect(checkRequest) {
+    var resumes by remember { androidx.compose.runtime.mutableIntStateOf(0) }
+    androidx.lifecycle.compose.LifecycleEventEffect(androidx.lifecycle.Lifecycle.Event.ON_RESUME) { resumes++ }
+    LaunchedEffect(checkRequest, resumes) {
         if (!BuildConfig.GITHUB_APK_UPDATES) {
             if (checkRequest > 0) onCheckResult("Update checks are available in the signed GitHub release.")
             return@LaunchedEffect
         }
         try {
-            dismissedVersion = 0L
+            if (checkRequest > 0) dismissedVersion = 0L
             cleanApkUpdateCache(context, BuildConfig.VERSION_CODE.toLong())
             release = checkForApkUpdate(BuildConfig.VERSION_CODE.toLong())
             if (checkRequest > 0) onCheckResult(
@@ -109,6 +120,17 @@ internal fun ApkUpdateDialog(checkRequest: Int = 0, onCheckResult: (String) -> U
         } catch (_: Exception) {
             if (checkRequest > 0) onCheckResult("Couldn't check for updates. Check your connection and try again.")
         }
+    }
+    LaunchedEffect(work, release) {
+        val current = activeWork ?: work.firstOrNull { "pagewell-update-${release?.versionCode}" in it.tags } ?: return@LaunchedEffect
+        val data = current.progress
+        if (!current.state.isFinished && data.getLong("bytes",-1) >= 0) progressState.value = DownloadProgress(
+            data.getLong("bytes",0),data.getLong("total",-1).takeIf { it > 0 },data.getLong("elapsed",0))
+        if (current.state == androidx.work.WorkInfo.State.SUCCEEDED && current.outputData.getLong("version",0) == release?.versionCode) {
+            val path = current.outputData.getString("path")
+            apk = path?.let(::File)?.takeIf { it.isFile }
+        }
+        if (current.state == androidx.work.WorkInfo.State.FAILED) error = current.outputData.getString("error") ?: "Update download failed. Try again."
     }
     val available = release?.takeUnless { it.versionCode == dismissedVersion } ?: return
 
@@ -152,28 +174,15 @@ internal fun ApkUpdateDialog(checkRequest: Int = 0, onCheckResult: (String) -> U
                     if (ready != null) {
                         openInstaller(ready)
                     } else {
-                        progressState.value = null
-                        downloadJob = scope.launch {
-                            try {
-                                apk = downloadVerifiedApk(context, available) { progressState.value = it }
-                                apk?.let(::openInstaller)
-                            } catch (cancelled: CancellationException) {
-                                throw cancelled
-                            } catch (failure: IllegalArgumentException) {
-                                error = failure.message ?: "Pagewell could not verify the update."
-                            } catch (_: Exception) {
-                                error = "Pagewell could not download or verify the update. Try again later."
-                            } finally {
-                                downloadJob = null
-                            }
-                        }
+                        try { com.naeemhashmi.pdfeditor.core.update.queueApkDownload(context,available) }
+                        catch (_: Exception) { error = "Couldn't start the download. Try again." }
                     }
                 },
             ) { Text(if (apk == null) "Download update" else "Install update") }
         },
         dismissButton = {
             TextButton(onClick = {
-                if (downloading) downloadJob?.cancel() else dismissedVersion = available.versionCode
+                if (downloading) activeWork?.let { workManager.cancelWorkById(it.id) } else dismissedVersion = available.versionCode
             }) { Text(if (downloading) "Cancel download" else "Later") }
         },
     )

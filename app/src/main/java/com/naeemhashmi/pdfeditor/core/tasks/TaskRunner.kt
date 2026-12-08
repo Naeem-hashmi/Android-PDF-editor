@@ -279,14 +279,17 @@ class TaskRunner(private val context: Context, private val outputs: OutputStore)
     ): RunResult {
         val format = TextFormat.valueOf(spec.format)
         val reader = ReaderStore(dir)
-        val doc = PdfConverter(context, accurateOcr).extract(
+        val doc = if (spec.ai != null && spec.ocrMode != "NEVER") com.naeemhashmi.pdfeditor.core.ai.CloudOcrRunner(context).extract(
+            File(spec.input), dir, spec.ai, OcrMode.valueOf(spec.ocrMode), step,
+        ) else PdfConverter(context, accurateOcr).extract(
             File(spec.input), OcrMode.valueOf(spec.ocrMode), OcrLanguage.valueOf(spec.language),
             progress = { d, t, m -> step(d, t, m) },
             onPage = { page, total -> reader.save(page, total) },
         )
         val notes = buildString {
             append("Converted ${doc.pages.size} page${if (doc.pages.size == 1) "" else "s"}.")
-            if (doc.ocrPageCount > 0) append(" ${doc.ocrPageCount} scanned page${if (doc.ocrPageCount == 1) " was" else "s were"} read with OCR; check highlighted words.")
+            if (spec.ai != null) append(" AI transcription: check the saved text against the original pages.")
+            else if (doc.ocrPageCount > 0) append(" ${doc.ocrPageCount} scanned page${if (doc.ocrPageCount == 1) " was" else "s were"} read with OCR; check highlighted words.")
             if (doc.emptyPageCount > 0) append(" ${doc.emptyPageCount} page${if (doc.emptyPageCount == 1) " had" else "s had"} no readable text.")
         }
         if (format == TextFormat.READER) return RunResult(notes, emptyList())

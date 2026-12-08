@@ -48,13 +48,16 @@ class TaskManager(private val context: Context, val repo: TaskRepository) {
         val id = repo.newId()
         val inputs = File(repo.dir(id), "inputs").apply { mkdirs() }
         var n = 0
-        val spec = build { file, name ->
+        val original = build { file, name ->
             val target = File(inputs, "${n++}_${FileStore.sanitize(name)}")
             file.copyTo(target, overwrite = true)
             target.absolutePath
         }
+        val spec = if (original is ExtractTextSpec && original.ai == null && original.ocrMode != "NEVER")
+            original.copy(ai = com.naeemhashmi.pdfeditor.core.ai.AiPreferences(context).activeConfig()) else original
         if (secret != null) TaskSecrets.put(id, secret)
         repo.add(TaskRecord(id, spec))
+        repo.persistenceError.value?.let { error -> repo.remove(id); throw java.io.IOException(error) }
         enqueue(id)
         id
     }
@@ -62,12 +65,33 @@ class TaskManager(private val context: Context, val repo: TaskRepository) {
     fun cancel(id: String) {
         workManager.cancelUniqueWork(workName(id))
         repo.updateNow(id) {
-            if (it.status.isActive) it.copy(status = TaskStatus.CANCELLED, message = "Cancelled", finishedMillis = System.currentTimeMillis()) else it
+            if (it.status.isActive) it.copy(status = TaskStatus.CANCELLED, message = if ((it.spec as? ExtractTextSpec)?.ai != null) "Paused. Resume from saved pages." else "Cancelled", finishedMillis = System.currentTimeMillis()) else it
         }
     }
 
     fun retry(id: String) {
-        repo.updateNow(id) { it.copy(status = TaskStatus.QUEUED, progress = null, message = "Waiting to start", error = null, finishedMillis = null) }
+        File(repo.dir(id), "ai-retry-pages.json").delete()
+        queueRetry(id)
+    }
+
+    fun retryAiPage(id: String, page: Int) {
+        require(page >= 0)
+        val task = repo.get(id) ?: return
+        check(!task.status.isActive && (task.spec as? ExtractTextSpec)?.ai != null) { "Pause this AI task before retrying a page." }
+        File(repo.dir(id), "ai-retry-pages.json").writeText(org.json.JSONArray().put(page).toString())
+        queueRetry(id)
+    }
+
+    fun resumeAiWithCurrentSettings(id: String) {
+        val config = com.naeemhashmi.pdfeditor.core.ai.AiPreferences(context).activeConfig() ?: error("Enable AI OCR and select a model in settings first.")
+        val task = repo.get(id) ?: return
+        check(!task.status.isActive) { "Pause the task before changing its AI settings." }
+        val spec = task.spec as? ExtractTextSpec ?: error("This is not a text extraction task.")
+        repo.updateNow(id) { it.copy(spec = spec.copy(ai = config)) }
+        retry(id)
+    }
+
+    private fun queueRetry(id: String) {
         enqueue(id)
     }
 
@@ -90,11 +114,17 @@ class TaskManager(private val context: Context, val repo: TaskRepository) {
     }
 
     private fun enqueue(id: String) {
+        val cloud = (repo.get(id)?.spec as? ExtractTextSpec)?.ai != null
         val request = OneTimeWorkRequestBuilder<TaskWorker>()
+            .setConstraints(androidx.work.Constraints.Builder().apply {
+                if (cloud) setRequiredNetworkType(androidx.work.NetworkType.CONNECTED)
+            }.build())
             .setInputData(workDataOf(KEY_ID to id))
             .setExpedited(OutOfQuotaPolicy.RUN_AS_NON_EXPEDITED_WORK_REQUEST)
             .addTag(TAG)
             .build()
+        repo.updateNow(id) { it.copy(activeWorkId = request.id.toString(), status = TaskStatus.QUEUED, progress = null, message = "Waiting to start", error = null, finishedMillis = null) }
+        repo.persistenceError.value?.let { throw java.io.IOException(it) }
         workManager.enqueueUniqueWork(workName(id), ExistingWorkPolicy.REPLACE, request)
     }
 
@@ -119,14 +149,21 @@ class TaskWorker(context: Context, params: WorkerParameters) : CoroutineWorker(c
     override suspend fun doWork(): Result {
         val repo = app.tasks.repo
         val record = repo.get(taskId) ?: return Result.success()
-        if (!record.status.isActive) return Result.success()
+        if (!record.status.isActive || record.activeWorkId != null && record.activeWorkId != id.toString()) return Result.success()
         runCatching { setForeground(getForegroundInfo()) }
 
-        return lock.withLock {
-            repo.updateNow(taskId) { it.copy(status = TaskStatus.RUNNING, attempts = it.attempts + 1, message = "Starting", progress = null) }
+        return try { lock.withLock {
+            val current = repo.get(taskId) ?: return@withLock Result.success()
+            if (!current.status.isActive || current.activeWorkId != null && current.activeWorkId != id.toString()) return@withLock Result.success()
+            repo.updateNow(taskId) {
+                if (!it.status.isActive || it.activeWorkId != null && it.activeWorkId != id.toString()) it
+                else it.copy(activeWorkId = id.toString(), status = TaskStatus.RUNNING, attempts = it.attempts + 1, message = "Starting", progress = null)
+            }
+            if (repo.get(taskId)?.let { it.activeWorkId == id.toString() && it.status == TaskStatus.RUNNING } != true)
+                return@withLock Result.success()
             try {
-                val result = TaskRunner(applicationContext, app.outputStore).run(taskId, record.spec, repo.dir(taskId)) { fraction, message ->
-                    repo.update(taskId) { it.copy(progress = fraction, message = message) }
+                val result = TaskRunner(applicationContext, app.outputStore).run(taskId, current.spec, repo.dir(taskId)) { fraction, message ->
+                    repo.update(taskId) { if (it.activeWorkId == id.toString() && it.status == TaskStatus.RUNNING) it.copy(progress = fraction, message = message) else it }
                     val now = System.currentTimeMillis()
                     if (now - lastNotified > 700) {
                         lastNotified = now
@@ -134,26 +171,35 @@ class TaskWorker(context: Context, params: WorkerParameters) : CoroutineWorker(c
                     }
                 }
                 repo.updateNow(taskId) {
-                    it.copy(
+                    if (it.activeWorkId != id.toString() || it.status != TaskStatus.RUNNING) it else it.copy(
                         status = TaskStatus.DONE, progress = 1f, message = "Done", summary = result.summary,
                         outputs = result.outputs, finishedMillis = System.currentTimeMillis(), error = null,
                     )
                 }
-                TaskSecrets.remove(taskId)
-                File(repo.dir(taskId), "work").deleteRecursively()
-                TaskNotifications.finished(applicationContext, repo.get(taskId))
+                if (repo.get(taskId)?.let { it.activeWorkId == id.toString() && it.status == TaskStatus.DONE } == true) {
+                    TaskSecrets.remove(taskId)
+                    File(repo.dir(taskId), "work").deleteRecursively()
+                    TaskNotifications.finished(applicationContext, repo.get(taskId))
+                }
                 Result.success()
             } catch (e: CancellationException) {
-                repo.updateNow(taskId) { it.copy(status = TaskStatus.CANCELLED, message = "Cancelled", finishedMillis = System.currentTimeMillis()) }
                 throw e
             } catch (e: Throwable) {
                 repo.updateNow(taskId) {
-                    it.copy(status = TaskStatus.FAILED, message = "Failed", error = e.toUserMessage(), finishedMillis = System.currentTimeMillis())
+                    if (it.activeWorkId == id.toString() && it.status == TaskStatus.RUNNING)
+                        it.copy(status = TaskStatus.FAILED, message = "Failed", error = e.toUserMessage(), finishedMillis = System.currentTimeMillis()) else it
                 }
-                TaskNotifications.finished(applicationContext, repo.get(taskId))
+                if (repo.get(taskId)?.let { it.activeWorkId == id.toString() && it.status == TaskStatus.FAILED } == true)
+                    TaskNotifications.finished(applicationContext, repo.get(taskId))
                 // The failure is recorded on the task; the user retries from the task list.
                 Result.success()
             }
+        } } catch (cancelled: CancellationException) {
+            repo.updateNow(taskId) {
+                if ((it.activeWorkId == null || it.activeWorkId == id.toString()) && it.status.isActive)
+                    it.copy(status = TaskStatus.CANCELLED, message = if ((it.spec as? ExtractTextSpec)?.ai != null) "Paused. Resume from saved pages." else "Cancelled", finishedMillis = System.currentTimeMillis()) else it
+            }
+            throw cancelled
         }
     }
 

@@ -37,6 +37,7 @@ data class TaskRecord(
     val createdMillis: Long = System.currentTimeMillis(),
     val finishedMillis: Long? = null,
     val attempts: Int = 0,
+    val activeWorkId: String? = null,
 )
 
 /** Passwords for Protect/Unlock live only in memory, never on disk. */
@@ -95,15 +96,24 @@ class TaskRepository(context: Context) {
         save(_tasks.value)
     }
 
+    private val _persistenceError = MutableStateFlow<String?>(null)
+    val persistenceError = _persistenceError.asStateFlow()
+
     @Synchronized
-    private fun save(list: List<TaskRecord>) {
-        runCatching {
-            val tmp = File(root, "index.json.tmp")
-            tmp.writeText(json.encodeToString(list))
-            tmp.renameTo(index)
+    private fun save(@Suppress("UNUSED_PARAMETER") list: List<TaskRecord>) {
+        val atomic = android.util.AtomicFile(index)
+        var stream: java.io.FileOutputStream? = null
+        try {
+            stream = atomic.startWrite()
+            stream.write(json.encodeToString(_tasks.value).toByteArray(Charsets.UTF_8))
+            atomic.finishWrite(stream)
+            _persistenceError.value = null
+        } catch (_: Exception) {
+            atomic.failWrite(stream)
+            _persistenceError.value = "Couldn't save task progress. Check device storage; previously saved pages are retained."
         }
     }
 
     private fun load(): List<TaskRecord> =
-        runCatching { json.decodeFromString<List<TaskRecord>>(index.readText()) }.getOrDefault(emptyList())
+        runCatching { json.decodeFromString<List<TaskRecord>>(android.util.AtomicFile(index).readFully().toString(Charsets.UTF_8)) }.getOrDefault(emptyList())
 }

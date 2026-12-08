@@ -23,9 +23,24 @@ object DeviceFiles {
 
     /** Lists the selected provider folder directly, including files absent from MediaStore. */
     suspend fun listFolder(context: Context, tree: android.net.Uri, current: android.net.Uri?): List<SavedFile> = withContext(Dispatchers.IO) {
+        if (tree.scheme == "file") {
+            check(hasAllFilesAccess) { "Allow storage access to browse this folder." }
+            val directory = java.io.File((current ?: tree).path ?: throw java.io.IOException("Folder unavailable"))
+            val root = java.io.File(tree.path!!).canonicalPath
+            check(isSharedStorageFolder(java.io.File(root),Environment.getExternalStorageDirectory())) { "Choose a shared-storage folder using Browse a folder." }
+            check(directory.canonicalPath == root || directory.canonicalPath.startsWith(root + java.io.File.separator))
+            val entries = directory.listFiles() ?: throw java.io.IOException("This folder cannot be read")
+            return@withContext entries.map { file ->
+                kotlinx.coroutines.currentCoroutineContext().ensureActive()
+                val uri = if (file.isDirectory) android.net.Uri.fromFile(file) else androidx.core.content.FileProvider.getUriForFile(context, "${context.packageName}.files", file)
+                SavedFile(uri.toString(), file.name, if (file.isDirectory) android.provider.DocumentsContract.Document.MIME_TYPE_DIR else OutputStore.guessMime(file.name), file.length(), "", file.lastModified())
+            }
+        }
         val id = current?.let { android.provider.DocumentsContract.getDocumentId(it) }
-            ?: android.provider.DocumentsContract.getTreeDocumentId(tree)
-        val children = android.provider.DocumentsContract.buildChildDocumentsUriUsingTree(tree, id)
+            ?: if (tree.pathSegments.contains("document")) android.provider.DocumentsContract.getDocumentId(tree) else android.provider.DocumentsContract.getTreeDocumentId(tree)
+        val treeGrant = android.provider.DocumentsContract.isTreeUri(tree)
+        val children = if (treeGrant) android.provider.DocumentsContract.buildChildDocumentsUriUsingTree(tree, id)
+            else android.provider.DocumentsContract.buildChildDocumentsUri(requireNotNull(tree.authority), id)
         val columns = arrayOf("document_id", "_display_name", "mime_type", "_size", "last_modified")
         val result = mutableListOf<SavedFile>()
         val cursor = context.contentResolver.query(children, columns, null, null, null)
@@ -33,7 +48,8 @@ object DeviceFiles {
         cursor.use {
             while (it.moveToNext()) {
                 kotlinx.coroutines.currentCoroutineContext().ensureActive()
-                val uri = android.provider.DocumentsContract.buildDocumentUriUsingTree(tree, it.getString(0))
+                val uri = if (treeGrant) android.provider.DocumentsContract.buildDocumentUriUsingTree(tree, it.getString(0))
+                    else android.provider.DocumentsContract.buildDocumentUri(requireNotNull(tree.authority),it.getString(0))
                 result += SavedFile(uri.toString(), it.getString(1).orEmpty(), it.getString(2).orEmpty(), it.getLong(3), "", it.getLong(4))
             }
         }

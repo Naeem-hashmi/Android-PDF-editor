@@ -6,8 +6,28 @@ import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.stateDescription
 import com.naeemhashmi.pdfeditor.core.text.CopyUnit
 import com.naeemhashmi.pdfeditor.core.text.segmentText
+
+internal class EditorModeState {
+    var unit by mutableStateOf<CopyUnit?>(null)
+    var choose by mutableStateOf(false)
+}
+
+@Composable
+internal fun EditorModePicker(state: EditorModeState) {
+    TextButton(onClick = { state.choose = true }, modifier = Modifier.semantics {
+        contentDescription = "Editing mode"
+        stateDescription = state.unit?.label ?: "Normal"
+    }) { Text(state.unit?.label ?: "Normal") }
+    if (state.choose) com.naeemhashmi.pdfeditor.ui.common.ActionDialog("Editing mode", { state.choose = false }) {
+        TextButton(onClick = { state.unit = null; state.choose = false }) { Text("Normal") }
+        CopyUnit.entries.forEach { mode -> TextButton(onClick = { state.unit = mode; state.choose = false }) { Text(mode.label) } }
+    }
+}
 
 /** Normal editing retains Android's native selection; unit editing limits each focus target. */
 @Composable
@@ -17,9 +37,11 @@ internal fun AccessibleSourceEditor(
     modifier: Modifier = Modifier,
     label: @Composable (() -> Unit)? = null,
     textStyle: androidx.compose.ui.text.TextStyle = MaterialTheme.typography.bodyLarge,
+    mode: EditorModeState? = null,
+    showModePicker: Boolean = true,
 ) {
-    var unit by remember { mutableStateOf<CopyUnit?>(null) }
-    var choose by remember { mutableStateOf(false) }
+    val editingMode = mode ?: remember { EditorModeState() }
+    val unit = editingMode.unit
     var selected by remember(unit) { mutableStateOf<Int?>(null) }
     var draft by remember { mutableStateOf("") }
     val source = value
@@ -30,7 +52,7 @@ internal fun AccessibleSourceEditor(
         }
     }
     Column(modifier) {
-        TextButton(onClick = { choose = true }) { Text("Editing: ${unit?.label ?: "Normal"}") }
+        if (showModePicker) EditorModePicker(editingMode)
         if (unit == null) OutlinedTextField(value, onValueChange, Modifier.fillMaxWidth().weight(1f), label = label, textStyle = textStyle)
         else if (segments == null) CircularProgressIndicator()
         else LazyColumn(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(4.dp)) {
@@ -41,15 +63,6 @@ internal fun AccessibleSourceEditor(
             }
         }
     }
-    if (choose) AlertDialog(
-        onDismissRequest = { choose = false },
-        title = { Text("Editing mode") },
-        text = { Column {
-            TextButton(onClick = { unit = null; choose = false }) { Text("Normal") }
-            CopyUnit.entries.forEach { mode -> TextButton(onClick = { unit = mode; choose = false }) { Text(mode.label) } }
-        } },
-        confirmButton = { TextButton(onClick = { choose = false }) { Text("Close") } },
-    )
     selected?.let { index ->
         AlertDialog(
             onDismissRequest = { selected = null },

@@ -12,7 +12,7 @@ When the APK is installed straight from a file, Android shows up to three separa
 
 Already done in this project:
 
-- No ads or trackers; targetSdk 36. Standard Play builds omit the GitHub updater permissions. GitHub APK builds use internet access to fetch releases and request Android's installer confirmation.
+- No ads or trackers; targetSdk 36. Standard Play builds omit the APK installer permission. Optional cloud OCR and online previews use internet access. GitHub APK builds use internet access to fetch releases and request Android's installer confirmation.
 - **Release signing with a real key.** `app/build.gradle.kts` signs release builds with your own key when `keystore.properties` exists (copy `keystore.properties.example`), or when `PAGEWELL_STORE_FILE`, `PAGEWELL_STORE_PASSWORD`, `PAGEWELL_KEY_ALIAS` and `PAGEWELL_KEY_PASSWORD` are set. Without them it falls back to the debug key. Both files are ignored by git, so **never commit a keystore or its passwords**.
 - `./gradlew bundleRelease` builds the `.aab` that Google Play needs.
 

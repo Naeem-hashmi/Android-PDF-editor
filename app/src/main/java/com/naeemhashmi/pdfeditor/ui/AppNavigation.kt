@@ -155,6 +155,8 @@ fun AppNavigation(app: AppViewModel, nav: NavHostController = rememberNavControl
     }
     fun openDocument(file: DocumentFile) {
         when {
+            com.naeemhashmi.pdfeditor.core.storage.isDirectoryMime(file.mime) || (android.provider.DocumentsContract.isTreeUri(file.uri) && !file.uri.pathSegments.contains("document")) ||
+                (file.uri.scheme == "file" && File(file.uri.path.orEmpty()).isDirectory) -> { app.browseFolder(file.uri); goTab(Routes.FILES) }
             FileKind.of(file.mime, file.name) == FileKind.PDF -> nav.navigate(Routes.viewer(file.uri, file.name))
             DocumentFormat.detect(file.name, file.mime) != null -> nav.navigate(Routes.document(file.uri, file.name, file.mime))
             else -> openExternally(context, file.uri, file.mime)

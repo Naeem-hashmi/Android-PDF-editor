@@ -112,7 +112,7 @@ private fun statusText(t: TaskRecord): String = when (t.status) {
     TaskStatus.RUNNING -> t.message + (t.progress?.let { " · ${(it * 100).toInt()}%" } ?: "")
     TaskStatus.DONE -> "Done · ${t.finishedMillis?.let(::formatDate).orEmpty()}"
     TaskStatus.FAILED -> "Failed: ${t.error.orEmpty()}"
-    TaskStatus.CANCELLED -> "Cancelled"
+    TaskStatus.CANCELLED -> if ((t.spec as? ExtractTextSpec)?.ai != null) "Paused" else "Cancelled"
 }
 
 @Composable
@@ -304,6 +304,7 @@ fun TaskDetailScreen(
     onOpenDocument: ((SavedFile) -> Unit)? = null,
 ) {
     val tasks by app.taskList.collectAsStateWithLifecycle()
+    val persistenceError by app.tasks.repo.persistenceError.collectAsStateWithLifecycle()
     val task = tasks.firstOrNull { it.id == taskId }
     val context = LocalContext.current
     ToolScaffold(
@@ -313,9 +314,9 @@ fun TaskDetailScreen(
             task ?: return@ToolScaffold
             ActionBar {
                 when {
-                    task.status.isActive -> SecondaryButton("Cancel task", { app.tasks.cancel(task.id) }, Modifier.fillMaxWidth(), Icons.Outlined.Cancel)
+                    task.status.isActive -> SecondaryButton(if ((task.spec as? ExtractTextSpec)?.ai != null) "Pause AI OCR" else "Cancel task", { app.tasks.cancel(task.id) }, Modifier.fillMaxWidth(), Icons.Outlined.Cancel)
                     task.status == TaskStatus.FAILED || task.status == TaskStatus.CANCELLED ->
-                        PrimaryButton("Try again", { app.tasks.retry(task.id) }, icon = Icons.Outlined.Refresh)
+                        PrimaryButton(if ((task.spec as? ExtractTextSpec)?.ai != null) "Resume unfinished pages" else "Try again", { app.tasks.retry(task.id) }, icon = Icons.Outlined.Refresh)
                     task.spec is ExtractTextSpec -> PrimaryButton("Read & edit text", { onRead(task.id) }, icon = Icons.AutoMirrored.Outlined.MenuBook)
                     task.outputs.size == 1 && task.outputs[0].mimeType == "application/pdf" -> {
                         var addMenu by remember { mutableStateOf(false) }
@@ -348,7 +349,7 @@ fun TaskDetailScreen(
                         TaskStatus.RUNNING -> "Working on it"
                         TaskStatus.DONE -> "Ready"
                         TaskStatus.FAILED -> "Couldn't finish"
-                        TaskStatus.CANCELLED -> "Cancelled"
+                        TaskStatus.CANCELLED -> if ((task.spec as? ExtractTextSpec)?.ai != null) "Paused" else "Cancelled"
                     }
                     Text(headline, style = MaterialTheme.typography.headlineSmall, modifier = Modifier.padding(top = 8.dp).semantics { heading() })
                     if (task.status.isActive) {
@@ -362,7 +363,9 @@ fun TaskDetailScreen(
                         InfoNote("You can leave this screen or close the app; the task keeps running and a notification tells you when it is ready.")
                     }
                     if (task.summary.isNotBlank()) Text(task.summary, style = MaterialTheme.typography.bodyLarge, modifier = Modifier.padding(top = 8.dp))
+                    persistenceError?.let { Text(it, Modifier.semantics { liveRegion = LiveRegionMode.Polite }, color = MaterialTheme.colorScheme.error) }
                     task.error?.let { Text(it, color = MaterialTheme.colorScheme.error, style = MaterialTheme.typography.bodyLarge, modifier = Modifier.padding(top = 8.dp)) }
+                    if ((task.spec as? ExtractTextSpec)?.ai != null) AiTaskPages(app, task, onRead)
                 }
             }
             if (task.outputs.isNotEmpty()) {

@@ -1,12 +1,12 @@
 <?xml version="1.0" encoding="utf-8"?>
 <!--
-  Privacy by design: every PDF operation, conversion and OCR runs on the device.
+  Offline document tools run on-device. Optional AI OCR uses explicit provider configuration.
 -->
 <manifest xmlns:android="http://schemas.android.com/apk/res/android"
     xmlns:tools="http://schemas.android.com/tools">
 
     <!-- Direct APK distribution can opt into the separate GitHub updater manifest. -->
-    <uses-permission android:name="android.permission.INTERNET" tools:node="remove" />
+    <uses-permission android:name="android.permission.INTERNET" />
     <uses-permission android:name="android.permission.REQUEST_INSTALL_PACKAGES" tools:node="remove" />
 
     <!-- Background tasks: a foreground service shows progress while PDFs are processed. -->

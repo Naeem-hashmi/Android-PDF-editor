@@ -25,6 +25,7 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.KeyboardArrowLeft
 import androidx.compose.material.icons.automirrored.filled.KeyboardArrowRight
+import androidx.compose.material.icons.outlined.MoreVert
 import androidx.compose.material.icons.outlined.ContentCopy
 import androidx.compose.material.icons.outlined.Search
 import androidx.compose.material.icons.outlined.Subject
@@ -140,7 +141,10 @@ fun ReaderScreen(app: AppViewModel, taskId: String, onBack: () -> Unit) {
     var total by remember { mutableIntStateOf(store.totalPages) }
     var index by rememberSaveable { mutableIntStateOf(0) }
     var editing by rememberSaveable { mutableStateOf(false) }
+    val editorMode = remember { com.naeemhashmi.pdfeditor.ui.document.EditorModeState() }
     var fontSize by rememberSaveable { mutableFloatStateOf(18f) }
+    var viewMenu by remember { mutableStateOf(false) }
+    var moreMenu by remember { mutableStateOf(false) }
     var saveMenu by remember { mutableStateOf(false) }
     var showCopy by remember { mutableStateOf(false) }
     var showFind by remember { mutableStateOf(false) }
@@ -158,7 +162,7 @@ fun ReaderScreen(app: AppViewModel, taskId: String, onBack: () -> Unit) {
         ready = store.readyPages(); total = store.totalPages.coerceAtLeast(ready)
     }
 
-    val page = remember(index, ready) { if (index < ready) store.page(index) else null }
+    val page = remember(index, ready) { store.page(index) }
     var draft by rememberSaveable(taskId, index, page != null) { mutableStateOf(store.edited(index) ?: page?.text.orEmpty()) }
 
     fun commitEdit() {
@@ -235,20 +239,36 @@ fun ReaderScreen(app: AppViewModel, taskId: String, onBack: () -> Unit) {
         DropdownMenuItem(text = { Text("Markdown (.md)") }, onClick = { saveMenu = false; save(TextFormat.MD) })
     }
 
+    if (viewMenu) ActionDialog("Reader view", onClose = { viewMenu = false }) {
+        TextButton(onClick = { commitEdit(); editing = false; viewMenu = false }) { Text("Read") }
+        TextButton(onClick = { editing = true; editorMode.unit = null; draft = pageText(); viewMenu = false }) { Text("Edit normally") }
+        com.naeemhashmi.pdfeditor.core.text.CopyUnit.entries.forEach { unit ->
+            TextButton(onClick = { if (!editing) draft = pageText(); editing = true; editorMode.unit = unit; viewMenu = false }) { Text("Edit by ${unit.label.lowercase()}") }
+        }
+        if (!editing) {
+            TextButton(onClick = { app.settings.setReadingMode(if (readingMode == ReadingMode.FULL_PAGE) ReadingMode.PARAGRAPHS else ReadingMode.FULL_PAGE) }) { Text("Reading mode: ${readingMode.label}") }
+            TextButton(onClick = { fontSize = (fontSize - 2).coerceAtLeast(12f); announce("Text size ${fontSize.toInt()}") }) { Text("Smaller text") }
+            TextButton(onClick = { fontSize = (fontSize + 2).coerceAtMost(36f); announce("Text size ${fontSize.toInt()}") }) { Text("Larger text") }
+        }
+    }
+    if (moreMenu) ActionDialog("Reader options", onClose = { moreMenu = false }) {
+        TextButton(onClick = { moreMenu = false; shareMenu = true }, enabled = ready > 0) { Text("Share text") }
+        TextButton(onClick = { moreMenu = false; saveMenu = true }, enabled = ready > 0) { Text("Save as") }
+    }
     ToolScaffold(
         title = task?.spec?.title ?: "Read text",
         onBack = { commitEdit(); onBack() },
         message = message,
         onMessageShown = { message = null },
         actions = {
+            TextButton(onClick = { viewMenu = true }, modifier = Modifier.semantics { contentDescription = "Reader view"; stateDescription = if (editing) "Editing: ${editorMode.unit?.label ?: "Normal"}" else "Reading" }) { Text(if (editing) "Edit" else "Read") }
             IconButton(onClick = { commitEdit(); showFind = true }, enabled = ready > 0) {
                 Icon(Icons.Outlined.Search, "Find in text")
             }
             IconButton(onClick = { commitEdit(); showCopy = true }, enabled = ready > 0) {
                 Icon(Icons.Outlined.ContentCopy, "Select and copy text")
             }
-            IconButton(onClick = { shareMenu = true }, enabled = ready > 0) { Icon(Icons.Outlined.Share, "Share text") }
-            IconButton(onClick = { saveMenu = true }, enabled = ready > 0) { Icon(Icons.Outlined.Save, "Save as") }
+            IconButton(onClick = { moreMenu = true }) { Icon(Icons.Outlined.MoreVert, "Reader options") }
         },
         bottomBar = {
             ReaderPageNavigation(
@@ -287,38 +307,15 @@ fun ReaderScreen(app: AppViewModel, taskId: String, onBack: () -> Unit) {
                 Text("$ready of ${total.coerceAtLeast(ready)} pages ready. You can start reading now.", style = MaterialTheme.typography.bodySmall, modifier = Modifier.padding(vertical = 4.dp))
             }
             task?.error?.let { Text(it, color = MaterialTheme.colorScheme.error) }
-            val readEdit: @Composable (Modifier) -> Unit = { modifier ->
-                SingleChoiceSegmentedButtonRow(modifier) {
-                    SegmentedButton(!editing, { commitEdit(); editing = false }, SegmentedButtonDefaults.itemShape(0, 2)) { Text("Read") }
-                    SegmentedButton(editing, { editing = true; draft = pageText() }, SegmentedButtonDefaults.itemShape(1, 2)) { Text("Edit") }
-                }
-            }
-            val readingControls: @Composable () -> Unit = {
-                IconButton(
-                    onClick = { app.settings.setReadingMode(if (readingMode == ReadingMode.FULL_PAGE) ReadingMode.PARAGRAPHS else ReadingMode.FULL_PAGE) },
-                    modifier = Modifier.semantics { stateDescription = readingMode.label },
-                ) { Icon(Icons.Outlined.Subject, "Reading mode") }
-                IconButton(onClick = { fontSize = (fontSize - 2).coerceAtLeast(12f) }) { Icon(Icons.Outlined.TextDecrease, "Smaller text") }
-                IconButton(onClick = { fontSize = (fontSize + 2).coerceAtMost(36f) }) { Icon(Icons.Outlined.TextIncrease, "Larger text") }
-            }
-            if (androidx.compose.ui.platform.LocalDensity.current.fontScale > 1.3f) {
-                Column(Modifier.fillMaxWidth().padding(vertical = 8.dp)) {
-                    readEdit(Modifier.fillMaxWidth())
-                    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.End) { readingControls() }
-                }
-            } else Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.padding(vertical = 8.dp)) {
-                readEdit(Modifier.weight(1f))
-                readingControls()
-            }
             if (page == null) {
                 Column(Modifier.fillMaxWidth().padding(32.dp), horizontalAlignment = Alignment.CenterHorizontally) {
                     if (running) { CircularProgressIndicator(); Text("Page ${index + 1} is still being processed…", Modifier.padding(top = 12.dp)) }
-                    else Text("No text for this page.")
+                    else Text("This page has no saved result. Resume or retry it from task details.")
                 }
             } else {
                 val uncertain = page.blocks.sumOf { (it as? TextBlock.Paragraph)?.uncertain?.size ?: 0 }
                 val label = buildString {
-                    append(when (page.source) { TextSource.OCR -> "Scanned page, read with OCR"; TextSource.DIGITAL -> "Text from the PDF"; TextSource.EMPTY -> "No readable text" })
+                    append(when (page.source) { TextSource.OCR -> "Scanned page, read with OCR"; TextSource.AI -> "AI transcription. Check against the original page."; TextSource.DIGITAL -> "Text from the PDF"; TextSource.EMPTY -> "No readable text" })
                     if (store.edited(index) != null) append(" · edited by you")
                     if (uncertain > 0 && store.edited(index) == null) append(" · $uncertain uncertain word${if (uncertain == 1) "" else "s"} highlighted")
                 }
@@ -326,6 +323,7 @@ fun ReaderScreen(app: AppViewModel, taskId: String, onBack: () -> Unit) {
                 if (editing) {
                     com.naeemhashmi.pdfeditor.ui.document.AccessibleSourceEditor(
                         draft, { draft = it },
+                        mode = editorMode, showModePicker = false,
                         label = { Text("Page ${index + 1} text") },
                         textStyle = MaterialTheme.typography.bodyLarge.copy(fontSize = fontSize.sp),
                         modifier = Modifier.fillMaxWidth().padding(vertical = 8.dp).weight(1f),

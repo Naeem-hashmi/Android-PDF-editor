@@ -90,6 +90,50 @@ class NativeDocumentSmokeTest {
         } finally { bitmap.recycle() }
     }
 
+    @Test fun providerKeyUsesRealAndroidKeystoreAndCanBeRemoved() {
+        val vault = com.naeemhashmi.pdfeditor.core.ai.ProviderKeyVault(context)
+        val provider = com.naeemhashmi.pdfeditor.core.ai.AiProvider.OPENAI
+        try {
+            vault.save(provider,"instrumentation-example-key")
+            assertEquals("instrumentation-example-key",vault.read(provider))
+            val bytes = File(context.noBackupFilesDir,"provider-keys/OPENAI").readBytes()
+            assertFalse(bytes.toString(Charsets.UTF_8).contains("instrumentation-example-key"))
+        } finally { vault.remove(provider) }
+        assertNull(vault.read(provider))
+    }
+
+    @Test fun offlineHtmlLoadsInterceptedStylesAndInlineImages() {
+        val instrumentation = InstrumentationRegistry.getInstrumentation()
+        val complete = CountDownLatch(1)
+        val result = AtomicReference<String>()
+        lateinit var web: WebView
+        instrumentation.runOnMainSync {
+            web = WebView(compose.activity)
+            configureLocalPreview(web)
+            compose.activity.setContentView(web)
+            web.webViewClient = object : WebViewClient() {
+                override fun shouldInterceptRequest(view: WebView, request: android.webkit.WebResourceRequest): android.webkit.WebResourceResponse? {
+                    if (request.url.path == "/style.css") return android.webkit.WebResourceResponse("text/css","UTF-8",
+                        "h1 { color: rgb(12, 34, 56); }".byteInputStream())
+                    return null
+                }
+                override fun onPageFinished(view: WebView, url: String) {
+                    view.evaluateJavascript("JSON.stringify([getComputedStyle(document.querySelector('h1')).color,document.querySelector('img').naturalWidth])") {
+                        result.set(it); complete.countDown()
+                    }
+                }
+            }
+            web.loadDataWithBaseURL("https://pagewell.local/index.html",
+                """<html><head><link rel="stylesheet" href="style.css"></head><body><h1>Offline preview</h1><img alt="Inline pixel" src="data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+jRZkAAAAASUVORK5CYII="></body></html>""",
+                "text/html","UTF-8",null)
+        }
+        try {
+            assertTrue("Offline assets did not finish loading",complete.await(30,TimeUnit.SECONDS))
+            assertTrue(result.get(),result.get().contains("12, 34, 56"))
+            assertTrue(result.get(),result.get().contains(",1]"))
+        } finally { instrumentation.runOnMainSync { web.destroy() } }
+    }
+
     @Test fun localWebViewRendersAndExecutesWithoutNetworkOrFileAccess() {
         val instrumentation = InstrumentationRegistry.getInstrumentation()
         val complete = CountDownLatch(1)

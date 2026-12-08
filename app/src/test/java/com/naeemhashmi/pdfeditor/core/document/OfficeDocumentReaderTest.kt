@@ -87,6 +87,26 @@ class OfficeDocumentReaderTest {
         assertEquals("Slide 1 of 1", blocks.first().text)
     }
 
+    @Test fun presentationCanReadALiteralPercentInASlidePartName() {
+        val blocks = document(DocumentFormat.POWERPOINT,
+            "ppt/presentation.xml" to """<presentation xmlns:r="urn:r"><sldIdLst><sldId r:id="slide"/></sldIdLst></presentation>""",
+            "ppt/_rels/presentation.xml.rels" to """<Relationships><Relationship Id="slide" Target="slides/100%done.xml"/></Relationships>""",
+            "ppt/slides/100%done.xml" to """<sld><spTree><sp><txBody><p><r><t>Percent slide</t></r></p></txBody></sp></spTree></sld>""",
+        )
+        assertTrue(blocks.any { it.text == "Percent slide" })
+    }
+
+    @Test fun customWorkbookUsesItsRelatedSharedStringsPart() {
+        val blocks = document(DocumentFormat.EXCEL,
+            "_rels/.rels" to """<Relationships><Relationship Type="urn:relationships/officeDocument" Target="custom/book.xml"/></Relationships>""",
+            "custom/book.xml" to """<workbook xmlns:r="urn:r"><sheets><sheet name="Data" r:id="sheet"/></sheets></workbook>""",
+            "custom/_rels/book.xml.rels" to """<Relationships><Relationship Id="sheet" Target="sheet.xml"/><Relationship Type="urn:relationships/sharedStrings" Target="strings.xml"/></Relationships>""",
+            "custom/strings.xml" to """<sst><si><t>Actual shared text</t></si></sst>""",
+            "custom/sheet.xml" to """<worksheet><sheetData><row r="1"><c r="A1" t="s"><v>0</v></c></row></sheetData></worksheet>""",
+        )
+        assertTrue(blocks.any { it.text == "Cell A1: Actual shared text" })
+    }
+
     @Test fun wordImageDescriptionsAreSeparateFromParagraphFocusTargets() {
         val blocks = document(DocumentFormat.WORD, "word/document.xml" to """<document><body><p><r><t>Paragraph</t></r><drawing><docPr descr="A diagram"/></drawing></p></body></document>""")
         assertEquals(listOf("Paragraph", "Image: A diagram"), blocks.map { it.text })

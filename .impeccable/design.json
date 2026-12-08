@@ -1,6 +1,6 @@
 {
   "schemaVersion": 2,
-  "generatedAt": "2026-12-08T19:41:45.635429+00:00",
+  "generatedAt": "2026-12-08T20:03:28.036480+00:00",
   "title": "Design System: Pagewell",
   "extensions": {
     "colorMeta": {
@@ -712,7 +712,7 @@
       "Fallback palette only. Dynamic Material colors vary by wallpaper; near-black dark surface ladder stays enforced.",
       "Tonal ramps are synthesized OKLCH display metadata, not approved app tokens or an implemented theme scale.",
       "No custom motion tokens were found in the inspected shared controls; preserve native Material interaction behavior.",
-      "Source extraction only. Screenshot matrix was rerunning; screenshots and real TalkBack were not reviewed by this documenter."
+      "Source extraction only. The updated SettingSelect uses the shared focusable compact popup with native field and choice rows; new local checks and the expanded native capture were still pending. No final visual/test pass or real TalkBack review is claimed."
     ]
   },
   "components": [
@@ -736,7 +736,7 @@
       "name": "Setting selector",
       "kind": "input",
       "refersTo": "setting-select",
-      "description": "Read-only native exposed dropdown; this preview demonstrates the closed selected field. Illustrative HTML preview; Compose is authoritative.",
+      "description": "Read-only Material field with ExposedDropdownMenuBox and native noneditable menuAnchor; opens the shared focusable compact ActionDialog popup with native radio choice rows, accessible outside-close target and labeled X over the 48dp trailing-arrow anchor. This illustrative HTML preview shows the closed field only; Compose is authoritative.",
       "html": "<label class=\"ds-select-label\">Theme<select class=\"ds-select\"><option>System default</option><option>Light</option><option>Dark</option></select></label>",
       "css": ".ds-select-label{display:block;color:#534341;font:400 12px/16px sans-serif}.ds-select{display:block;width:100%;min-height:56px;border:1px solid #857371;border-radius:4px;padding:12px 16px;color:#201A19;background:#FFFBFF;font:400 16px/24px sans-serif}.ds-select:hover{border-color:#201A19}.ds-select:focus-visible{outline:2px solid #B3261E;outline-offset:1px}.ds-select:active{background:#FCF0EE}"
     },

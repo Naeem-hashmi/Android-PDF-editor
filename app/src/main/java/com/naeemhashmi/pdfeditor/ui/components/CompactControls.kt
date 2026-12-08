@@ -18,12 +18,19 @@ import androidx.compose.ui.unit.dp
 @Composable
 internal fun <T> SettingSelect(label: String,selected: T,choices: List<T>,onSelect: (T) -> Unit,enabled: Boolean = true,text: (T) -> String) {
     var expanded by remember { mutableStateOf(false) }
-    ExposedDropdownMenuBox(expanded, { if (enabled) expanded = !expanded },Modifier.fillMaxWidth()) {
+    var anchor by remember { mutableStateOf<androidx.compose.ui.geometry.Rect?>(null) }
+    val origin = com.naeemhashmi.pdfeditor.ui.common.LocalMenuOrigin.current
+    ExposedDropdownMenuBox(expanded, { if (enabled) {
+        if (!expanded) origin?.value = anchor
+        expanded = !expanded
+    } },Modifier.fillMaxWidth()) {
         OutlinedTextField(text(selected),{},readOnly = true,singleLine = true,enabled = enabled,
             label = { Text(label) },leadingIcon = { Icon(com.naeemhashmi.pdfeditor.ui.common.menuIcon(label),null) },
-            trailingIcon = { Icon(if (expanded) Icons.Outlined.Close else Icons.Outlined.ArrowDropDown,if (expanded) "Close menu" else null) },
+            trailingIcon = { Box(Modifier.size(48.dp).onGloballyPositioned { anchor = it.boundsInWindow() },contentAlignment = Alignment.Center) {
+                Icon(if (expanded) Icons.Outlined.Close else Icons.Outlined.ArrowDropDown,null)
+            } },
             modifier = Modifier.fillMaxWidth().menuAnchor(ExposedDropdownMenuAnchorType.PrimaryNotEditable))
-        ExposedDropdownMenu(expanded,{ expanded = false }) {
+        if (expanded) com.naeemhashmi.pdfeditor.ui.common.ActionDialog(label,{ expanded = false }) {
             choices.forEach { value -> DropdownMenuItem(text = { Text(text(value)) },onClick = { onSelect(value); expanded = false },
                 leadingIcon = { Icon(if (selected == value) Icons.Outlined.RadioButtonChecked else Icons.Outlined.RadioButtonUnchecked,null) },
                 modifier = Modifier.semantics { role = Role.RadioButton; this.selected = selected == value }) }

@@ -27,9 +27,26 @@ import org.robolectric.RobolectricTestRunner
 class CompactWorkflowTest {
     @get:Rule val compose = createAndroidComposeRule<ComponentActivity>()
     @get:Rule val folder = TemporaryFolder()
+    @Test fun selectorsExposeOutsideCloseAndSelectedRadioState() {
+        var selected by androidx.compose.runtime.mutableStateOf("Gemini")
+        compose.setContent { com.naeemhashmi.pdfeditor.ui.theme.PdfEditorTheme {
+            com.naeemhashmi.pdfeditor.ui.components.SettingSelect("Provider",selected,listOf("Gemini","OpenRouter"),{ selected = it }) { it }
+        } }
+        compose.onNodeWithText("Gemini").performClick()
+        compose.onNodeWithText("OpenRouter").assertExists()
+        compose.onNode(hasText("Gemini") and isSelected()).assertExists()
+        compose.onNodeWithContentDescription("Outside menu. Double tap to close").performSemanticsAction(androidx.compose.ui.semantics.SemanticsActions.OnClick) { it() }
+        compose.onNodeWithText("OpenRouter").assertDoesNotExist()
+        compose.onNodeWithText("Gemini").performClick()
+        compose.onNodeWithText("OpenRouter").performClick()
+        compose.onNodeWithText("OpenRouter").assertExists()
+        compose.onNodeWithContentDescription("Close menu").assertDoesNotExist()
+        assertEquals("OpenRouter",selected)
+    }
     @Test fun fileSourcesUseCompactLabelsAndSelectableTabs() {
         val app = ApplicationProvider.getApplicationContext<PdfEditorApp>()
-        compose.setContent { com.naeemhashmi.pdfeditor.ui.files.FilesScreen(AppViewModel(app),{}, { _,_ -> }) }
+        val model = AppViewModel(app)
+        compose.setContent { com.naeemhashmi.pdfeditor.ui.files.FilesScreen(model,{}, { _,_ -> }) }
         compose.onNodeWithText("Saved").assertIsSelected()
         compose.onNodeWithText("Recent").performClick().assertIsSelected()
         compose.onNodeWithText("Indexed documents on phone").assertDoesNotExist()

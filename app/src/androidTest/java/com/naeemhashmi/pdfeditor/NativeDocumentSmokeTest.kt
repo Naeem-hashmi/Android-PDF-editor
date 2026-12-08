@@ -162,6 +162,14 @@ class NativeDocumentSmokeTest {
             compose.onNodeWithText("Text recognition (OCR)").performClick()
             compose.onNodeWithText("AI provider and model").performClick()
             capture("05-ai-setup")
+            compose.onNodeWithText("Gemini").performClick()
+            compose.onNodeWithContentDescription("Outside menu. Double tap to close").assertHasClickAction()
+            compose.onNodeWithText("OpenRouter").assertExists()
+            compose.waitUntil(5000) { "OpenRouter" in activeText() }
+            assertFalse("Selector must exclude underlying settings",activeText().any { it.startsWith("Default:") })
+            capture("17-provider-menu")
+            compose.onNodeWithContentDescription("Outside menu. Double tap to close").performSemanticsAction(androidx.compose.ui.semantics.SemanticsActions.OnClick) { it() }
+            compose.onNodeWithText("OpenRouter").assertDoesNotExist()
             compose.runOnIdle { surface.value = "home" }
             val expanded = context.resources.configuration.screenWidthDp >= 600
             compose.onNodeWithTag(if (expanded) "primary_navigation_rail" else "primary_navigation_bar").assertExists()

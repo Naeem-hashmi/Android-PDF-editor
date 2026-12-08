@@ -201,7 +201,8 @@ class NativeDocumentSmokeTest {
             assertTrue("A folder must not be sent to a document or external app opener",externalOpens.isEmpty())
         } finally {
             cleanupUri?.let { app.recentFiles.remove(it.toString()) };folder.deleteRecursively()
-            shell("appops set ${context.packageName} MANAGE_EXTERNAL_STORAGE default")
+            // Revoking all-files access kills this instrumented process on Android.
+            // Gradle uninstalls the test app at the end of the run, removing the grant.
         }
     }
 

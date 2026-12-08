@@ -17,7 +17,13 @@ R8/resource-shrunk release assembly passed. All four APKs passed `verify_apk_pay
 - app-universal-release-unsigned.apk: 50.19 MB
 - app-x86_64-release-unsigned.apk: 27.31 MB
 
+## GitHub baseline
+
+Commit e7a337b passed the exact-commit full unit/Robolectric suite: 218 cases, 214 passed, four intentional benchmark skips, zero failures/errors. Debug APK assembly and lint passed. The first native run passed PDFium navigation, real bundled English OCR/Urdu initialization, actual JPEG 10/10/5 batching and Android Keystore before the permission-cleanup issue below interrupted instrumentation.
+
 ## Native and release gates
+
+The first native run exposed a test-harness issue: restoring all-files access to default inside the folder test killed the instrumented process. The test now leaves revocation to Gradle's final uninstall; the folder and recent entry are still cleaned up. A fresh complete matrix is required.
 
 Required emulator matrix: Android 13–17 phones and an Android 17 dark-mode tablet at 130% font scale. Native tests include real PDF rendering, bundled OCR, Keystore, WebView, actual JPEG image batching (injected provider, no real network/key), recent generic-MIME folder navigation under all-files permission, and accessible reader/settings/menu flows. Sixteen captures per device cover menu/reading/editing states, retry, page filters, tasks and files. Native visual evidence and independent bounded review must be checked before release.
 

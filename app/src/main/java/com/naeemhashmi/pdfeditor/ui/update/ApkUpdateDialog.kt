@@ -28,6 +28,13 @@ import androidx.compose.ui.semantics.LiveRegionMode
 import androidx.compose.ui.semantics.liveRegion
 import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.semantics.clearAndSetSemantics
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.fillMaxWidth
+import com.naeemhashmi.pdfeditor.core.update.compactAmount
+import com.naeemhashmi.pdfeditor.core.update.compactEta
+import com.naeemhashmi.pdfeditor.core.update.accessibleSummary
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.dp
 import androidx.core.content.FileProvider
@@ -139,25 +146,25 @@ internal fun ApkUpdateDialog(checkRequest: Int = 0, onCheckResult: (String) -> U
         title = { Text("Update Pagewell to ${available.versionName}") },
         text = {
             val message = error ?: when {
-                downloading -> "Downloading and verifying Pagewell ${available.versionName}."
-                apk != null -> "Update verified. If Android asks you to allow installs from Pagewell, enable that permission. Android will then show its installation confirmation."
+                downloading -> "Downloading update…"
+                apk != null -> "Update verified. Continue to Android’s installer."
                 else -> "Hello! A new version of Pagewell is ready. Download it now and confirm the installation when Android asks."
             }
             Column(Modifier.heightIn(max = 360.dp).verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(12.dp)) {
                 Text(message, Modifier.semantics { liveRegion = LiveRegionMode.Polite })
-                Text(available.sizeBytes?.let { "Download size: ${updateMegabytes(it)}" } ?: "Download size unavailable. Progress will show downloaded MB.")
+                if (!downloading) Text(available.sizeBytes?.let { "Download size: ${updateMegabytes(it)}" } ?: "Download size unavailable. Progress will show downloaded MB.")
                 if (downloading) {
                     val progress = downloadProgress
                     val current = progress?.percent
                     if (current == null) LinearProgressIndicator()
                     else {
                         LinearProgressIndicator(progress = { current / 100f })
-                        Text("$current% downloaded")
                     }
                     progress?.let {
-                        Text("${updateMegabytes(it.downloadedBytes)} downloaded")
-                        it.remainingBytes?.let { remaining -> Text("${updateMegabytes(remaining)} remaining") }
-                        Text(it.etaSeconds?.let { seconds -> "About ${seconds / 60} min ${seconds % 60} sec remaining" } ?: "Estimating time remaining")
+                        Row(Modifier.fillMaxWidth().clearAndSetSemantics { contentDescription = it.accessibleSummary() },horizontalArrangement = Arrangement.SpaceBetween) {
+                            Text(it.compactAmount(),Modifier.weight(1f))
+                            Text(it.compactEta())
+                        }
                     }
                 } else if (available.notes.isNotBlank()) {
                     Text("What's new", Modifier.semantics { heading() })

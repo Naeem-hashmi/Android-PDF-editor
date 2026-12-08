@@ -53,15 +53,15 @@ private val Dark = darkColorScheme(
     onTertiary = Color(0xFF3D2E04),
     tertiaryContainer = Color(0xFF554419),
     onTertiaryContainer = Color(0xFFFAE0A6),
-    background = Color(0xFF131218),
+    background = Color(0xFF050506),
     onBackground = Color(0xFFEDE0DE),
-    surface = Color(0xFF131218),
+    surface = Color(0xFF050506),
     onSurface = Color(0xFFEDE0DE),
     surfaceVariant = Color(0xFF534341),
     onSurfaceVariant = Color(0xFFD8C2BF),
     outline = Color(0xFFA08C8A),
-    surfaceContainerHigh = Color(0xFF2B2224),
-    surfaceContainer = Color(0xFF221B1D),
+    surfaceContainerHigh = Color(0xFF201C1E),
+    surfaceContainer = Color(0xFF141214),
 )
 
 private val AppTypography = Typography().let { t ->
@@ -93,7 +93,8 @@ fun PdfEditorTheme(
     }
     val dynamic = dynamicColor && Build.VERSION.SDK_INT >= Build.VERSION_CODES.S
     val cta = if (dynamic) null else CtaColors(if (darkTheme) Color(0xFFC62828) else Color(0xFFB3261E), Color.White)
-    CompositionLocalProvider(LocalCtaColors provides cta) {
-        MaterialTheme(colorScheme = colors, typography = AppTypography, content = content)
+    val menuOrigin = androidx.compose.runtime.remember { androidx.compose.runtime.mutableStateOf<androidx.compose.ui.geometry.Rect?>(null) }
+    CompositionLocalProvider(LocalCtaColors provides cta,com.naeemhashmi.pdfeditor.ui.common.LocalMenuOrigin provides menuOrigin) {
+        MaterialTheme(colorScheme = if (darkTheme) colors.copy(background = Color(0xFF050506),surface = Color(0xFF050506),surfaceContainerLowest = Color.Black,surfaceContainerLow = Color(0xFF0D0C0E),surfaceContainer = Color(0xFF141214),surfaceContainerHigh = Color(0xFF201C1E),surfaceContainerHighest = Color(0xFF292528)) else colors, typography = AppTypography, content = content)
     }
 }

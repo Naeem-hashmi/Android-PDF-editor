@@ -8,6 +8,7 @@ import android.os.Build
 import android.os.Bundle
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
+import androidx.activity.SystemBarStyle
 import androidx.activity.enableEdgeToEdge
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.activity.viewModels
@@ -45,6 +46,7 @@ class MainActivity : ComponentActivity() {
             val theme by appViewModel.settings.theme.collectAsStateWithLifecycle()
             val dynamic by appViewModel.settings.dynamicColor.collectAsStateWithLifecycle()
             val dark = when (theme) { ThemeMode.SYSTEM -> isSystemInDarkTheme(); ThemeMode.LIGHT -> false; ThemeMode.DARK -> true }
+            androidx.compose.runtime.SideEffect { synchronizeSystemBars(dark) }
             PdfEditorTheme(darkTheme = dark, dynamicColor = dynamic) {
                 AppNavigation(appViewModel)
                 if (BuildConfig.GITHUB_APK_UPDATES) ApkUpdateDialog()
@@ -124,4 +126,12 @@ internal fun sharedTextDocument(intent: Intent): SharedTextDocument? {
         "text/plain", "text/html" -> SharedTextDocument(text, "txt", "text/plain")
         else -> null
     }
+}
+
+/** Follow the app's selected theme, including when it differs from the phone's theme. */
+internal fun ComponentActivity.synchronizeSystemBars(dark: Boolean) {
+    enableEdgeToEdge(
+        statusBarStyle = SystemBarStyle.auto(android.graphics.Color.TRANSPARENT,android.graphics.Color.TRANSPARENT) { dark },
+        navigationBarStyle = SystemBarStyle.auto(0xE6FFFFFF.toInt(),0x801B1B1B.toInt()) { dark },
+    )
 }

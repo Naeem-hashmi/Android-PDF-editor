@@ -5,7 +5,7 @@ runner=$(cd "$(dirname "$0")/.." && pwd)/run_native_device_tests.sh
 fixture=$(mktemp -d)
 trap 'rm -rf "$fixture"' EXIT
 mkdir -p "$fixture/bin" "$fixture/source/visual"
-for index in {1..8}; do printf '\211PNG\r\n\032\nexample' > "$fixture/source/visual/$index.png"; done
+for index in {1..16}; do printf '\211PNG\r\n\032\nexample' > "$fixture/source/visual/$index.png"; done
 cat > "$fixture/bin/adb" <<'MOCK'
 #!/usr/bin/env bash
 printf '%s\n' "$*" >> "$FIXTURE/adb.log"
@@ -32,11 +32,11 @@ rm -rf app/build/native-screenshots
 CAPTURE_FAIL=1 bash "$runner" phone && exit 92 || status=$?
 [[ "$status" == 1 ]]
 [[ ! -f app/build/native-screenshots/PagewellVisual/1.png ]]
-rm "$FIXTURE/source/visual/8.png"
+rm "$FIXTURE/source/visual/16.png"
 bash "$runner" phone && exit 93 || status=$?
 [[ "$status" == 1 ]]
 # Reproduce the Android command-parsing bug: a .png directory is not a capture.
-mkdir "$FIXTURE/source/visual/8.png"
+mkdir "$FIXTURE/source/visual/16.png"
 rm -rf app/build/native-screenshots
 bash "$runner" phone && exit 94 || status=$?
 [[ "$status" == 1 ]]

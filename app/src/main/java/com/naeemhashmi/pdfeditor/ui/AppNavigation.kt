@@ -43,7 +43,7 @@ import androidx.compose.material3.NavigationBarItem
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
+import com.naeemhashmi.pdfeditor.ui.common.MenuTextButton as TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -352,7 +352,7 @@ fun AppNavigation(app: AppViewModel, nav: NavHostController = rememberNavControl
             }
         }
         if (!allImages && !(single != null && supported(single))) {
-            com.naeemhashmi.pdfeditor.ui.common.ActionDialog(if (single == null) "Choose a file" else "Unsupported file", { app.dismissIncoming() }) {
+            com.naeemhashmi.pdfeditor.ui.common.ActionDialog(if (single == null) "Choose a file" else "Unsupported file", { app.dismissIncoming() },anchorToTrigger = false) {
                 if (single != null) Text("Pagewell can't open this format. Choose a PDF, Office document, HTML, Markdown, text, code or image file.")
                 else {
                     Text("Choose a file to open. Its actions are available in the document menu.",style = MaterialTheme.typography.bodySmall)
@@ -367,7 +367,7 @@ fun AppNavigation(app: AppViewModel, nav: NavHostController = rememberNavControl
                             )
                         }
                     }
-                    if (documents.size > 1 && documents.all { FileKind.of(it.mime,it.name) == FileKind.PDF }) TextButton(onClick = { app.dismissIncoming(); openTool(Tool.MERGE,documents.map { it.uri }) }) { Text("Merge PDFs") }
+                    if (documents.size > 1 && documents.all { FileKind.of(it.mime,it.name) == FileKind.PDF }) com.naeemhashmi.pdfeditor.ui.common.MenuAction(label = "Merge PDFs", onClick = { app.dismissIncoming(); openTool(Tool.MERGE,documents.map { it.uri }) })
                 }
             }
         }

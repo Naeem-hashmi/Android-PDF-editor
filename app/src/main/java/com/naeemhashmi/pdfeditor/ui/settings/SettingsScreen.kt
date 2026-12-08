@@ -12,7 +12,7 @@ import androidx.compose.ui.semantics.Role
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material3.Icon
-import androidx.compose.material3.IconButton
+import com.naeemhashmi.pdfeditor.ui.common.MenuIconButton as IconButton
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.saveable.rememberSaveable
 import com.naeemhashmi.pdfeditor.ui.update.ApkUpdateDialog
@@ -30,7 +30,7 @@ import androidx.compose.material3.ListItem
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
+import com.naeemhashmi.pdfeditor.ui.common.MenuTextButton as TextButton
 import androidx.compose.material3.TopAppBar
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.Composable
@@ -38,6 +38,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.semantics.liveRegion
@@ -117,6 +118,8 @@ fun SettingsScreen(app: AppViewModel, onPrivacy: () -> Unit, onLicenses: () -> U
                     "Updates and about" to "Check for updates, release notes and app information",
                 ).forEach { (name, description) ->
                     ListItem(
+                        leadingContent = { Icon(com.naeemhashmi.pdfeditor.ui.common.menuIcon(name),null) },
+                        trailingContent = { Icon(androidx.compose.material.icons.Icons.AutoMirrored.Filled.ArrowBack,null,modifier = Modifier.graphicsLayer(rotationZ = 180f)) },
                         headlineContent = { Text(name) },
                         supportingContent = { Text(description) },
                         modifier = Modifier.clickable(role = Role.Button) { section = name },
@@ -125,7 +128,7 @@ fun SettingsScreen(app: AppViewModel, onPrivacy: () -> Unit, onLicenses: () -> U
             }
             if (section == "General") {
                 SectionTitle("Appearance")
-                ChoiceChips("Theme", ThemeMode.entries, theme, app.settings::setTheme) {
+                com.naeemhashmi.pdfeditor.ui.components.SettingSelect("Theme",theme,ThemeMode.entries,app.settings::setTheme) {
                     when (it) { ThemeMode.SYSTEM -> "Follow phone"; ThemeMode.LIGHT -> "Light"; ThemeMode.DARK -> "Dark" }
                 }
                 if (Build.VERSION.SDK_INT >= 31) LabeledSwitch("Use wallpaper colors", dynamic, app.settings::setDynamicColor, "Material You colors from your wallpaper")
@@ -134,52 +137,50 @@ fun SettingsScreen(app: AppViewModel, onPrivacy: () -> Unit, onLicenses: () -> U
             if (section == "Documents") {
                 val opening by app.settings.openingMode.collectAsStateWithLifecycle()
                 val editingUnit by app.settings.editingUnit.collectAsStateWithLifecycle()
-                ChoiceChips("Open document text in", com.naeemhashmi.pdfeditor.core.storage.DocumentOpeningMode.entries, opening, app.settings::setOpeningMode) { it.label }
-                ChoiceChips("Default editing mode", listOf<com.naeemhashmi.pdfeditor.core.text.CopyUnit?>(null) + com.naeemhashmi.pdfeditor.core.text.CopyUnit.entries, editingUnit, app.settings::setEditingUnit) { it?.label ?: "Normal" }
+                com.naeemhashmi.pdfeditor.ui.components.SettingSelect("Open document text in",opening,com.naeemhashmi.pdfeditor.core.storage.DocumentOpeningMode.entries,app.settings::setOpeningMode) { it.label }
+                com.naeemhashmi.pdfeditor.ui.components.SettingSelect("Default editing mode",editingUnit,listOf<com.naeemhashmi.pdfeditor.core.text.CopyUnit?>(null) + com.naeemhashmi.pdfeditor.core.text.CopyUnit.entries,app.settings::setEditingUnit) { it?.label ?: "Normal" }
 
                 LabeledSwitch("Page change sound", pageSounds, app.settings::setPageSounds, "Soft feedback when changing pages or slides")
-                ChoiceChips("Default reading mode", ReadingMode.entries, readingMode, app.settings::setReadingMode) { it.label }
-                Text(
-                    "Read one heading or paragraph at a time, or focus the whole page to hear it together. You can change the mode while reading.",
-                    style = MaterialTheme.typography.bodySmall,
-                    modifier = Modifier.padding(bottom = 8.dp),
-                )
+                com.naeemhashmi.pdfeditor.ui.components.SettingSelect("Default reading mode",readingMode,ReadingMode.entries,app.settings::setReadingMode) { it.label }
+                val pdfSingle by app.settings.pdfSinglePage.collectAsStateWithLifecycle()
+                val pdfInverted by app.settings.pdfInverted.collectAsStateWithLifecycle()
+                LabeledSwitch("One PDF page at a time",pdfSingle,app.settings::setPdfSinglePage,"Off: continuous scrolling")
+                LabeledSwitch("Invert PDF colors",pdfInverted,app.settings::setPdfInverted,"Black pages and light text, including scans")
 
             }
             if (section == "AI OCR") AiOcrSettings()
             if (section == "Scanning") {
                 LabeledSwitch(
                     "Auto capture", autoCapture, app.settings::setAutoCapture,
-                    "Takes the photo by itself once the page is steady. Off: you press the shutter.",
+                    "Capture automatically when the page is steady",
                 )
                 LabeledSwitch(
                     "Use Google's scanner", googleScanner, app.settings::setGoogleScanner,
-                    "Google's camera screen instead of Pagewell's. It always starts with auto capture on.",
+                    "Alternative scanner with automatic capture",
                 )
 
             }
             if (section == "Text recognition (OCR)") {
-                var aiConfig by remember { mutableStateOf(com.naeemhashmi.pdfeditor.core.ai.AiPreferences(context).activeConfig()) }
-                Text(aiConfig?.let { "Default: ${it.provider.label} OCR · automatic language" } ?: "Default: Offline OCR")
-                TextButton(onClick = { section = "AI OCR" }) { Text("AI provider and model") }
-                if (aiConfig != null) TextButton(onClick = { com.naeemhashmi.pdfeditor.core.ai.AiPreferences(context).disable(); aiConfig = null }) { Text("Use offline OCR") }
-                if (aiConfig == null) {
-                ChoiceChips("Default document language", OcrLanguage.entries, language, app.settings::setOcrLanguage) { it.label }
-                LabeledSwitch(
-                    "Accurate mode", accurate, app.settings::setAccurateOcr,
-                    "Reads Urdu pages at higher resolution (400 DPI). Slower, but recognises Nastaliq dots and joins better.",
-                )
-
-                }
+                val preferences = remember { com.naeemhashmi.pdfeditor.core.ai.AiPreferences(context) }
+                var aiConfig by remember { mutableStateOf(preferences.activeConfig()) }
+                com.naeemhashmi.pdfeditor.ui.components.SettingSelect("Recognition engine",if (aiConfig == null) "Offline OCR" else "AI OCR",listOf("Offline OCR","AI OCR"),{ choice ->
+                    if (choice == "Offline OCR") { preferences.disable(); aiConfig = null } else section = "AI OCR"
+                }) { it }
+                com.naeemhashmi.pdfeditor.ui.components.SettingActionRow("AI provider and model",aiConfig?.let { "${it.provider.label} · ${it.model}" } ?: "Optional cloud recognition") { section = "AI OCR" }
+                com.naeemhashmi.pdfeditor.ui.components.SettingActionRow("Offline OCR (Tesseract)","Language and recognition quality") { section = "Offline OCR" }
+            }
+            if (section == "Offline OCR") {
+                com.naeemhashmi.pdfeditor.ui.components.SettingSelect("Default document language",language,OcrLanguage.entries,app.settings::setOcrLanguage) { it.label }
+                LabeledSwitch("Accurate mode",accurate,app.settings::setAccurateOcr,"Higher resolution for small text and Urdu")
             }
             if (section == "Storage") {
                 ListItem(
                     headlineContent = { Text("Saved files") },
-                    supportingContent = { Text("Internal storage › ${app.outputStore.rootRelativePath.trimEnd('/')} (one folder per tool). Files stay if you uninstall the app.") },
+                    supportingContent = { Text("Internal storage › ${app.outputStore.rootRelativePath.trimEnd('/')}") },
                 )
                 if (DeviceFiles.canRequestAllFilesAccess) ListItem(
                     headlineContent = { Text("All files access") },
-                    supportingContent = { Text(if (storageAllowed) "Allowed: browse indexed documents on your phone. Browse a folder also shows files outside the media index." else "Not allowed: the Files tab shows this app's files and files you open.") },
+                    supportingContent = { Text(if (storageAllowed) "Allowed — browse device documents and folders" else "Not allowed — use the system file picker") },
                     trailingContent = {
                         TextButton(onClick = { requestAllFilesAccess(context) }) {
                             Text(if (storageAllowed) "Change" else "Allow")
@@ -219,9 +220,9 @@ fun SettingsScreen(app: AppViewModel, onPrivacy: () -> Unit, onLicenses: () -> U
                     })
                     Text("Checks about twice a day when Android permits background work. Open Pagewell for an immediate check.", style = MaterialTheme.typography.bodySmall)
                 }
-                TextButton(onClick = { updateRequest++; updateStatus = "Checking for updates…" }) { Text("Check for updates") }
+                com.naeemhashmi.pdfeditor.ui.components.SettingActionRow("Check for updates") { updateRequest++; updateStatus = "Checking for updates…" }
                 updateStatus?.let { Text(it, Modifier.semantics { liveRegion = androidx.compose.ui.semantics.LiveRegionMode.Polite }) }
-                TextButton(onClick = { showNotes = true }) { Text("What's new") }
+                com.naeemhashmi.pdfeditor.ui.components.SettingActionRow("What's new",recordOrigin = true) { showNotes = true }
                 SectionTitle("About")
                 ListItem(headlineContent = { Text("Privacy policy") }, supportingContent = { Text("Offline tools, optional cloud OCR and update connections.") }, trailingContent = { TextButton(onClick = onPrivacy) { Text("Read") } })
                 ListItem(headlineContent = { Text("Open-source licenses") }, trailingContent = { TextButton(onClick = onLicenses) { Text("View") } })

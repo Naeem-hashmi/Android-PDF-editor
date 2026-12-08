@@ -154,21 +154,21 @@ class BitmapPageSink(private val scale: Float = 1f) : PageSink {
 }
 
 /** Places blocks top to bottom on pages, starting new pages as needed. */
-internal class FlowWriter(private val sink: PageSink, private val pageW: Int, private val pageH: Int, private val margin: Float) {
+internal class FlowWriter(private val sink: PageSink, private val pageW: Int, private val pageH: Int, private val margin: Float,private val right: Float = margin,private val top: Float = margin,private val bottom: Float = margin) {
     private var current: Canvas? = null
-    var y = margin
+    var y = top
         private set
-    val contentWidth: Float get() = pageW - 2 * margin
+    val contentWidth: Float get() = pageW - margin - right
     val canvas: Canvas get() = current ?: newPage()
 
     fun newPage(): Canvas {
         if (current != null) sink.end()
-        return sink.begin(pageW, pageH).also { current = it; y = margin }
+        return sink.begin(pageW, pageH).also { current = it; y = top }
     }
 
     fun ensure(height: Float) {
         if (current == null) newPage()
-        if (y + height > pageH - margin && y > margin) newPage()
+        if (y + height > pageH - bottom && y > top) newPage()
     }
 
     fun space(points: Float) { y += points }
@@ -178,11 +178,11 @@ internal class FlowWriter(private val sink: PageSink, private val pageW: Int, pr
         if (current == null) newPage()
         var line = 0
         while (line < layout.lineCount) {
-            val available = pageH - margin - y
+            val available = pageH - bottom - y
             var last = line
             while (last < layout.lineCount && layout.getLineBottom(last) - layout.getLineTop(line) <= available) last++
             if (last == line) {
-                if (y > margin) { newPage(); continue }
+                if (y > top) { newPage(); continue }
                 last = line + 1 // a single line taller than a page: draw it anyway
             }
             val top = layout.getLineTop(line).toFloat()
@@ -199,7 +199,7 @@ internal class FlowWriter(private val sink: PageSink, private val pageW: Int, pr
     }
 
     fun image(bitmap: Bitmap, width: Float, height: Float) {
-        val scale = minOf(1f, contentWidth / width, (pageH - 2 * margin) / height)
+        val scale = minOf(1f, contentWidth / width, (pageH - top - bottom) / height)
         val w = width * scale
         val h = height * scale
         ensure(h)
@@ -301,18 +301,27 @@ private class DocxRenderer(private val file: File) {
                 s.path("rPr", "sz")?.attr("val")?.toFloatOrNull()?.let { headingSizes[id] = it / 2 }
             }
             val body = document.find("body").firstOrNull() ?: throw IllegalArgumentException("The document is empty")
-            val sect = body.child("sectPr")
-            val pageW = sect?.path("pgSz")?.attr("w")?.toFloatOrNull()?.div(20) ?: 595f
-            val pageH = sect?.path("pgSz")?.attr("h")?.toFloatOrNull()?.div(20) ?: 842f
-            val margin = sect?.path("pgMar")?.attr("left")?.toFloatOrNull()?.div(20)?.coerceIn(18f, 108f) ?: 72f
-
-            val flow = FlowWriter(sink, pageW.toInt(), pageH.toInt(), margin)
             val blocks = body.children.filter { it.local == "p" || it.local == "tbl" }
+            fun sectionAt(start: Int): XNode? = blocks.drop(start).firstNotNullOfOrNull { it.path("pPr","sectPr") } ?: body.child("sectPr")
+            fun writer(section: XNode?): FlowWriter {
+                val width = section?.path("pgSz")?.attr("w")?.toFloatOrNull()?.div(20) ?: 595f
+                val height = section?.path("pgSz")?.attr("h")?.toFloatOrNull()?.div(20) ?: 842f
+                fun margin(side: String): Float = section?.path("pgMar")?.attr(side)?.toFloatOrNull()?.div(20) ?: 72f
+                val left = margin("left") + (section?.path("pgMar")?.attr("gutter")?.toFloatOrNull()?.div(20) ?: 0f)
+                require(width in 72f..2880f && height in 72f..2880f && listOf(left,margin("right"),margin("top"),margin("bottom")).all { it >= 0f } &&
+                    left + margin("right") < width - 12 && margin("top") + margin("bottom") < height - 12) { "This Word section has invalid page size or margins." }
+                return FlowWriter(sink,width.toInt(),height.toInt(),left,margin("right"),margin("top"),margin("bottom"))
+            }
+            var flow = writer(sectionAt(0))
             blocks.forEachIndexed { i, block ->
                 currentCoroutineContext().ensureActive()
                 when (block.local) {
                     "p" -> paragraph(zip, rels, block, flow, defaultSize, headingSizes, flow.contentWidth)
                     "tbl" -> table(zip, rels, block, flow, defaultSize, headingSizes)
+                }
+                val section = block.path("pPr","sectPr")
+                if (section != null && i < blocks.lastIndex && section.child("type")?.attr("val") != "continuous") {
+                    flow.finish(); flow = writer(sectionAt(i + 1))
                 }
                 if (i % 20 == 0) progress(i, blocks.size)
             }
@@ -361,7 +370,12 @@ private class DocxRenderer(private val file: File) {
                 "right", "end" -> if (rtl) Layout.Alignment.ALIGN_NORMAL else Layout.Alignment.ALIGN_OPPOSITE
                 else -> Layout.Alignment.ALIGN_NORMAL
             }
-            flow.text(layoutOf(text, paint, width.toInt(), align))
+            val spacing = p.path("pPr","spacing")
+            flow.ensure(0f)
+            flow.space((spacing?.attr("before")?.toFloatOrNull() ?: 0f) / 20f)
+            val line = spacing?.attr("line")?.toFloatOrNull()
+            val multiplier = if (spacing?.attr("lineRule") in setOf(null,"auto")) line?.div(240f) ?: 1.15f else 1.15f
+            flow.text(layoutOf(text,paint,width.toInt(),align,multiplier.coerceIn(0.5f,4f)))
         } else if (p.find("drawing").isEmpty()) {
             flow.space(size * 0.8f)
         }
@@ -375,7 +389,7 @@ private class DocxRenderer(private val file: File) {
             flow.image(bitmap, w, h)
             bitmap.recycle()
         }
-        flow.space(size * 0.5f)
+        flow.space(p.path("pPr","spacing")?.attr("after")?.toFloatOrNull()?.div(20f) ?: size * 0.5f)
     }
 
     private fun table(zip: ZipFile, rels: Map<String, String>, tbl: XNode, flow: FlowWriter, defaultSize: Float, headingSizes: Map<String, Float>) {

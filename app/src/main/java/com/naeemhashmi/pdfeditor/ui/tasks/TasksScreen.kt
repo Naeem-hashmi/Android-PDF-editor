@@ -60,7 +60,7 @@ import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
+import com.naeemhashmi.pdfeditor.ui.common.MenuTextButton as TextButton
 import androidx.compose.material3.TopAppBar
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
@@ -103,7 +103,7 @@ import com.naeemhashmi.pdfeditor.ui.components.SecondaryButton
 import com.naeemhashmi.pdfeditor.ui.components.SectionTitle
 import com.naeemhashmi.pdfeditor.ui.components.ToolScaffold
 
-private enum class TaskFilter(val label: String) { ALL("All"), RUNNING("Running"), DONE("Done"), FAILED("Failed") }
+private enum class TaskFilter(val label: String) { ALL("All"), RUNNING("Running"), DONE("Completed"), FAILED("Failed") }
 
 private fun TaskRecord.tool(): Tool? = runCatching { Tool.valueOf(spec.tool) }.getOrNull()
 
@@ -150,7 +150,7 @@ fun TasksScreen(
             TaskFilter.ALL -> true
             TaskFilter.RUNNING -> t.status.isActive
             TaskFilter.DONE -> t.status == TaskStatus.DONE
-            TaskFilter.FAILED -> t.status == TaskStatus.FAILED || t.status == TaskStatus.CANCELLED
+            TaskFilter.FAILED -> t.status == TaskStatus.FAILED
         } && (toolFilter == null || t.spec.tool == toolFilter) &&
             (query.isBlank() || t.spec.title.contains(query, true) || t.outputs.any { it.name.contains(query, true) })
     }
@@ -160,13 +160,12 @@ fun TasksScreen(
         TaskFilter.ALL -> tasks.size
         TaskFilter.RUNNING -> tasks.count { it.status.isActive }
         TaskFilter.DONE -> tasks.count { it.status == TaskStatus.DONE }
-        TaskFilter.FAILED -> tasks.count { it.status == TaskStatus.FAILED || it.status == TaskStatus.CANCELLED }
+        TaskFilter.FAILED -> tasks.count { it.status == TaskStatus.FAILED }
     }
     val groups = buildList {
-        add(FilterGroup("Status", TaskFilter.entries.map { f -> FilterOption("${f.label} (${count(f)})", filter == f) { filter = f } }))
         if (toolsUsed.size > 1) add(FilterGroup("Tool", listOf(FilterOption("All tools", toolFilter == null) { toolFilter = null }) + toolsUsed.map { t -> FilterOption(t.title, toolFilter == t.name) { toolFilter = t.name } }))
     }
-    val filtersActive = filter != TaskFilter.ALL || toolFilter != null
+    val filtersActive = toolFilter != null
 
     LaunchedEffect(shown.map { it.id }) { selected.retainAll(shown.map { it.id }.toSet()) }
     androidx.activity.compose.BackHandler(enabled = selected.isNotEmpty()) { selected.clear() }
@@ -215,6 +214,7 @@ fun TasksScreen(
             contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = padding.calculateTopPadding(), bottom = padding.calculateBottomPadding() + 16.dp),
             verticalArrangement = Arrangement.spacedBy(10.dp),
         ) {
+            item { com.naeemhashmi.pdfeditor.ui.components.CompactTabs(TaskFilter.entries,filter,{ filter = it }) { it.label } }
             if (filtersActive) item {
                 Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
                     Text(

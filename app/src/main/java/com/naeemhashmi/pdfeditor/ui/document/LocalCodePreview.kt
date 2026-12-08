@@ -30,7 +30,7 @@ import androidx.compose.foundation.lazy.items
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.outlined.Close
 import androidx.compose.material3.Icon
-import androidx.compose.material3.IconButton
+import com.naeemhashmi.pdfeditor.ui.common.MenuIconButton as IconButton
 import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
@@ -222,7 +222,7 @@ internal fun LocalCodePreview(source: String, format: DocumentFormat, onClose: (
     }
     if (options) com.naeemhashmi.pdfeditor.ui.common.ActionDialog("Preview options", { options = false }) {
         Text("Choose a local asset folder for relative CSS, scripts, fonts and images. The preview can read files in that selected folder.")
-        androidx.compose.material3.TextButton(onClick = { options = false; assetPicker.launch(null) }) { Text("Choose local assets folder") }
+        com.naeemhashmi.pdfeditor.ui.common.MenuAction(label = "Choose local assets folder", onClick = { options = false; assetPicker.launch(null) })
         Text("Online resources can send page content to external sites. Enable only for trusted pages.")
         Row(Modifier.fillMaxWidth(), verticalAlignment = androidx.compose.ui.Alignment.CenterVertically) {
             Text("Allow HTTPS resources", Modifier.weight(1f))

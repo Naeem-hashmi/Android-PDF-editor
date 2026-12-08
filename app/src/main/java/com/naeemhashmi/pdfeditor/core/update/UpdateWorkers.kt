@@ -49,11 +49,9 @@ internal fun queueApkDownload(context: Context, release: ApkRelease): java.util.
 internal class ApkDownloadWorker(context: Context, parameters: WorkerParameters) : CoroutineWorker(context,parameters) {
     override suspend fun getForegroundInfo(): ForegroundInfo = foreground(null)
     private fun foreground(progress: DownloadProgress?): ForegroundInfo {
-        val text = progress?.let {
-            "${updateMegabytes(it.downloadedBytes)} downloaded" + (it.remainingBytes?.let { left -> "; ${updateMegabytes(left)} remaining" } ?: "") +
-                (it.etaSeconds?.let { seconds -> "; about ${seconds / 60} min ${seconds % 60} sec" } ?: "")
-        } ?: "Waiting for download progress"
+        val text = progress?.let { "${it.compactAmount()} · ${it.compactEta()}" } ?: "Waiting for download progress"
         val notification = updateNotification(applicationContext,"Downloading Pagewell update",text)
+            .setStyle(NotificationCompat.BigTextStyle().bigText(progress?.accessibleSummary() ?: text))
             .setOngoing(true).setProgress(100,progress?.percent ?: 0,progress?.percent == null)
             .addAction(0,"Cancel download",WorkManager.getInstance(applicationContext).createCancelPendingIntent(id)).build()
         return ForegroundInfo(UPDATE_NOTIFICATION,notification,ServiceInfo.FOREGROUND_SERVICE_TYPE_DATA_SYNC)

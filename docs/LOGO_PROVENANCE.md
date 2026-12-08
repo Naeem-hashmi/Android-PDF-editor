@@ -1,0 +1,5 @@
+# Pagewell launcher mark
+
+Generated with the image_gen tool for this app. Original: /workspace/generated_images/exec-dd93ce8b-13d7-4f79-9447-152744f56de4.png. Packaged as lossless WebP at 432 square; transparent adaptive foreground over deep red. This mark is not a stock icon or another product's logo.
+
+Prompt: Create a production Android launcher FOREGROUND icon for Pagewell, an accessible reader and editor for every document. Transparent background. One elegant, bold, flat off-white open-book/document glyph: two facing pages with a clear central spine, right page subtly folded at its upper corner, the book silhouette also hints at a capital P. Tiny muted coral accent at the fold only. Strong simple geometric silhouette readable at 24px, generous clear negative space, centered mark occupying about 60% of square canvas for Android adaptive safe zone. No text, letters, badges, pencils, gradients, shadows, mockup, outer rounded square, or background. Off-white is the principal glyph color; this will sit on a deep red #9C1918 Android adaptive-icon background. A single refined icon, square composition.

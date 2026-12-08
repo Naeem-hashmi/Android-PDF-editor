@@ -18,13 +18,28 @@ class PdfNavigationTest {
     @get:Rule val compose = createAndroidComposeRule<ComponentActivity>()
     @get:Rule val folder = TemporaryFolder()
 
+    @OptIn(androidx.compose.ui.test.ExperimentalTestApi::class)
+    @Test fun zoomRemainsAvailableThroughAccessibilityActionsWithoutToolbarButtons() {
+        val file = TestPdfs.textPdf(folder.newFile("accessible-zoom.pdf"),2)
+        compose.setContent { ViewerScreen(Uri.fromFile(file),file.name,{}, { _,_ -> },{ _,_ -> },{ _,_ -> }) }
+        compose.waitUntil(10000) { compose.onAllNodesWithContentDescription("Page 1 of 2",substring = true).fetchSemanticsNodes().isNotEmpty() }
+        val page = compose.onNodeWithContentDescription("Page 1 of 2",substring = true)
+        page.performCustomAccessibilityActionWithLabel("Zoom in")
+        page.assert(SemanticsMatcher.expectValue(androidx.compose.ui.semantics.SemanticsProperties.StateDescription,"Zoom 150 percent"))
+        page.performCustomAccessibilityActionWithLabel("Reset zoom")
+        page.assert(SemanticsMatcher.expectValue(androidx.compose.ui.semantics.SemanticsProperties.StateDescription,"Zoom 100 percent"))
+        compose.onNodeWithText("Zoom in").assertDoesNotExist()
+    }
+
     @Test
     @org.robolectric.annotation.Config(qualifiers = "w700dp-h360dp-xhdpi")
     fun singlePageFitsTheBottomOfATallPageInALandscapeWindow() {
         val file = TestPdfs.textPdf(folder.newFile("landscape.pdf"), 2)
         compose.setContent { ViewerScreen(Uri.fromFile(file), file.name, {}, { _, _ -> }, { _, _ -> }, { _, _ -> }) }
-        compose.waitUntil(10000) { compose.onAllNodesWithContentDescription("Page view mode").fetchSemanticsNodes().isNotEmpty() }
-        compose.onNodeWithContentDescription("Page view mode").performClick()
+        compose.waitUntil(10000) { compose.onAllNodesWithContentDescription("More options").fetchSemanticsNodes().isNotEmpty() }
+        compose.onNodeWithContentDescription("More options").performClick()
+        compose.onNodeWithText("One page at a time").performClick()
+        compose.onNodeWithContentDescription("Close menu").performClick()
         // The native fixture paints the bottom of each page blue. It must stay visible in Fit mode.
         compose.waitUntil(5000) {
             var bottomVisible = false
@@ -45,19 +60,23 @@ class PdfNavigationTest {
         val file = TestPdfs.textPdf(folder.newFile("pages.pdf"), 2)
         compose.setContent { ViewerScreen(Uri.fromFile(file), file.name, {}, { _, _ -> }, { _, _ -> }, { _, _ -> }) }
         try {
-            compose.waitUntil(10000) { compose.onAllNodesWithContentDescription("Page view mode").fetchSemanticsNodes().isNotEmpty() }
+            compose.waitUntil(10000) { compose.onAllNodesWithContentDescription("More options").fetchSemanticsNodes().isNotEmpty() }
         } catch (failure: ComposeTimeoutException) {
             throw AssertionError(compose.onRoot().printToString(), failure)
         }
         compose.onNodeWithText("Next").assertDoesNotExist()
         compose.onNodeWithText("Previous").assertDoesNotExist()
-        compose.onNodeWithContentDescription("Page view mode").performClick()
+        compose.onNodeWithContentDescription("More options").performClick()
+        compose.onNodeWithText("One page at a time").performClick()
+        compose.onNodeWithContentDescription("Close menu").performClick()
         compose.onAllNodesWithText("1 / 2").assertCountEquals(1)
         compose.onNodeWithText("Previous").assertIsNotEnabled()
         compose.onNodeWithText("Next").performClick()
         compose.onNodeWithText("2 / 2").assertExists()
         compose.onNodeWithText("Next").assertIsNotEnabled()
-        compose.onNodeWithContentDescription("Page view mode").performClick()
+        compose.onNodeWithContentDescription("More options").performClick()
+        compose.onNodeWithText("One page at a time").performClick()
+        compose.onNodeWithContentDescription("Close menu").performClick()
         compose.onNodeWithText("Next").assertDoesNotExist()
         compose.onNodeWithText("Previous").assertDoesNotExist()
     }

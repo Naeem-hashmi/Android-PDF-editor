@@ -82,12 +82,12 @@ class TextActionsTest {
         var picked: AddPagesAction? = null
         compose.setContent { AddPagesButton { picked = it } }
         compose.onNodeWithContentDescription("Add pages").performClick()
-        compose.onNodeWithText("Close").performClick()
+        compose.onNodeWithContentDescription("Close menu").performClick()
         compose.onNodeWithText("Scan pages").assertDoesNotExist()
         compose.onNodeWithContentDescription("Add pages").performClick()
         compose.onNodeWithText("Blank page").performClick()
         compose.runOnIdle { assertEquals(AddPagesAction.BLANK, picked) }
-        compose.onNodeWithText("Close").assertDoesNotExist()
+        compose.onNodeWithContentDescription("Close menu").assertDoesNotExist()
     }
 
     @Test fun markdownCanEditSourceAndPreviewChanges() {

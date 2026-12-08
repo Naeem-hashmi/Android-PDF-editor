@@ -46,7 +46,7 @@ class OpenWithFlowTest {
         compose.setContent { AppNavigation(model) }
         compose.onNodeWithText("Unsupported file").assertExists()
         compose.onNodeWithText("Pagewell can't open this format.",substring = true).assertExists()
-        compose.onNodeWithText("Close").performClick()
+        compose.onNodeWithContentDescription("Close menu").performClick()
         compose.onNodeWithText("Unsupported file").assertDoesNotExist()
         assertNull(model.incoming.value)
     }

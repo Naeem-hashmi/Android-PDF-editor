@@ -1,8 +1,14 @@
 package com.naeemhashmi.pdfeditor.ui.document
 
+import com.naeemhashmi.pdfeditor.ui.common.MenuTextButton as TextButton
+import com.naeemhashmi.pdfeditor.ui.common.MenuIconButton as IconButton
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.material3.*
+import androidx.compose.material.icons.outlined.Check
+import androidx.compose.material.icons.outlined.Edit
+import androidx.compose.material.icons.outlined.TextFields
+import androidx.compose.ui.semantics.role
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.outlined.Tune
 import androidx.compose.ui.semantics.selected
@@ -27,8 +33,8 @@ internal fun EditorModePicker(state: EditorModeState) {
         stateDescription = state.unit?.label ?: "Normal"
     }) { Icon(Icons.Outlined.Tune,null) }
     if (state.choose) com.naeemhashmi.pdfeditor.ui.common.ActionDialog("Editing mode", { state.choose = false }) {
-        TextButton(onClick = { state.unit = null; state.choose = false },modifier = Modifier.semantics { selected = state.unit == null }) { Text("Normal") }
-        CopyUnit.entries.forEach { mode -> TextButton(onClick = { state.unit = mode; state.choose = false },modifier = Modifier.semantics { selected = state.unit == mode }) { Text(mode.label) } }
+        com.naeemhashmi.pdfeditor.ui.common.MenuAction(label = "Normal", onClick = { state.unit = null; state.choose = false },modifier = Modifier.semantics { selected = state.unit == null; role = androidx.compose.ui.semantics.Role.RadioButton },icon = if (state.unit == null) Icons.Outlined.Check else Icons.Outlined.Edit)
+        CopyUnit.entries.forEach { mode -> com.naeemhashmi.pdfeditor.ui.common.MenuAction(label = mode.label, onClick = { state.unit = mode; state.choose = false },modifier = Modifier.semantics { selected = state.unit == mode; role = androidx.compose.ui.semantics.Role.RadioButton },icon = if (state.unit == mode) Icons.Outlined.Check else Icons.Outlined.TextFields) }
     }
 }
 

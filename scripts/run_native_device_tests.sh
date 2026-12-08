@@ -14,8 +14,8 @@ result=0
 mkdir -p app/build/native-screenshots
 if adb pull /sdcard/Download/PagewellVisual app/build/native-screenshots; then
   count=$(find app/build/native-screenshots -type f -name '*.png' | wc -l)
-  if [[ "$result" == 0 && "$count" -lt 8 ]]; then
-    echo "Native tests passed but expected 8 screen captures; found $count" >&2
+  if [[ "$result" == 0 && "$count" -lt 16 ]]; then
+    echo "Native tests passed but expected 16 screen captures; found $count" >&2
     exit 1
   fi
   if [[ "$result" == 0 ]]; then

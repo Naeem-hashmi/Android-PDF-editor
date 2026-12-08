@@ -208,3 +208,9 @@ private fun <T> openReleaseFile(address: String, method: String = "GET", read: (
     }
     error("The release server redirected too many times.")
 }
+
+internal fun DownloadProgress.compactAmount(): String = if (totalBytes != null) "${String.format(java.util.Locale.US,"%.1f",downloadedBytes / 1_000_000.0)} / ${updateMegabytes(totalBytes)}" else updateMegabytes(downloadedBytes)
+internal fun DownloadProgress.compactEta(): String = etaSeconds?.let { if (it < 60) "${it}s" else "${it / 60}m ${it % 60}s" } ?: "Estimating…"
+internal fun DownloadProgress.accessibleSummary(): String = "${updateMegabytes(downloadedBytes)} downloaded" +
+    (totalBytes?.let { " of ${updateMegabytes(it)}" } ?: "") + (remainingBytes?.let { ", ${updateMegabytes(it)} remaining" } ?: "") +
+    (etaSeconds?.let { ", about ${it / 60} minutes ${it % 60} seconds remaining" } ?: ", estimating time remaining")

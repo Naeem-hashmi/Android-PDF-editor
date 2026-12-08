@@ -34,6 +34,7 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.material.icons.Icons
@@ -51,14 +52,15 @@ import androidx.compose.material.icons.outlined.Save
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.Icon
-import androidx.compose.material3.IconButton
+import com.naeemhashmi.pdfeditor.ui.common.MenuIconButton as IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
+import com.naeemhashmi.pdfeditor.ui.common.MenuTextButton as TextButton
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.SegmentedButton
 import androidx.compose.material3.SegmentedButtonDefaults
 import androidx.compose.material3.SingleChoiceSegmentedButtonRow
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -78,6 +80,7 @@ import androidx.compose.ui.semantics.collectionItemInfo
 import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.liveRegion
 import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.unit.sp
 import androidx.compose.ui.unit.dp
 import com.naeemhashmi.pdfeditor.core.document.DocumentBlock
 import com.naeemhashmi.pdfeditor.core.document.DocumentFormat
@@ -144,6 +147,7 @@ internal fun DocumentViewerScreen(
     var editing by remember(file) { mutableStateOf(false) }
     var findRequest by remember(file) { mutableIntStateOf(0) }
     var sectionsRequest by remember(file) { mutableIntStateOf(0) }
+    var documentFontSize by rememberSaveable(file.uri.toString()) { androidx.compose.runtime.mutableFloatStateOf(18f) }
     var showPrintPreview by remember(file) { mutableStateOf(false) }
     var showCodePreview by remember(file) { mutableStateOf(false) }
     var activeSlide by remember(file) { mutableIntStateOf(0) }
@@ -292,21 +296,23 @@ internal fun DocumentViewerScreen(
     }
 
     if (showViewModes) com.naeemhashmi.pdfeditor.ui.common.ActionDialog("Document view", { showViewModes = false }) {
-        TextButton(onClick = { editing = false; showViewModes = false }) { Text("Text view") }
-        TextButton(onClick = { documentSettings.setReadingMode(if (documentSettings.readingMode.value == ReadingMode.FULL_PAGE) ReadingMode.PARAGRAPHS else ReadingMode.FULL_PAGE) }) { Text("Reading mode: ${preferredReading.label}") }
+        com.naeemhashmi.pdfeditor.ui.common.MenuAction(label = "Text view", onClick = { editing = false; showViewModes = false })
+        com.naeemhashmi.pdfeditor.ui.common.MenuSwitch(label = "Read whole page at once",checked = preferredReading == ReadingMode.FULL_PAGE, onClick = { documentSettings.setReadingMode(if (documentSettings.readingMode.value == ReadingMode.FULL_PAGE) ReadingMode.PARAGRAPHS else ReadingMode.FULL_PAGE) })
         if (format in setOf(DocumentFormat.HTML, DocumentFormat.CSS, DocumentFormat.JAVASCRIPT))
-            TextButton(onClick = { showCodePreview = true; showViewModes = false }) { Text(if (format == DocumentFormat.JAVASCRIPT) "Run JavaScript" else "Web view") }
+            com.naeemhashmi.pdfeditor.ui.common.MenuAction(label = if (format == DocumentFormat.JAVASCRIPT) "Run JavaScript" else "Web view", onClick = { showCodePreview = true; showViewModes = false })
+        com.naeemhashmi.pdfeditor.ui.components.FontStepper(documentFontSize) { documentFontSize = it }
     }
 
     if (more) com.naeemhashmi.pdfeditor.ui.common.ActionDialog("Document options", onClose = { more = false }) {
-        TextButton(onClick = { more = false; if (format.isOffice) showOfficeEditor = true else editing = true }, enabled = if (format.isOffice) content != null else editable) { Text("Edit file") }
-        if (editing) TextButton(onClick = { more = false; editing = false }) { Text("Read document") }
-        if (!editing) TextButton(onClick = { more = false; showViewModes = true }) { Text("Reading options") }
-        if (format.isOffice) TextButton(onClick = { more = false; showPrintPreview = true }) { Text("Print preview") }
-        if (content?.any { it.role == DocumentRole.HEADING } == true) TextButton(onClick = { more = false; sectionsRequest++ }) { Text("Go to section") }
-        TextButton(onClick = { more = false; showCopy = true }, enabled = content != null) { Text("Select and copy text") }
-        TextButton(onClick = { more = false; if (hasChanges) message = "Save changes or save and open a copy before sharing this file." else com.naeemhashmi.pdfeditor.ui.common.shareFiles(context, listOf(file.uri), listOf(file.mime)) }) { Text("Share file") }
-        TextButton(onClick = { more = false; savePicker.launch(file.name) }, enabled = content != null && !saving) { Text("Save as") }
+        com.naeemhashmi.pdfeditor.ui.common.MenuAction(label = "Edit file", onClick = { more = false; if (format.isOffice) showOfficeEditor = true else editing = true }, enabled = if (format.isOffice) content != null else editable)
+        if (editing) com.naeemhashmi.pdfeditor.ui.common.MenuAction(label = "Read document", onClick = { more = false; editing = false })
+        if (!editing) com.naeemhashmi.pdfeditor.ui.common.MenuAction(label = "Reading options", onClick = { more = false; showViewModes = true })
+        if (format in setOf(DocumentFormat.HTML,DocumentFormat.CSS,DocumentFormat.JAVASCRIPT)) com.naeemhashmi.pdfeditor.ui.common.MenuAction(label = if (format == DocumentFormat.JAVASCRIPT) "Run JavaScript" else "Web view",onClick = { more = false; showCodePreview = true })
+        if (format.isOffice) com.naeemhashmi.pdfeditor.ui.common.MenuAction(label = "Print preview", onClick = { more = false; showPrintPreview = true })
+        if (content?.any { it.role == DocumentRole.HEADING } == true) com.naeemhashmi.pdfeditor.ui.common.MenuAction(label = "Go to section", onClick = { more = false; sectionsRequest++ })
+        com.naeemhashmi.pdfeditor.ui.common.MenuAction(label = "Select and copy text", onClick = { more = false; showCopy = true }, enabled = content != null)
+        com.naeemhashmi.pdfeditor.ui.common.MenuAction(label = "Share file", onClick = { more = false; if (hasChanges) message = "Save changes or save and open a copy before sharing this file." else com.naeemhashmi.pdfeditor.ui.common.shareFiles(context, listOf(file.uri), listOf(file.mime)) })
+        com.naeemhashmi.pdfeditor.ui.common.MenuAction(label = "Save as", onClick = { more = false; savePicker.launch(file.name) }, enabled = content != null && !saving)
     }
 
     // Read loading state in the screen scope so header and body update together.
@@ -347,11 +353,10 @@ internal fun DocumentViewerScreen(
                 Text(failure, Modifier.semantics { liveRegion = LiveRegionMode.Polite })
             }
             blocks == null -> Column(modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                CircularProgressIndicator()
-                Text("Opening ${format.label} document", Modifier.semantics { liveRegion = LiveRegionMode.Polite })
+                com.naeemhashmi.pdfeditor.ui.components.LoadingState("Opening ${format.label} document…")
             }
             blocks.isEmpty() -> Text("This document has no readable text.", modifier.padding(16.dp))
-            else -> DocumentContent(blocks, modifier, onLinkError = { message = "Couldn't open this link." }, showControls = false, findRequest = findRequest, sectionsRequest = sectionsRequest, format = format, onSlideChanged = { activeSlide = it })
+            else -> DocumentContent(blocks, modifier, onLinkError = { message = "Couldn't open this link." }, showControls = false, findRequest = findRequest, sectionsRequest = sectionsRequest, fontSize = documentFontSize, format = format, onSlideChanged = { activeSlide = it })
         }
     }
 }
@@ -366,7 +371,9 @@ internal fun DocumentContent(
     sectionsRequest: Int = 0,
     format: DocumentFormat = DocumentFormat.TEXT,
     onSlideChanged: (Int) -> Unit = {},
+    fontSize: Float = 18f,
 ) {
+    val bodyStyle = MaterialTheme.typography.bodyLarge.copy(fontSize = fontSize.sp,lineHeight = (fontSize * 1.5f).sp)
     if (blocks.isEmpty()) {
         Text("No readable text", modifier)
         return
@@ -394,6 +401,11 @@ internal fun DocumentContent(
             announce("Slide ${it + 1} of ${slideStarts.size}")
         }
     }
+    val tables = remember(blocks) { blocks.filter { it.cell != null }.groupBy { it.cell!!.table } }
+    val visibleIndices = remember(blocks,tables) { blocks.indices.filter { index ->
+        val block = blocks[index]
+        (block.text.isNotBlank() || block.cell != null) && (block.cell == null || block.cell.row == 0 && block.cell.column == 0 || tables[block.cell.table].orEmpty().size > 256)
+    } }
     fun jumpToBlock(index: Int) {
         if (format == DocumentFormat.POWERPOINT) {
             val slide = slideStarts.indexOfLast { it <= index }.coerceAtLeast(0)
@@ -401,14 +413,13 @@ internal fun DocumentContent(
         } else {
             val cell = blocks.getOrNull(index)?.cell
             val target = if (cell == null) index else blocks.indexOfFirst { it.cell?.table == cell.table }.coerceAtLeast(0)
-            list.requestScrollToItem(if (mode == ReadingMode.FULL_PAGE) 0 else target)
+            list.requestScrollToItem(if (mode == ReadingMode.FULL_PAGE) 0 else visibleIndices.indexOf(target).coerceAtLeast(0))
         }
     }
     val wholeText = remember(blocks, mode) {
         if (mode == ReadingMode.FULL_PAGE && blocks.sumOf { it.text.length.toLong() } <= 64_000L)
             blocks.joinToString("\n\n") { it.text } else null
     }
-    val tables = remember(blocks) { blocks.filter { it.cell != null }.groupBy { it.cell!!.table } }
     val headings = remember(blocks) { blocks.withIndex().filter { it.value.role == DocumentRole.HEADING } }
     var showSections by remember { mutableStateOf(false) }
     var showFind by remember { mutableStateOf(false) }
@@ -429,7 +440,7 @@ internal fun DocumentContent(
         if (format == DocumentFormat.POWERPOINT) {
             HorizontalPager(slides, Modifier.weight(1f).fillMaxWidth()) { slide ->
                 val end = slideStarts.getOrNull(slide + 1) ?: blocks.size
-                DocumentContent(blocks.subList(slideStarts[slide], end), Modifier.fillMaxSize(), onLinkError, showControls = false)
+                DocumentContent(blocks.subList(slideStarts[slide], end), Modifier.fillMaxSize(), onLinkError, showControls = false,fontSize = fontSize)
             }
             ReaderPageNavigation(slides.currentPage, slideStarts.size, insets = WindowInsets(0), pageLabel = "Slide") { target ->
                 scope.launch { slides.animateScrollToPage(target) }
@@ -437,12 +448,13 @@ internal fun DocumentContent(
         } else LazyColumn(
             state = list,
             modifier = Modifier.weight(1f),
-            verticalArrangement = Arrangement.spacedBy(12.dp),
+            verticalArrangement = Arrangement.spacedBy(6.dp),
             contentPadding = androidx.compose.foundation.layout.PaddingValues(vertical = 12.dp),
         ) {
             if (wholeText != null) {
-                item { Text(wholeText, style = MaterialTheme.typography.bodyLarge) }
-            } else itemsIndexed(blocks, key = { index, _ -> index }) { _, block ->
+                item { Text(wholeText, style = bodyStyle) }
+            } else items(visibleIndices,key = { it }) { index ->
+                val block = blocks[index]
                 when (block.role) {
                     DocumentRole.HEADING -> Text(
                         block.text,
@@ -455,18 +467,18 @@ internal fun DocumentContent(
                     }) { Text("Link: ${block.text}") }
                     DocumentRole.BODY -> {
                         val cell = block.cell
-                        if (cell == null) Text(block.text, style = MaterialTheme.typography.bodyLarge)
+                        if (cell == null) Text(block.text, style = bodyStyle)
                         else if (tables[cell.table].orEmpty().size > 256) {
                             Text(block.text, Modifier.semantics {
                                 collectionItemInfo = CollectionItemInfo(cell.row, 1, cell.column, 1)
-                            }, style = MaterialTheme.typography.bodyLarge)
+                            }, style = bodyStyle)
                         } else if (cell.row == 0 && cell.column == 0) {
                             Column(Modifier.fillMaxWidth().semantics { collectionInfo = CollectionInfo(cell.rows, cell.columns) }) {
                                 tables[cell.table].orEmpty().forEach { entry ->
                                     val coordinate = entry.cell!!
                                     Text(entry.text, Modifier.fillMaxWidth().padding(vertical = 6.dp).semantics {
                                         collectionItemInfo = CollectionItemInfo(coordinate.row, 1, coordinate.column, 1)
-                                    }, style = MaterialTheme.typography.bodyLarge)
+                                    }, style = bodyStyle)
                                 }
                             }
                         }
@@ -495,10 +507,10 @@ internal fun DocumentContent(
         com.naeemhashmi.pdfeditor.ui.common.ActionDialog("Go to section", onClose = { showSections = false }) {
                 LazyColumn(Modifier.heightIn(max = 360.dp)) {
                     itemsIndexed(headings) { _, (position, block) ->
-                        TextButton(onClick = {
+                        com.naeemhashmi.pdfeditor.ui.common.MenuAction(label = block.text, onClick = {
                             showSections = false
                             jumpToBlock(position)
-                        }) { Text(block.text) }
+                        })
                     }
                 }
         }

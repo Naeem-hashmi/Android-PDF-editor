@@ -37,18 +37,32 @@ class AiOcrSettingsTest {
         compose.onNodeWithText("Refresh models").performClick()
         compose.waitUntil(5000) { compose.onAllNodesWithText("Find a model to test").fetchSemanticsNodes().isNotEmpty() }
         compose.onNodeWithText("Find a model to test").performClick()
+        compose.onNodeWithText("Not selected").performClick()
         compose.waitUntil(5000) { compose.onAllNodesWithText("Real returned model",substring=true).fetchSemanticsNodes().isNotEmpty() }
         assertEquals(1,calls)
         compose.onNodeWithText("Real returned model",substring=true).assertExists()
         compose.onNodeWithText("Real returned model",substring=true).performClick()
-        compose.onNodeWithContentDescription("Use AI OCR for new text extraction tasks").performScrollTo().performClick()
-        compose.onNodeWithText("Save OCR settings").performScrollTo().assertIsNotEnabled()
+        compose.onNodeWithContentDescription("Use AI OCR for new text extraction tasks").performScrollTo().assertIsNotEnabled()
         compose.onNodeWithText("Test OCR").performScrollTo().performClick()
-        compose.waitUntil(10000) { compose.onAllNodesWithText("Save settings to use it.",substring=true).fetchSemanticsNodes().isNotEmpty() }
+        compose.waitUntil(10000) { compose.onAllNodesWithText("OCR test passed.",substring=true).fetchSemanticsNodes().isNotEmpty() }
         assertEquals(2,calls)
-        compose.onNodeWithText("Save OCR settings").performScrollTo().assertIsEnabled().performClick()
+        compose.onNodeWithContentDescription("Use AI OCR for new text extraction tasks").performScrollTo().assertIsEnabled().performClick()
         compose.waitUntil(5000) { AiPreferences(compose.activity).activeConfig()?.model == "models/returned-model" }
         vault.remove(AiProvider.GEMINI)
         AiPreferences(compose.activity).disable()
     }
+    @Test fun changingProviderCannotLeaveAnInvisibleOldAiDefaultActive() {
+        val key = KeyGenerator.getInstance("AES").apply { init(256) }.generateKey()
+        val vault = ProviderKeyVault(compose.activity) { key }
+        vault.save(AiProvider.GEMINI,"test-key")
+        val preferences = AiPreferences(compose.activity)
+        preferences.save(AiOcrConfig(AiProvider.GEMINI,"models/original"),true)
+        compose.setContent { Column(Modifier.verticalScroll(rememberScrollState())) { AiOcrSettings(AiOcrClient { _,_,_,_ -> "{}" },vault) } }
+        compose.onNodeWithText("Gemini").performClick()
+        compose.onNodeWithText("OpenAI").performClick()
+        compose.waitUntil(5000) { preferences.activeConfig() == null }
+        compose.onNodeWithContentDescription("Use AI OCR for new text extraction tasks").performScrollTo().assertIsOff()
+        vault.remove(AiProvider.GEMINI);preferences.disable()
+    }
+
 }

@@ -21,6 +21,8 @@ class SettingsNavigationTest {
         compose.setContent { SettingsScreen(viewModel(), {}, {}) }
         compose.onNodeWithText("Accurate mode").assertDoesNotExist()
         compose.onNodeWithText("Text recognition (OCR)").performClick()
+        compose.onNodeWithText("Accurate mode").assertDoesNotExist()
+        compose.onNodeWithText("Offline OCR (Tesseract)").performClick()
         compose.onNodeWithText("Accurate mode").assertExists()
         compose.onNodeWithText("Auto capture").assertDoesNotExist()
         compose.onNodeWithContentDescription("Back to settings").performClick()
@@ -30,6 +32,6 @@ class SettingsNavigationTest {
             compose.onAllNodes(androidx.compose.ui.test.hasText("Update checks are available in the signed GitHub release.")).fetchSemanticsNodes().isNotEmpty()
         }
         compose.onNodeWithText("What's new").performClick()
-        compose.onNodeWithText("Close").performClick()
+        compose.onNodeWithContentDescription("Close menu").performClick()
     }
 }

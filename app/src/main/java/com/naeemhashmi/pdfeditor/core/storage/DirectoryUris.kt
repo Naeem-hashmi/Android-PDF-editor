@@ -3,6 +3,7 @@ package com.naeemhashmi.pdfeditor.core.storage
 import android.content.Context
 import android.net.Uri
 import android.os.Environment
+import android.provider.MediaStore
 import android.provider.DocumentsContract
 import java.io.File
 
@@ -33,4 +34,20 @@ internal fun isSharedStorageFolder(directory: File, sharedRoot: File): Boolean {
     val candidate = directory.canonicalPath
     val root = sharedRoot.canonicalPath
     return candidate == root || candidate.startsWith(root + File.separator)
+}
+
+/** Resolve only directories, never guess from a file name or widen another provider's grants. */
+internal fun directoryForOpening(context: Context,uri: Uri,mime: String): Uri? {
+    if (uri.scheme == "file") return File(uri.path.orEmpty()).takeIf { it.isDirectory }?.let(Uri::fromFile)
+    if (DeviceFiles.hasAllFilesAccess) {
+        val path = if (uri.authority == "${context.packageName}.files" && uri.pathSegments.firstOrNull() == "shared-documents")
+            File(Environment.getExternalStorageDirectory(),uri.pathSegments.drop(1).joinToString("/"))
+        else if (uri.authority == MediaStore.AUTHORITY) runCatching {
+            context.contentResolver.query(uri,arrayOf("_data"),null,null,null)?.use { if (it.moveToFirst()) it.getString(0)?.let(::File) else null }
+        }.getOrNull() else null
+        if (path != null && path.isDirectory && isSharedStorageFolder(path,Environment.getExternalStorageDirectory())) return Uri.fromFile(path)
+    }
+    if (isDirectoryMime(mime)) return folderForBrowsing(uri)
+    if (android.provider.DocumentsContract.isTreeUri(uri) && !uri.pathSegments.contains("document")) return folderForBrowsing(uri)
+    return runCatching { androidx.documentfile.provider.DocumentFile.fromSingleUri(context,uri)?.takeIf { it.isDirectory }?.let { folderForBrowsing(it.uri) } }.getOrNull()
 }

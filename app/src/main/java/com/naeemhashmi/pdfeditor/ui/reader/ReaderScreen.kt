@@ -6,7 +6,7 @@ import androidx.compose.ui.platform.LocalView
 import com.naeemhashmi.pdfeditor.ui.common.rememberPageChangeSound
 import com.naeemhashmi.pdfeditor.ui.components.rememberAnnouncer
 import androidx.compose.material3.AlertDialog
-import androidx.compose.material3.TextButton
+import com.naeemhashmi.pdfeditor.ui.common.MenuTextButton as TextButton
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.WindowInsetsSides
@@ -22,6 +22,7 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.text.selection.SelectionContainer
 import androidx.compose.foundation.verticalScroll
+import androidx.compose.material.icons.outlined.ErrorOutline
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.KeyboardArrowLeft
 import androidx.compose.material.icons.automirrored.filled.KeyboardArrowRight
@@ -39,7 +40,7 @@ import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.FilledTonalButton
 import androidx.compose.material3.Icon
-import androidx.compose.material3.IconButton
+import com.naeemhashmi.pdfeditor.ui.common.MenuIconButton as IconButton
 import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedTextField
@@ -231,11 +232,11 @@ fun ReaderScreen(app: AppViewModel, taskId: String, onBack: () -> Unit) {
         onPick = { showFind = false; go(it) },
     )
     if (shareMenu) ActionDialog("Share text", onClose = { shareMenu = false }) {
-        DropdownMenuItem(text = { Text("Share this page") }, enabled = page != null, onClick = {
+        DropdownMenuItem(text = { Text("Share this page") }, leadingIcon = { Icon(com.naeemhashmi.pdfeditor.ui.common.menuIcon("Share this page"),null) }, enabled = page != null, onClick = {
             shareMenu = false
             shareText(context, pageText(), "Page ${index + 1}")
         })
-        DropdownMenuItem(text = { Text("Share all ready pages") }, onClick = {
+        DropdownMenuItem(text = { Text("Share all ready pages") }, leadingIcon = { Icon(com.naeemhashmi.pdfeditor.ui.common.menuIcon("Share all ready pages"),null) }, onClick = {
             shareMenu = false
             commitEdit()
             scope.launch {
@@ -245,16 +246,15 @@ fun ReaderScreen(app: AppViewModel, taskId: String, onBack: () -> Unit) {
         })
     }
     if (saveMenu) ActionDialog("Save as", onClose = { saveMenu = false }) {
-        DropdownMenuItem(text = { Text("Text (.txt)") }, onClick = { saveMenu = false; save(TextFormat.TXT) })
-        DropdownMenuItem(text = { Text("Word (.docx)") }, onClick = { saveMenu = false; save(TextFormat.DOCX) })
-        DropdownMenuItem(text = { Text("Markdown (.md)") }, onClick = { saveMenu = false; save(TextFormat.MD) })
+        DropdownMenuItem(text = { Text("Text (.txt)") }, leadingIcon = { Icon(com.naeemhashmi.pdfeditor.ui.common.menuIcon("Text (.txt)"),null) }, onClick = { saveMenu = false; save(TextFormat.TXT) })
+        DropdownMenuItem(text = { Text("Word (.docx)") }, leadingIcon = { Icon(com.naeemhashmi.pdfeditor.ui.common.menuIcon("Word (.docx)"),null) }, onClick = { saveMenu = false; save(TextFormat.DOCX) })
+        DropdownMenuItem(text = { Text("Markdown (.md)") }, leadingIcon = { Icon(com.naeemhashmi.pdfeditor.ui.common.menuIcon("Markdown (.md)"),null) }, onClick = { saveMenu = false; save(TextFormat.MD) })
     }
 
     if (viewMenu) ActionDialog("Reader view", onClose = { viewMenu = false }) {
         if (!editing) {
-            TextButton(onClick = { app.settings.setReadingMode(if (readingMode == ReadingMode.FULL_PAGE) ReadingMode.PARAGRAPHS else ReadingMode.FULL_PAGE) }) { Text("Reading mode: ${readingMode.label}") }
-            TextButton(onClick = { fontSize = (fontSize - 2).coerceAtLeast(12f); announce("Text size ${fontSize.toInt()}") }) { Text("Smaller text") }
-            TextButton(onClick = { fontSize = (fontSize + 2).coerceAtMost(36f); announce("Text size ${fontSize.toInt()}") }) { Text("Larger text") }
+            com.naeemhashmi.pdfeditor.ui.common.MenuSwitch(label = "Read whole page at once",checked = readingMode == ReadingMode.FULL_PAGE, onClick = { app.settings.setReadingMode(if (readingMode == ReadingMode.FULL_PAGE) ReadingMode.PARAGRAPHS else ReadingMode.FULL_PAGE) })
+            com.naeemhashmi.pdfeditor.ui.components.FontStepper(fontSize) { fontSize = it }
         }
     }
     fun taskAction(action: () -> Unit) {
@@ -268,17 +268,21 @@ fun ReaderScreen(app: AppViewModel, taskId: String, onBack: () -> Unit) {
         if ((task?.spec as? com.naeemhashmi.pdfeditor.core.tasks.ExtractTextSpec)?.ai != null) app.tasks.retryAiPage(taskId,index)
         else app.tasks.retry(taskId)
     }
+    var pageResults by remember { mutableStateOf(false) }
+    if (pageResults && task != null) com.naeemhashmi.pdfeditor.ui.tasks.AiPageResults(app,task,anchorToTrigger = false) { pageResults = false }
     if (moreMenu) ActionDialog("Reader options", onClose = { moreMenu = false }) {
-        TextButton(onClick = { moreMenu = false; if (editing) { commitEdit(); editing = false } else { draft = pageText(); editing = true } }) { Text(if (editing) "Read document" else "Edit file") }
-        if (!editing) TextButton(onClick = { moreMenu = false; viewMenu = true }) { Text("Reading options") }
-        TextButton(onClick = { moreMenu = false; commitEdit(); showCopy = true }, enabled = ready > 0) { Text("Select and copy text") }
-        TextButton(onClick = { moreMenu = false; commitEdit(); shareMenu = true }, enabled = ready > 0) { Text("Share text") }
-        TextButton(onClick = { moreMenu = false; saveMenu = true }, enabled = ready > 0) { Text("Save as") }
+        com.naeemhashmi.pdfeditor.ui.common.MenuAction(label = if (editing) "Read document" else "Edit file", onClick = { moreMenu = false; if (editing) { commitEdit(); editing = false } else { draft = pageText(); editing = true } })
+        if (!editing) com.naeemhashmi.pdfeditor.ui.common.MenuAction(label = "Reading options", onClick = { moreMenu = false; viewMenu = true })
+        com.naeemhashmi.pdfeditor.ui.common.MenuAction(label = "Select and copy text", onClick = { moreMenu = false; commitEdit(); showCopy = true }, enabled = ready > 0)
+        com.naeemhashmi.pdfeditor.ui.common.MenuAction(label = "Share text", onClick = { moreMenu = false; commitEdit(); shareMenu = true }, enabled = ready > 0)
+        com.naeemhashmi.pdfeditor.ui.common.MenuAction(label = "Save as", onClick = { moreMenu = false; saveMenu = true }, enabled = ready > 0)
         if (task != null) {
-            if (running) TextButton(onClick = { taskAction { app.tasks.cancel(taskId) } }) { Text("Pause recognition") }
-            else if (task.status != com.naeemhashmi.pdfeditor.core.tasks.TaskStatus.DONE) TextButton(onClick = { taskAction { app.tasks.retry(taskId) }; moreMenu = false }) { Text("Resume unfinished pages") }
+            if (running) com.naeemhashmi.pdfeditor.ui.common.MenuAction(label = "Pause recognition", onClick = { taskAction { app.tasks.cancel(taskId) } })
+            else if (task.status != com.naeemhashmi.pdfeditor.core.tasks.TaskStatus.DONE) com.naeemhashmi.pdfeditor.ui.common.MenuAction(label = "Resume unfinished pages", onClick = { taskAction { app.tasks.retry(taskId) }; moreMenu = false })
             if ((task.spec as? com.naeemhashmi.pdfeditor.core.tasks.ExtractTextSpec)?.ai != null)
-                com.naeemhashmi.pdfeditor.ui.tasks.AiTaskPages(app,task,{},showReadAction = false)
+                com.naeemhashmi.pdfeditor.ui.common.MenuAction("Page results and retry",{ moreMenu = false; pageResults = true })
+            if ((task.spec as? com.naeemhashmi.pdfeditor.core.tasks.ExtractTextSpec)?.ai != null && !running && task.status != com.naeemhashmi.pdfeditor.core.tasks.TaskStatus.DONE)
+                com.naeemhashmi.pdfeditor.ui.common.MenuAction("Resume using current AI settings",{ moreMenu = false; taskAction { app.tasks.resumeAiWithCurrentSettings(taskId) } })
         }
     }
     ToolScaffold(
@@ -331,13 +335,20 @@ fun ReaderScreen(app: AppViewModel, taskId: String, onBack: () -> Unit) {
             if (running) {
                 val p = task?.progress
                 if (p != null) LinearProgressIndicator(progress = { p }, modifier = Modifier.fillMaxWidth()) else LinearProgressIndicator(Modifier.fillMaxWidth())
-                Text("$ready / ${total.coerceAtLeast(ready)} pages ready", style = MaterialTheme.typography.bodySmall, modifier = Modifier.padding(vertical = 4.dp))
+                Text("$ready / ${total.coerceAtLeast(ready)} saved" + (task?.message?.takeIf { it.startsWith("Recognizing pages") || it.startsWith("Fitting page") }?.let { " · $it" } ?: ""), style = MaterialTheme.typography.bodySmall, modifier = Modifier.padding(vertical = 4.dp))
             }
-            if (page == null) (savedPageError ?: task?.error)?.let { Text("Last error: $it", color = MaterialTheme.colorScheme.error, modifier = Modifier.semantics { liveRegion = androidx.compose.ui.semantics.LiveRegionMode.Polite }) }
+            if (page == null) (savedPageError ?: task?.error)?.let { failure ->
+                androidx.compose.material3.Surface(color = MaterialTheme.colorScheme.errorContainer,shape = MaterialTheme.shapes.medium) {
+                    Row(Modifier.fillMaxWidth().padding(12.dp),horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                        Icon(androidx.compose.material.icons.Icons.Outlined.ErrorOutline,null)
+                        Text("Last error: $failure",style = MaterialTheme.typography.bodyMedium,modifier = Modifier.weight(1f).semantics { liveRegion = androidx.compose.ui.semantics.LiveRegionMode.Polite })
+                    }
+                }
+            }
             if (page == null) {
                 Column(Modifier.fillMaxWidth().padding(32.dp), horizontalAlignment = Alignment.CenterHorizontally) {
                     if (running) {
-                        if (savedPageError == null) { CircularProgressIndicator(); Text("Page ${index + 1} is still being processed…", Modifier.padding(top = 12.dp)) }
+                        if (savedPageError == null) com.naeemhashmi.pdfeditor.ui.components.LoadingState("Recognizing page ${index + 1}…")
                         else {
                             Text("Recognition is running. Pause to retry this page.")
                             TextButton(onClick = { taskAction { app.tasks.cancel(taskId) } }) { Text("Pause recognition") }

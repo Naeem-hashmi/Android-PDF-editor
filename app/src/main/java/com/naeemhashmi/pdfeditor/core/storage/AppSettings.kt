@@ -35,6 +35,13 @@ class AppSettings(context: Context) {
     internal val editingUnit = _editingUnit.asStateFlow()
     internal fun setEditingUnit(unit: com.naeemhashmi.pdfeditor.core.text.CopyUnit?) { _editingUnit.value = unit; prefs.edit { putString("editing_unit", unit?.name) } }
 
+    private val _pdfSinglePage = MutableStateFlow(prefs.getBoolean("pdf_single_page",false))
+    val pdfSinglePage = _pdfSinglePage.asStateFlow()
+    fun setPdfSinglePage(value: Boolean) { _pdfSinglePage.value = value; prefs.edit { putBoolean("pdf_single_page",value) } }
+    private val _pdfInverted = MutableStateFlow(prefs.getBoolean("pdf_inverted",false))
+    val pdfInverted = _pdfInverted.asStateFlow()
+    fun setPdfInverted(value: Boolean) { _pdfInverted.value = value; prefs.edit { putBoolean("pdf_inverted",value) } }
+
     private val _pageSounds = MutableStateFlow(prefs.getBoolean("page_sounds", true))
     val pageSounds: StateFlow<Boolean> = _pageSounds.asStateFlow()
     fun setPageSounds(value: Boolean) { _pageSounds.value = value; prefs.edit { putBoolean("page_sounds", value) } }

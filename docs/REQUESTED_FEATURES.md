@@ -35,3 +35,7 @@ On Android 13–16, verify TalkBack focus order and modal dismissal, large-font 
 ## 0.19.0 refinement
 
 Reading headers now keep Find and More; editing mode, Save and Save as appear only while editing. Documents settings save opening/reading/editing defaults. OCR has one tool and direct reader routing with inline page errors/retry. AI setup defaults to key-specific OCR-tested models and requires a real sample-image test for new candidates. Open with opens supported files directly, with a concise multi-file chooser and explicit unsupported-file Close action. See MINIMAL_READER_PLAN.md and VALIDATION_0_19_0.md for scope, evidence and remaining real-device/account checks.
+
+## 0.20.0 compact workflows
+
+See COMPACT_UX_PLAN.md and VALIDATION_0_20_0.md. This batch replaces centered action menus with compact focusable popups and origin-positioned X/outside-close controls; adds semantic icons, full-width selectors, separate offline OCR settings, near-black surfaces and a new generated launcher mark. Tasks/files/page-result filters are directly reachable. OCR requests retain configured batch count and checkpointed resume without silent single-page fallback. Word print geometry and flow spacing, direct HTML web preview, accessible zoom without toolbar clutter, and compact visual update progress are covered. Exact Office fidelity and physical-device/account checks remain explicitly limited.

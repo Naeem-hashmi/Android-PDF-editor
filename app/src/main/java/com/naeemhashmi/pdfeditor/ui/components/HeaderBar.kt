@@ -6,6 +6,7 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
+import androidx.compose.material.icons.outlined.RadioButtonUnchecked
 import androidx.compose.material.icons.outlined.Check
 import androidx.compose.material.icons.outlined.Close
 import androidx.compose.material.icons.outlined.FilterList
@@ -17,7 +18,7 @@ import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
-import androidx.compose.material3.IconButton
+import com.naeemhashmi.pdfeditor.ui.common.MenuIconButton as IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextField
@@ -111,7 +112,7 @@ fun FilterMenuButton(groups: List<FilterGroup>, active: Boolean, description: St
                 group.options.forEach { option ->
                     DropdownMenuItem(
                         text = { Text(option.label) },
-                        leadingIcon = { if (option.selected) Icon(Icons.Outlined.Check, null) else Box(Modifier.padding(12.dp)) },
+                        leadingIcon = { if (option.selected) Icon(Icons.Outlined.Check, null) else Icon(Icons.Outlined.RadioButtonUnchecked,null) },
                         onClick = { option.onClick(); open = false },
                         modifier = Modifier.semantics { role = Role.RadioButton; selected = option.selected },
                     )

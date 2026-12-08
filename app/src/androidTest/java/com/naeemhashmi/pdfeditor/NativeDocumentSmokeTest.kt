@@ -45,19 +45,24 @@ class NativeDocumentSmokeTest {
         val app = context.applicationContext as PdfEditorApp
         val id = "visual-qa-fixture"
         app.tasks.repo.add(com.naeemhashmi.pdfeditor.core.tasks.TaskRecord(id,
-            com.naeemhashmi.pdfeditor.core.tasks.ExtractTextSpec("PDF_TO_TEXT","Sample OCR result","","AUTO","ENGLISH","READER","sample"),
-            com.naeemhashmi.pdfeditor.core.tasks.TaskStatus.DONE))
+            com.naeemhashmi.pdfeditor.core.tasks.ExtractTextSpec("PDF_TO_TEXT","Sample OCR result","","AUTO","ENGLISH","READER","sample",com.naeemhashmi.pdfeditor.core.ai.AiOcrConfig(com.naeemhashmi.pdfeditor.core.ai.AiProvider.GEMINI,"models/sample-fixture")),
+            com.naeemhashmi.pdfeditor.core.tasks.TaskStatus.FAILED,error = "Sample OCR failure"))
         com.naeemhashmi.pdfeditor.core.reader.ReaderStore(app.tasks.repo.dir(id)).save(
             com.naeemhashmi.pdfeditor.core.text.ExtractedPage(0,listOf(
                 com.naeemhashmi.pdfeditor.core.text.TextBlock.Heading("Sample heading",1),
                 com.naeemhashmi.pdfeditor.core.text.TextBlock.Paragraph("Sample document text for accessibility and layout verification.")),
-                com.naeemhashmi.pdfeditor.core.text.TextSource.OCR),1)
+                com.naeemhashmi.pdfeditor.core.text.TextSource.OCR),4)
+        val fixtureStore = com.naeemhashmi.pdfeditor.core.reader.ReaderStore(app.tasks.repo.dir(id))
+        fixtureStore.save(com.naeemhashmi.pdfeditor.core.text.ExtractedPage(1,emptyList(),com.naeemhashmi.pdfeditor.core.text.TextSource.EMPTY),4)
+        File(app.tasks.repo.dir(id),"ai-status").apply { mkdirs() }.let { File(it,"2.json").writeText("""{"page":2,"error":"Sample OCR failure"}""") }
         val model = com.naeemhashmi.pdfeditor.ui.AppViewModel(app)
         val surface = mutableStateOf("reader")
         compose.setContent {
             com.naeemhashmi.pdfeditor.ui.theme.PdfEditorTheme(dynamicColor = false) {
                 when (surface.value) {
                     "reader" -> com.naeemhashmi.pdfeditor.ui.reader.ReaderScreen(model,id) {}
+                    "tasks" -> com.naeemhashmi.pdfeditor.ui.tasks.TasksScreen(model,{})
+                    "files" -> com.naeemhashmi.pdfeditor.ui.files.FilesScreen(model,{}, { _,_ -> })
                     "settings" -> com.naeemhashmi.pdfeditor.ui.settings.SettingsScreen(model,{}, {})
                     else -> com.naeemhashmi.pdfeditor.ui.AppNavigation(model)
                 }
@@ -87,6 +92,43 @@ class NativeDocumentSmokeTest {
             compose.onNodeWithText("Sample heading").assertExists()
             compose.onNodeWithContentDescription("Editing mode").assertDoesNotExist()
             capture("01-reader")
+            val menuBounds = compose.onNodeWithContentDescription("Reader options").fetchSemanticsNode().boundsInRoot
+            compose.onNodeWithContentDescription("Reader options").performClick()
+            compose.onNodeWithContentDescription("Outside menu. Double tap to close").assertHasClickAction()
+            compose.onNodeWithContentDescription("Close menu").assertIsDisplayed()
+            val closeBounds = compose.onNodeWithContentDescription("Close menu").fetchSemanticsNode().boundsInRoot
+            assertEquals(menuBounds.center.x,closeBounds.center.x,8f)
+            assertEquals(menuBounds.center.y,closeBounds.center.y,8f)
+            capture("09-reader-menu")
+            val automation = InstrumentationRegistry.getInstrumentation().uiAutomation
+            compose.waitUntil(5000) { automation.rootInActiveWindow?.findAccessibilityNodeInfosByText("Edit file")?.isNotEmpty() == true }
+            assertTrue("Background content must not enter the active menu window",automation.rootInActiveWindow.findAccessibilityNodeInfosByText("Sample heading").isEmpty())
+            compose.onNodeWithText("Reading options").performClick()
+            compose.onNodeWithContentDescription("Smaller text").assertExists()
+            compose.onNodeWithContentDescription("Larger text").assertExists()
+            compose.onNodeWithContentDescription("Larger text").performClick()
+            compose.onNodeWithContentDescription("Larger text").assert(SemanticsMatcher.expectValue(androidx.compose.ui.semantics.SemanticsProperties.StateDescription,"Text size 20"))
+            capture("10-reader-controls")
+            compose.onNodeWithContentDescription("Close menu").performClick()
+            compose.onNodeWithContentDescription("Reader options").performClick()
+            compose.onNodeWithText("Page results and retry").performClick()
+            compose.onNodeWithText("Saved").assertExists()
+            compose.onNodeWithText("Pending").assertExists()
+            compose.onNodeWithText("No text").assertExists()
+            capture("13-page-results")
+            compose.onNodeWithText("Failed").performClick()
+            compose.onNodeWithText("Page 3: Failed").assertExists()
+            compose.onNodeWithText("Page 1: Saved").assertDoesNotExist()
+            capture("14-failed-pages")
+            compose.onNodeWithContentDescription("Close menu").performClick()
+            compose.onNodeWithText("Next").performClick()
+            compose.onNodeWithText("Next").performClick()
+            compose.waitUntil(5000) { compose.onAllNodesWithText("Retry page 3").fetchSemanticsNodes().isNotEmpty() }
+            compose.onNodeWithText("Retry page 3").assertIsEnabled()
+            capture("15-page-retry")
+            compose.onNodeWithText("Previous").performClick()
+            compose.onNodeWithText("Previous").performClick()
+            compose.waitUntil(5000) { compose.onAllNodesWithText("Sample heading").fetchSemanticsNodes().isNotEmpty() }
             compose.onNodeWithContentDescription("Reader options").performClick()
             compose.onNodeWithText("Edit file").performClick()
             compose.onNodeWithContentDescription("Editing mode").assertExists()
@@ -96,6 +138,10 @@ class NativeDocumentSmokeTest {
             val titleBounds = compose.onNodeWithText("Sample OCR result").fetchSemanticsNode().boundsInRoot
             assertTrue("Editor title must retain visible bounds",titleBounds.width > 0 && titleBounds.height > 0)
             capture("02-editor")
+            compose.onNodeWithContentDescription("Editing mode").performClick()
+            compose.onNodeWithText("Normal").assertIsSelected()
+            capture("16-editing-modes")
+            compose.onNodeWithContentDescription("Close menu").performClick()
             compose.runOnIdle { surface.value = "settings" }
             capture("03-settings")
             compose.onNodeWithText("Documents").performClick()
@@ -116,12 +162,77 @@ class NativeDocumentSmokeTest {
             val secondFile = File(context.cacheDir,"second-file.txt").apply { writeText("Second incoming document") }
             compose.runOnIdle { model.receive(com.naeemhashmi.pdfeditor.ui.IncomingFiles(listOf(Uri.fromFile(incomingFile),Uri.fromFile(secondFile)),com.naeemhashmi.pdfeditor.ui.FileKind.OFFICE,listOf(incomingFile.name,secondFile.name),listOf("text/plain","text/plain"))) }
             compose.onNodeWithText("Choose a file").assertExists()
-            compose.onNodeWithText("Close").assertExists()
+            compose.onNodeWithContentDescription("Close menu").assertExists()
             capture("08-open-with-files")
             compose.onNodeWithText(secondFile.name).performClick()
             compose.waitUntil(10000) { compose.onAllNodesWithText("Second incoming document").fetchSemanticsNodes().isNotEmpty() }
             compose.onNodeWithText("Choose a file").assertDoesNotExist()
+            compose.runOnIdle { surface.value = "tasks" }
+            compose.onNodeWithText("Running").assertExists()
+            compose.onNodeWithText("Completed").assertExists()
+            capture("11-task-tabs")
+            compose.runOnIdle { surface.value = "files" }
+            capture("12-file-tabs")
         } finally { app.tasks.repo.remove(id) }
+    }
+
+    @Test fun nativeRecentFolderWithGenericMimeOpensInsidePagewell() {
+        val instrumentation = InstrumentationRegistry.getInstrumentation()
+        fun shell(command: String) { android.os.ParcelFileDescriptor.AutoCloseInputStream(instrumentation.uiAutomation.executeShellCommand(command)).use { it.readBytes() } }
+        val app = context.applicationContext as PdfEditorApp
+        val folder = File(android.os.Environment.getExternalStoragePublicDirectory(android.os.Environment.DIRECTORY_DOWNLOADS),"Pagewell-folder-fixture")
+        var cleanupUri: Uri? = null
+        try {
+            shell("appops set ${context.packageName} MANAGE_EXTERNAL_STORAGE allow")
+            assertTrue(com.naeemhashmi.pdfeditor.core.storage.DeviceFiles.hasAllFilesAccess)
+            check(folder.mkdirs() || folder.isDirectory)
+            val child = File(folder,"inside-folder.txt").apply { writeText("Folder contents") }
+            val folderUri = androidx.core.content.FileProvider.getUriForFile(context,"${context.packageName}.files",folder)
+            cleanupUri = folderUri
+            app.recentFiles.add(folderUri,folder.name,"application/octet-stream",0)
+            val model = com.naeemhashmi.pdfeditor.ui.AppViewModel(app)
+            val externalOpens = mutableListOf<String>()
+            compose.setContent { com.naeemhashmi.pdfeditor.ui.theme.PdfEditorTheme { com.naeemhashmi.pdfeditor.ui.files.FilesScreen(model,{ externalOpens += it.name },{ _,_ -> }) } }
+            compose.onNodeWithText("Recent").performClick()
+            compose.waitUntil(10000) { compose.onAllNodesWithText(folder.name).fetchSemanticsNodes().isNotEmpty() }
+            compose.onNodeWithText(folder.name).performClick()
+            compose.waitUntil(10000) { compose.onAllNodesWithText(child.name).fetchSemanticsNodes().isNotEmpty() }
+            compose.onNodeWithText(child.name).assertExists()
+            assertTrue("A folder must not be sent to a document or external app opener",externalOpens.isEmpty())
+        } finally {
+            cleanupUri?.let { app.recentFiles.remove(it.toString()) };folder.deleteRecursively()
+            shell("appops set ${context.packageName} MANAGE_EXTERNAL_STORAGE default")
+        }
+    }
+
+    @Test fun nativeCloudOcrUsesContinuousTenPageRequests() = runBlocking<Unit> {
+        val input = File.createTempFile("native-batch-",".pdf",context.cacheDir)
+        val directory = File(context.cacheDir,"native-batch-results").apply { deleteRecursively(); mkdirs() }
+        try {
+            val pdf = PdfDocument()
+            try {
+                repeat(25) { index ->
+                    val page = pdf.startPage(PdfDocument.PageInfo.Builder(300,400,index+1).create())
+                    page.canvas.drawColor(Color.WHITE)
+                    page.canvas.drawText("Page ${index+1}",20f,50f,Paint().apply { color = Color.BLACK; textSize = 20f })
+                    pdf.finishPage(page)
+                }
+                input.outputStream().use { pdf.writeTo(it) }
+            } finally { pdf.close() }
+            val requests = mutableListOf<List<Int>>()
+            val client = com.naeemhashmi.pdfeditor.core.ai.AiOcrClient { _,_,_,body ->
+                val content = org.json.JSONObject(body!!).getJSONArray("messages").getJSONObject(0).getJSONArray("content")
+                val pages = (0 until content.length()).mapNotNull { index -> Regex("^Page (\\d+)$").matchEntire(content.getJSONObject(index).optString("text"))?.groupValues?.get(1)?.toInt() }
+                requests += pages
+                val result = org.json.JSONObject().put("pages",org.json.JSONArray().apply { pages.forEach { put(org.json.JSONObject().put("number",it).put("text","Sample page $it")) } })
+                org.json.JSONObject().put("choices",org.json.JSONArray().put(org.json.JSONObject().put("finish_reason","stop").put("message",org.json.JSONObject().put("content",result.toString())))).toString()
+            }
+            val runner = com.naeemhashmi.pdfeditor.core.ai.CloudOcrRunner(context,client) { "test-only-key" }
+            val result = runner.extract(input,directory,com.naeemhashmi.pdfeditor.core.ai.AiOcrConfig(com.naeemhashmi.pdfeditor.core.ai.AiProvider.OPENAI,"sample-test-model",10,1200),com.naeemhashmi.pdfeditor.core.ocr.OcrMode.ALWAYS) { _,_,_ -> }
+            assertEquals(listOf(10,10,5),requests.map { it.size })
+            assertEquals((1..25).toList(),requests.flatten())
+            assertEquals(25,result.pages.size)
+        } finally { input.delete(); directory.deleteRecursively() }
     }
 
     @Test fun nativePdfRenderingAndSinglePageNavigation() = runBlocking<Unit> {
@@ -149,9 +260,11 @@ class NativeDocumentSmokeTest {
                 } finally { bitmap.recycle() }
             }
             compose.setContent { ViewerScreen(Uri.fromFile(file), file.name, {}, { _, _ -> }, { _, _ -> }, { _, _ -> }) }
-            compose.waitUntil(20_000) { compose.onAllNodesWithContentDescription("Page view mode").fetchSemanticsNodes().isNotEmpty() }
+            compose.waitUntil(20_000) { compose.onAllNodesWithContentDescription("More options").fetchSemanticsNodes().isNotEmpty() }
             compose.onNodeWithContentDescription("Next page").assertDoesNotExist()
-            compose.onNodeWithContentDescription("Page view mode").performClick()
+            compose.onNodeWithContentDescription("More options").performClick()
+        compose.onNodeWithText("One page at a time").performClick()
+        compose.onNodeWithContentDescription("Close menu").performClick()
             compose.onNodeWithText("1 / 2").assertExists()
             compose.onNodeWithContentDescription("Next page").performClick()
             compose.onNodeWithText("2 / 2").assertExists()

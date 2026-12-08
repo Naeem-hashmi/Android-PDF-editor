@@ -211,7 +211,12 @@ internal fun FilesScreen(app: AppViewModel, onOpenDocument: (DocumentFile) -> Un
                     Source.RECENT -> recent.map { SavedFile(it.uri, it.name, it.mimeType, it.sizeBytes, "", it.openedMillis) }
                     Source.DEVICE -> DeviceFiles.listDocuments(context)
                     Source.FOLDER -> treeRoot?.let { DeviceFiles.listFolder(context, Uri.parse(it), folder?.let(Uri::parse)) }.orEmpty()
-                }
+                }.map { entry ->
+                    val directory = if (com.naeemhashmi.pdfeditor.core.storage.isDirectoryMime(entry.mimeType) || entry.name.substringAfterLast('.', "").isBlank() || Uri.parse(entry.uri).scheme == "file") kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) {
+                        com.naeemhashmi.pdfeditor.core.storage.directoryForOpening(context,Uri.parse(entry.uri),entry.mimeType)
+                    } else null
+                    if (directory == null) entry else entry.copy(uri = directory.toString(),mimeType = android.provider.DocumentsContract.Document.MIME_TYPE_DIR)
+                }.distinctBy { it.uri }
             } catch (cancelled: kotlinx.coroutines.CancellationException) {
                 throw cancelled
             } catch (_: Exception) {
@@ -257,17 +262,18 @@ internal fun FilesScreen(app: AppViewModel, onOpenDocument: (DocumentFile) -> Un
         val uri = Uri.parse(file.uri)
         scope.launch {
             val directory = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) {
-                com.naeemhashmi.pdfeditor.core.storage.isDirectoryMime(file.mimeType) ||
-                    runCatching { androidx.documentfile.provider.DocumentFile.fromSingleUri(context, uri)?.isDirectory == true }.getOrDefault(false)
+                com.naeemhashmi.pdfeditor.core.storage.directoryForOpening(context,uri,file.mimeType)
             }
-            if (directory) app.browseFolder(uri)
-            else onOpenDocument(DocumentFile(uri, file.name, file.mimeType))
+            if (directory != null) app.browseFolder(directory)
+            else if (com.naeemhashmi.pdfeditor.core.storage.isDirectoryMime(file.mimeType)) {
+                snackbar.showSnackbar("Folder access required. Choose this folder to continue.")
+                openFolder.launch(uri)
+            } else onOpenDocument(DocumentFile(uri,file.name,file.mimeType))
         }
     }
 
     val filtersActive = type != TypeFilter.ALL || folder != null || sort != SortOrder.NEWEST
     val groups = buildList {
-        add(FilterGroup("Show", Source.entries.map { s -> FilterOption(s.title, source == s) { source = s; folder = null; folderParents = emptyList(); if (s == Source.FOLDER && treeRoot == null) openFolder.launch(null) } }))
         add(FilterGroup("Type", TypeFilter.entries.map { t -> FilterOption(t.label, type == t) { type = t } }))
         if (source == Source.APP && folders.size > 1) add(FilterGroup("Folder", listOf(FilterOption("All folders", folder == null) { folder = null }) + folders.map { f -> FilterOption(f, folder == f) { folder = f } }))
         add(FilterGroup("Sort", SortOrder.entries.map { o -> FilterOption(o.label, sort == o) { sort = o } }))
@@ -315,6 +321,7 @@ internal fun FilesScreen(app: AppViewModel, onOpenDocument: (DocumentFile) -> Un
             contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = padding.calculateTopPadding(), bottom = padding.calculateBottomPadding() + 16.dp),
             verticalArrangement = Arrangement.spacedBy(8.dp),
         ) {
+            item { com.naeemhashmi.pdfeditor.ui.components.CompactTabs(Source.entries,source,{ source = it; folder = null; folderParents = emptyList(); if (it == Source.FOLDER && treeRoot == null) openFolder.launch(null) }) { it.title } }
             item {
                 // One line saying what is shown; the choices themselves live in the filter menu.
                 Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
@@ -344,9 +351,9 @@ internal fun FilesScreen(app: AppViewModel, onOpenDocument: (DocumentFile) -> Un
             if (source == Source.FOLDER && treeRoot == null) item {
                 PrimaryButton("Choose a folder", { openFolder.launch(null) })
             }
-            if (source == Source.FOLDER) items(files.filter { com.naeemhashmi.pdfeditor.core.storage.isDirectoryMime(it.mimeType) && (query.isBlank() || it.name.contains(query, true)) }.sortedBy { it.name.lowercase() }, key = { "directory:${it.uri}" }) { directory ->
+            items(files.filter { com.naeemhashmi.pdfeditor.core.storage.isDirectoryMime(it.mimeType) && (query.isBlank() || it.name.contains(query, true)) }.sortedBy { it.name.lowercase() }, key = { "directory:${it.uri}" }) { directory ->
                 ListItem(headlineContent = { Text(directory.name) }, leadingContent = { Icon(Icons.Outlined.Folder, null) }, modifier = Modifier.clickable(role = Role.Button, onClickLabel = "Open folder") {
-                    folderParents += folder; folder = directory.uri
+                    if (source == Source.FOLDER) { folderParents += folder; folder = directory.uri } else open(directory)
                 })
             }
             items(childFolders, key = { "folder:$it" }) { path ->
@@ -356,7 +363,7 @@ internal fun FilesScreen(app: AppViewModel, onOpenDocument: (DocumentFile) -> Un
                     modifier = Modifier.clickable(role = Role.Button, onClickLabel = "Open folder") { folder = path },
                 )
             }
-            if (!isLoading && currentError == null && childFolders.isEmpty() && shown.isEmpty() && !(source == Source.DEVICE && !storageAllowed)) item {
+            if (!isLoading && currentError == null && childFolders.isEmpty() && shown.isEmpty() && files.none { com.naeemhashmi.pdfeditor.core.storage.isDirectoryMime(it.mimeType) && (query.isBlank() || it.name.contains(query,true)) } && !(source == Source.DEVICE && !storageAllowed)) item {
                 Column(Modifier.fillMaxWidth().padding(32.dp), horizontalAlignment = Alignment.CenterHorizontally) {
                     Icon(Icons.Outlined.FolderOff, null, Modifier.size(56.dp), tint = MaterialTheme.colorScheme.primary)
                     Text(

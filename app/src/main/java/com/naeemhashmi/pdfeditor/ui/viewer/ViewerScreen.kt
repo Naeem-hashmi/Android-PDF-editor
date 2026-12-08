@@ -40,11 +40,15 @@ import androidx.compose.material.icons.outlined.ViewCarousel
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.snapshotFlow
 import kotlinx.coroutines.flow.distinctUntilChanged
+import androidx.compose.ui.semantics.customActions
+import androidx.compose.ui.semantics.CustomAccessibilityAction
 import androidx.compose.ui.semantics.stateDescription
 import androidx.compose.ui.platform.LocalView
 import com.naeemhashmi.pdfeditor.ui.common.rememberPageChangeSound
 import com.naeemhashmi.pdfeditor.ui.components.rememberAnnouncer
 import com.naeemhashmi.pdfeditor.ui.reader.ReaderPageNavigation
+import androidx.compose.material.icons.outlined.DocumentScanner
+import androidx.compose.material.icons.outlined.Build
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.outlined.MoreVert
 import com.naeemhashmi.pdfeditor.ui.common.AddPagesAction
@@ -56,13 +60,13 @@ import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.Icon
-import androidx.compose.material3.IconButton
+import com.naeemhashmi.pdfeditor.ui.common.MenuIconButton as IconButton
 import androidx.compose.material3.ListItem
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
+import com.naeemhashmi.pdfeditor.ui.common.MenuTextButton as TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.derivedStateOf
@@ -215,17 +219,23 @@ fun ViewerScreen(
     val announce = rememberAnnouncer()
     val playPageSound = rememberPageChangeSound()
     val listState = rememberLazyListState()
-    var singlePage by rememberSaveable(uri.toString()) { mutableStateOf(false) }
+    val pdfSettings = remember { (context.applicationContext as com.naeemhashmi.pdfeditor.PdfEditorApp).settings }
+    var singlePage by rememberSaveable(uri.toString()) { mutableStateOf(pdfSettings.pdfSinglePage.value) }
     val pager = rememberPagerState { vm.sizes.size }
     var menu by remember { mutableStateOf(false) }
     var showSearch by remember { mutableStateOf(false) }
     var goTo by remember { mutableStateOf(false) }
     var renaming by remember { mutableStateOf(false) }
     var tools by remember { mutableStateOf(false) }
-    var nightReading by rememberSaveable(uri.toString()) { mutableStateOf(false) }
+    var nightReading by rememberSaveable(uri.toString()) { mutableStateOf(pdfSettings.pdfInverted.value) }
     var scale by remember { mutableFloatStateOf(1f) }
     var offsetX by remember { mutableFloatStateOf(0f) }
     var offsetY by remember { mutableFloatStateOf(0f) }
+    fun zoomBy(delta: Float) {
+        scale = (scale + delta).coerceIn(1f,4f)
+        if (scale == 1f) { offsetX = 0f; offsetY = 0f }
+        announce("Zoom ${(scale * 100).toInt()} percent")
+    }
     val renderer = vm.renderer
 
     LaunchedEffect(pager, singlePage) {
@@ -248,33 +258,26 @@ fun ViewerScreen(
         onMessageShown = { vm.message = null },
         actions = {
             if (renderer != null) {
+                IconButton(onClick = { vm.workingFile?.let { onReadText(it,vm.name) } }) { Icon(Icons.Outlined.DocumentScanner,"Recognize text (OCR)") }
+                IconButton(onClick = { tools = true }) { Icon(Icons.Outlined.Build,"Use a tool…") }
                 IconButton(
-                    onClick = {
-                        singlePage = !singlePage
-                        scale = 1f; offsetX = 0f; offsetY = 0f
-                        scope.launch {
-                            if (singlePage) pager.scrollToPage(listState.firstVisibleItemIndex.coerceAtMost(vm.sizes.lastIndex))
-                            else listState.scrollToItem(pager.currentPage)
-                        }
-                    },
-                    modifier = Modifier.semantics { stateDescription = if (singlePage) "One page at a time" else "Continuous scroll" },
-                ) { Icon(Icons.Outlined.ViewCarousel, "Page view mode") }
-                IconButton(
-                    onClick = { nightReading = !nightReading },
+                    onClick = { nightReading = !nightReading; pdfSettings.setPdfInverted(nightReading) },
                     modifier = Modifier.semantics { stateDescription = if (nightReading) "On" else "Off" },
                 ) { Icon(Icons.Outlined.Contrast, "Invert page colors") }
-                IconButton(onClick = { showSearch = true }) { Icon(Icons.Outlined.Search, "Search in document") }
                 Box {
                     IconButton(onClick = { menu = true }) { Icon(Icons.Outlined.MoreVert, "More options") }
                     if (menu) ActionDialog("PDF options", onClose = { menu = false }) {
-                        DropdownMenuItem(text = { Text("Share") }, onClick = { menu = false; vm.uriValue?.let { shareFiles(context, listOf(it), listOf("application/pdf")) } })
-                        DropdownMenuItem(text = { Text("Zoom in") }, enabled = scale < 4f, onClick = { scale = (scale + 0.5f).coerceAtMost(4f) })
-                        DropdownMenuItem(text = { Text("Zoom out") }, enabled = scale > 1f, onClick = { scale = (scale - 0.5f).coerceAtLeast(1f); if (scale == 1f) { offsetX = 0f; offsetY = 0f } })
-                        DropdownMenuItem(text = { Text("Edit file") }, onClick = { menu = false; vm.workingFile?.let { onUseTool(Tool.ORGANIZE,it) } })
-                        DropdownMenuItem(text = { Text("Use a tool…") }, onClick = { menu = false; tools = true })
-                        DropdownMenuItem(text = { Text("Recognize text (OCR)") }, onClick = { menu = false; vm.workingFile?.let { onReadText(it, vm.name) } })
-                        if (!singlePage) DropdownMenuItem(text = { Text("Go to page…") }, onClick = { menu = false; goTo = true })
-                        DropdownMenuItem(text = { Text("Rename") }, onClick = { menu = false; renaming = true })
+                        com.naeemhashmi.pdfeditor.ui.common.MenuAction("Search in document",{ menu = false; showSearch = true })
+                        com.naeemhashmi.pdfeditor.ui.common.MenuSwitch("One page at a time",singlePage,{
+                            singlePage = !singlePage; pdfSettings.setPdfSinglePage(singlePage)
+                            scale = 1f; offsetX = 0f; offsetY = 0f
+                            scope.launch { if (singlePage) pager.scrollToPage(listState.firstVisibleItemIndex.coerceAtMost(vm.sizes.lastIndex)) else listState.scrollToItem(pager.currentPage) }
+                        })
+
+                        DropdownMenuItem(text = { Text("Share") }, leadingIcon = { Icon(com.naeemhashmi.pdfeditor.ui.common.menuIcon("Share"),null) }, onClick = { menu = false; vm.uriValue?.let { shareFiles(context, listOf(it), listOf("application/pdf")) } })
+                        DropdownMenuItem(text = { Text("Edit file") }, leadingIcon = { Icon(com.naeemhashmi.pdfeditor.ui.common.menuIcon("Edit file"),null) }, onClick = { menu = false; vm.workingFile?.let { onUseTool(Tool.ORGANIZE,it) } })
+                        if (!singlePage) DropdownMenuItem(text = { Text("Go to page…") }, leadingIcon = { Icon(com.naeemhashmi.pdfeditor.ui.common.menuIcon("Go to page…"),null) }, onClick = { menu = false; goTo = true })
+                        DropdownMenuItem(text = { Text("Rename") }, leadingIcon = { Icon(com.naeemhashmi.pdfeditor.ui.common.menuIcon("Rename"),null) }, onClick = { menu = false; renaming = true })
                     }
                 }
             }
@@ -326,7 +329,7 @@ fun ViewerScreen(
                         userScrollEnabled = scale == 1f,
                     ) { index ->
                         val (w, h) = vm.sizes[index]
-                        PageImage(renderer, index, w, h, (widthPx * 1.5f).toInt(), vm.sizes.size, nightReading, fitPage = true)
+                        PageImage(renderer, index, w, h, (widthPx * 1.5f).toInt(), vm.sizes.size, nightReading, fitPage = true,zoom = scale,onZoomIn = { zoomBy(0.5f) },onZoomOut = { zoomBy(-0.5f) },onResetZoom = { zoomBy(1f-scale) })
                     } else LazyColumn(
                         state = listState,
                         contentPadding = PaddingValues(12.dp),
@@ -361,7 +364,7 @@ fun ViewerScreen(
                             .graphicsLayer { scaleX = scale; scaleY = scale; translationX = offsetX; translationY = offsetY },
                     ) {
                         itemsIndexed(vm.sizes) { index, (w, h) ->
-                            PageImage(renderer, index, w, h, (widthPx * 1.5f).toInt(), vm.sizes.size, nightReading)
+                            PageImage(renderer, index, w, h, (widthPx * 1.5f).toInt(), vm.sizes.size, nightReading,zoom = scale,onZoomIn = { zoomBy(0.5f) },onZoomOut = { zoomBy(-0.5f) },onResetZoom = { zoomBy(1f-scale) })
                         }
                     }
                 }
@@ -441,7 +444,7 @@ fun ViewerScreen(
 }
 
 @Composable
-private fun PageImage(renderer: PdfPageRenderer, index: Int, w: Int, h: Int, targetWidthPx: Int, count: Int, inverted: Boolean = false, fitPage: Boolean = false) {
+private fun PageImage(renderer: PdfPageRenderer, index: Int, w: Int, h: Int, targetWidthPx: Int, count: Int, inverted: Boolean = false, fitPage: Boolean = false,zoom: Float = 1f,onZoomIn: () -> Unit = {},onZoomOut: () -> Unit = {},onResetZoom: () -> Unit = {}) {
     val bitmap by produceState<Bitmap?>(null, renderer, index) {
         val longest = if (h > w) targetWidthPx * h / w.coerceAtLeast(1) else targetWidthPx
         value = runCatching { renderer.renderFit(index, longest.coerceAtMost(4000)) }.getOrNull()
@@ -449,7 +452,7 @@ private fun PageImage(renderer: PdfPageRenderer, index: Int, w: Int, h: Int, tar
     Box(
         (if (fitPage) Modifier.fillMaxSize() else Modifier.fillMaxWidth().aspectRatio(w.toFloat() / h.coerceAtLeast(1)))
             .background(if (inverted) Color.Black else Color.White)
-            .semantics { contentDescription = "Page ${index + 1} of $count. To hear the words, use Recognize text in the menu." },
+            .semantics { contentDescription = "Page ${index + 1} of $count. To hear the words, use Recognize text (OCR)."; stateDescription = "Zoom ${(zoom * 100).toInt()} percent"; customActions = listOf(CustomAccessibilityAction("Zoom in") { onZoomIn(); true },CustomAccessibilityAction("Zoom out") { onZoomOut(); true },CustomAccessibilityAction("Reset zoom") { onResetZoom(); true }) },
         contentAlignment = Alignment.Center,
     ) {
         bitmap?.let { Image(it.asImageBitmap(), null, contentScale = if (fitPage) ContentScale.Fit else ContentScale.FillBounds, colorFilter = if (inverted) ColorFilter.colorMatrix(ColorMatrix(pageInversionMatrix())) else null, modifier = Modifier.fillMaxSize()) }

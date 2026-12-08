@@ -78,44 +78,45 @@ internal class CloudOcrRunner(private val context: Context, private val client: 
         }
         if (pending.isNotEmpty()) PdfPageRenderer(input).use { renderer ->
             var cursor = 0
-            var consecutiveInvalid = 0
             while (cursor < pending.size) {
                 job.ensureActive()
                 val images = mutableListOf<AiPageImage>()
                 var bytes = 0
-                while (cursor < pending.size && images.size < config.pagesPerRequest && bytes < 4 * 1024 * 1024) {
+                val end = minOf(cursor + config.pagesPerRequest, pending.size)
+                val imageBudget = (12 * 1024 * 1024) / (end - cursor)
+                while (cursor < end) {
                     val index = pending[cursor++]
-                    val bitmap = renderer.renderFit(index, config.imageEdge, true)
-                    val image = try {
-                        ByteArrayOutputStream().use { output -> check(bitmap.compress(Bitmap.CompressFormat.JPEG, 90, output)); output.toByteArray() }
-                    } finally { bitmap.recycle() }
-                    require(image.size <= 8 * 1024 * 1024) { "Page ${index + 1} is too large. Reduce the AI image resolution and retry." }
-                    images += AiPageImage(index + 1, image); bytes += image.size
+                    var edge = config.imageEdge
+                    var encoded: ByteArray? = null
+                    while (edge >= 800 && encoded == null) {
+                        job.ensureActive()
+                        val bitmap = renderer.renderFit(index, edge, true)
+                        try {
+                            for (quality in listOf(90,75,60)) {
+                                val candidate = ByteArrayOutputStream().use { output ->
+                                    check(bitmap.compress(Bitmap.CompressFormat.JPEG,quality,output)); output.toByteArray()
+                                }
+                                if (candidate.size <= imageBudget) { encoded = candidate; break }
+                            }
+                        } finally { bitmap.recycle() }
+                        edge = (edge * 0.75).toInt()
+                    }
+                    if (edge < (config.imageEdge * 0.75).toInt()) step(completed.size,total,"Fitting page ${index + 1} to the batch image limit")
+                    val image = requireNotNull(encoded) { "This ${config.pagesPerRequest}-page batch exceeds the image limit. Choose fewer pages per request or lower resolution, then resume. Saved pages are retained." }
+                    images += AiPageImage(index + 1,image)
+                    bytes += image.size
                 }
-                step(completed.size, total, "AI OCR: sending pages ${images.first().number}–${images.last().number} to ${config.provider.label}")
-                try { save(recognize(images)); consecutiveInvalid = 0 }
+                step(completed.size, total, "Recognizing pages ${images.first().number}–${images.last().number}")
+                try { save(recognize(images)) }
                 catch (cancelled: CancellationException) { throw cancelled }
                 catch (failure: Exception) {
                     if (failure is java.io.IOException && failure !is AiResponseException && failure !is AiApiException || failure is AiApiException && (failure.status in setOf(401, 403, 429) || failure.status >= 500)) {
                         images.forEach { status(it.number - 1, failure.message) }; throw failure
                     }
-                    if (images.size == 1) {
-                        status(images.single().number - 1, failure.message ?: "Invalid OCR response")
-                        consecutiveInvalid++
-                    }
-                    else for (page in images) {
-                        job.ensureActive()
-                        try { save(recognize(listOf(page))); consecutiveInvalid = 0 }
-                        catch (cancelled: CancellationException) { throw cancelled }
-                        catch (single: Exception) {
-                            status(page.number - 1, single.message ?: "Invalid OCR response")
-                            if (single is AiApiException || single is java.io.IOException && single !is AiResponseException) throw single
-                            consecutiveInvalid++
-                            check(consecutiveInvalid < 3) { "Three pages returned invalid OCR responses. Processing paused to avoid further charges. Check the model and resume; saved pages are retained." }
-                        }
-                    }
+                    images.forEach { status(it.number - 1, failure.message ?: "Invalid batch response") }
+                    throw AiResponseException("The ${images.size}-page batch was not accepted: ${failure.message ?: "invalid response"}. Saved pages are retained. Retry this batch or choose a smaller batch/model in Settings.")
                 }
-                check(consecutiveInvalid < 3) { "Three pages returned invalid OCR responses. Processing paused to avoid further charges. Check the model and resume; saved pages are retained." }
+
             }
         }
         File(directory, "ai-retry-pages.json").delete()

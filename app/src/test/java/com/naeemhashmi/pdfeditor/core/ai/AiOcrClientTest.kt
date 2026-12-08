@@ -25,7 +25,7 @@ class AiOcrClientTest {
         var calls = 0
         val client = AiOcrClient { provider, path, _, body ->
             calls++; assertEquals(AiProvider.OPENROUTER, provider); assertEquals("/models/user", path); assertNull(body)
-            """{"data":[{"id":"vision-id","name":"Vision","architecture":{"input_modalities":["text","image"]}},{"id":"text-id","architecture":{"input_modalities":["text"]}}]}"""
+            """{"data":[{"id":"vision-id","name":"Vision","architecture":{"input_modalities":["text","image"],"output_modalities":["text"]}},{"id":"text-id","architecture":{"input_modalities":["text"]}}]}"""
         }
         assertEquals(listOf(AiModel("vision-id", "Vision")), client.models(AiProvider.OPENROUTER,"example-key"))
         assertEquals(1,calls)

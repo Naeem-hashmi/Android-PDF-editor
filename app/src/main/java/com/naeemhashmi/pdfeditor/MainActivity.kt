@@ -6,7 +6,6 @@ import android.content.pm.PackageManager
 import android.net.Uri
 import android.os.Build
 import android.os.Bundle
-import android.provider.OpenableColumns
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
@@ -69,10 +68,10 @@ class MainActivity : ComponentActivity() {
         prefs.edit { putBoolean("asked_notifications", true) }
     }
 
-    /** Notification taps open a task; "Open with" / "Share" offer the file to a tool or the reader. */
+    /** Notification taps open a task; "Open with" / "Share" open the document directly. */
     private fun handleIntent(intent: Intent?) {
         intent ?: return
-        intent.getStringExtra(TaskManager.EXTRA_OPEN_TASK)?.let { appViewModel.requestOpenTask(it); return }
+        intent.getStringExtra(TaskManager.EXTRA_OPEN_TASK)?.let { appViewModel.receive(null); appViewModel.requestOpenTask(it); return }
         val uris: List<Uri> = when (intent.action) {
             Intent.ACTION_VIEW -> listOfNotNull(intent.data)
             Intent.ACTION_SEND -> listOfNotNull(IntentCompat.getParcelableExtra(intent, Intent.EXTRA_STREAM, Uri::class.java))
@@ -83,10 +82,7 @@ class MainActivity : ComponentActivity() {
             if (intent.action == Intent.ACTION_SEND) openSharedText(intent)
             return
         }
-        val names = uris.map { displayName(it) }
-        val type = intent.type?.takeIf { it != "*/*" } ?: contentResolver.getType(uris.first()) ?: OutputStore.guessMime(names.first())
-        uris.zip(names).forEach { (uri, name) -> appViewModel.recentFiles.add(uri, name, contentResolver.getType(uri) ?: OutputStore.guessMime(name), 0) }
-        appViewModel.receive(IncomingFiles(uris, FileKind.of(type, names.first()), names))
+        appViewModel.receiveUris(uris,intent.type)
     }
 
     private fun openSharedText(intent: Intent) {
@@ -107,9 +103,7 @@ class MainActivity : ComponentActivity() {
         }
     }
 
-    private fun displayName(uri: Uri): String = runCatching {
-        contentResolver.query(uri, arrayOf(OpenableColumns.DISPLAY_NAME), null, null, null)?.use { c -> if (c.moveToFirst()) c.getString(0) else null }
-    }.getOrNull() ?: uri.lastPathSegment ?: "Document"
+
 }
 
 internal data class SharedTextDocument(val content: String, val extension: String, val mime: String)

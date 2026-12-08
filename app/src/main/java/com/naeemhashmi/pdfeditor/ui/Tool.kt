@@ -70,7 +70,7 @@ enum class Tool(
     PPT_TO_PDF("PowerPoint to PDF", "Convert .pptx presentations", Icons.Outlined.Slideshow, ToolCategory.CONVERT_TO, ToolInput.OFFICE),
     EXCEL_TO_PDF("Excel to PDF", "Convert .xlsx spreadsheets", Icons.Outlined.TableChart, ToolCategory.CONVERT_TO, ToolInput.OFFICE),
 
-    PDF_TO_TEXT("Read & extract text", "Read page by page, fix OCR mistakes, copy or save as text, Word or Markdown", Icons.AutoMirrored.Outlined.TextSnippet, ToolCategory.CONVERT_FROM),
+    PDF_TO_TEXT("Recognize text (OCR)", "Recognize PDF text, read, edit, copy or export", Icons.AutoMirrored.Outlined.TextSnippet, ToolCategory.CONVERT_FROM),
     PDF_TO_WORD("PDF to Word", "Editable .docx. Reads scanned pages with OCR, English and Urdu", Icons.Outlined.Description, ToolCategory.CONVERT_FROM),
     PDF_TO_PPT("PDF to PowerPoint", "Slides with editable text, or exact page pictures", Icons.Outlined.Slideshow, ToolCategory.CONVERT_FROM),
     PDF_TO_EXCEL("PDF to Excel", "Rebuilds tables as spreadsheet cells", Icons.Outlined.GridOn, ToolCategory.CONVERT_FROM),
@@ -96,3 +96,6 @@ enum class Tool(
         val forPdf: List<Tool> get() = entries.filter { it.input == ToolInput.SINGLE_PDF || it.input == ToolInput.MULTIPLE_PDFS }
     }
 }
+
+/** Legacy OCR_PDF IDs remain routable, but discovery exposes one OCR workflow. */
+internal val discoverableTools: List<Tool> get() = Tool.entries.filter { it != Tool.OCR_PDF }

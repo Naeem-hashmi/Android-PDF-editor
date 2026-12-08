@@ -31,3 +31,7 @@ This file tracks the user's reading, editing, accessibility, update and file-man
 ## Physical-device release checks
 
 On Android 13–16, verify TalkBack focus order and modal dismissal, large-font controls, bottom gesture/three-button insets, PDF swipe versus zoom, page-cue preference, keyboard editing, cloud/local provider save failure, large mixed-language OCR, multi-file sharing, and update installation preserving settings/documents/history. Check the same cases with an actual signed old/new APK pair. This Cloud instance has no connected Android device or accelerated emulator, so those checks must not be reported as completed here.
+
+## 0.19.0 refinement
+
+Reading headers now keep Find and More; editing mode, Save and Save as appear only while editing. Documents settings save opening/reading/editing defaults. OCR has one tool and direct reader routing with inline page errors/retry. AI setup defaults to key-specific OCR-tested models and requires a real sample-image test for new candidates. Open with opens supported files directly, with a concise multi-file chooser and explicit unsupported-file Close action. See MINIMAL_READER_PLAN.md and VALIDATION_0_19_0.md for scope, evidence and remaining real-device/account checks.

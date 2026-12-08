@@ -19,7 +19,7 @@ import com.naeemhashmi.pdfeditor.ui.Tool
 fun ToolPickerDialog(title: String, tools: List<Tool>, onDismiss: () -> Unit, onPick: (Tool) -> Unit) {
     ActionDialog(title, onClose = onDismiss) {
         LazyColumn(Modifier.heightIn(max = 480.dp)) {
-            items(tools) { tool ->
+            items(tools.filter { it != Tool.OCR_PDF }) { tool ->
                 ListItem(
                     headlineContent = { Text(tool.title) },
                     supportingContent = { Text(tool.description) },

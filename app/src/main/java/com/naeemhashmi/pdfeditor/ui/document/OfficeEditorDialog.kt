@@ -18,6 +18,7 @@ import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.outlined.Close
+import androidx.compose.material.icons.outlined.SaveAlt
 import androidx.compose.material.icons.outlined.Save
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.CircularProgressIndicator
@@ -75,7 +76,7 @@ internal fun OfficeEditorDialog(
     val scope = rememberCoroutineScope()
     val temporary = remember(file) { File.createTempFile("office-edit-", ".zip", context.cacheDir) }
     var session by remember { mutableStateOf<OfficeEditSession?>(null) }
-    val editorMode = remember { EditorModeState() }
+    val editorMode = remember { EditorModeState((context.applicationContext as PdfEditorApp).settings.editingUnit.value) }
     val changes = remember { mutableStateMapOf<String, String>() }
     var message by remember { mutableStateOf<String?>(null) }
     var saving by remember { mutableStateOf(false) }
@@ -202,11 +203,11 @@ internal fun OfficeEditorDialog(
             Column(Modifier.fillMaxSize().windowInsetsPadding(WindowInsets.safeDrawing).imePadding()) {
                 Row(Modifier.fillMaxWidth(), verticalAlignment = androidx.compose.ui.Alignment.CenterVertically) {
                     IconButton(onClick = close, enabled = !saving) { Icon(Icons.Outlined.Close, "Close Office editor") }
-                    Text("Edit ${format.label}", Modifier.weight(1f), style = MaterialTheme.typography.titleLarge)
+                    Text(file.name, Modifier.weight(1f), style = MaterialTheme.typography.titleMedium, maxLines = 1, overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis)
                     EditorModePicker(editorMode)
-                    if (canSaveCurrent) TextButton(onClick = ::saveCurrent, enabled = loadedSession != null && !saving && changes.isNotEmpty()) { Text("Save") }
+                    IconButton(onClick = ::saveCurrent, enabled = canSaveCurrent && loadedSession != null && !saving && changes.isNotEmpty()) { Icon(Icons.Outlined.Save,"Save document") }
                     IconButton(onClick = { save.launch(file.name) }, enabled = loadedSession != null && !saving && changes.isNotEmpty()) {
-                        Icon(Icons.Outlined.Save, "Save a copy")
+                        Icon(Icons.Outlined.SaveAlt, "Save as")
                     }
                 }
                 if (format != DocumentFormat.EXCEL) Text(

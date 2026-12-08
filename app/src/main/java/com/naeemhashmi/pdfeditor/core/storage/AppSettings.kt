@@ -12,6 +12,8 @@ enum class ReadingMode(val label: String) {
     FULL_PAGE("Whole page"),
 }
 
+enum class DocumentOpeningMode(val label: String) { READ("Read"), EDIT("Edit") }
+
 enum class ThemeMode { SYSTEM, LIGHT, DARK }
 
 /** Small user preferences, observable from the UI. */
@@ -25,6 +27,13 @@ class AppSettings(context: Context) {
         _readingMode.value = mode
         prefs.edit { putString("reading_mode", mode.name) }
     }
+
+    private val _openingMode = MutableStateFlow(enumOr(prefs.getString("opening_mode", null), DocumentOpeningMode.READ))
+    val openingMode = _openingMode.asStateFlow()
+    fun setOpeningMode(mode: DocumentOpeningMode) { _openingMode.value = mode; prefs.edit { putString("opening_mode", mode.name) } }
+    private val _editingUnit = MutableStateFlow(prefs.getString("editing_unit", null)?.let { runCatching { com.naeemhashmi.pdfeditor.core.text.CopyUnit.valueOf(it) }.getOrNull() })
+    internal val editingUnit = _editingUnit.asStateFlow()
+    internal fun setEditingUnit(unit: com.naeemhashmi.pdfeditor.core.text.CopyUnit?) { _editingUnit.value = unit; prefs.edit { putString("editing_unit", unit?.name) } }
 
     private val _pageSounds = MutableStateFlow(prefs.getBoolean("page_sounds", true))
     val pageSounds: StateFlow<Boolean> = _pageSounds.asStateFlow()

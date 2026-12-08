@@ -25,7 +25,7 @@ data class AiOcrResponse(val pages: List<AiPageText>, val inputTokens: Long?, va
 data class AiKeyUsage(val remainingUsd: Double?, val usageUsd: Double?)
 internal class AiConnectionException(message: String) : java.io.IOException(message)
 internal class AiResponseException(message: String) : java.io.IOException(message)
-class AiApiException(val status: Int, val retryAfterSeconds: Long? = null) : java.io.IOException(when (status) {
+class AiApiException(val status: Int, val retryAfterSeconds: Long? = null) : java.io.IOException("AI provider (HTTP $status): " + when (status) {
     401, 403 -> "The provider rejected this key or model access. Check the API key and permissions in AI OCR settings."
     429 -> "The provider's rate or quota limit was reached. Check its usage dashboard; completed pages are retained."
     400, 404, 422 -> "The provider rejected the model or page request. Select an image-capable model or reduce pages per request."

@@ -270,8 +270,9 @@ fun ViewerScreen(
                         DropdownMenuItem(text = { Text("Share") }, onClick = { menu = false; vm.uriValue?.let { shareFiles(context, listOf(it), listOf("application/pdf")) } })
                         DropdownMenuItem(text = { Text("Zoom in") }, enabled = scale < 4f, onClick = { scale = (scale + 0.5f).coerceAtMost(4f) })
                         DropdownMenuItem(text = { Text("Zoom out") }, enabled = scale > 1f, onClick = { scale = (scale - 0.5f).coerceAtLeast(1f); if (scale == 1f) { offsetX = 0f; offsetY = 0f } })
+                        DropdownMenuItem(text = { Text("Edit file") }, onClick = { menu = false; vm.workingFile?.let { onUseTool(Tool.ORGANIZE,it) } })
                         DropdownMenuItem(text = { Text("Use a tool…") }, onClick = { menu = false; tools = true })
-                        DropdownMenuItem(text = { Text("Read text page by page") }, onClick = { menu = false; vm.workingFile?.let { onReadText(it, vm.name) } })
+                        DropdownMenuItem(text = { Text("Recognize text (OCR)") }, onClick = { menu = false; vm.workingFile?.let { onReadText(it, vm.name) } })
                         if (!singlePage) DropdownMenuItem(text = { Text("Go to page…") }, onClick = { menu = false; goTo = true })
                         DropdownMenuItem(text = { Text("Rename") }, onClick = { menu = false; renaming = true })
                     }
@@ -448,7 +449,7 @@ private fun PageImage(renderer: PdfPageRenderer, index: Int, w: Int, h: Int, tar
     Box(
         (if (fitPage) Modifier.fillMaxSize() else Modifier.fillMaxWidth().aspectRatio(w.toFloat() / h.coerceAtLeast(1)))
             .background(if (inverted) Color.Black else Color.White)
-            .semantics { contentDescription = "Page ${index + 1} of $count. To hear the words, use Read text in the menu." },
+            .semantics { contentDescription = "Page ${index + 1} of $count. To hear the words, use Recognize text in the menu." },
         contentAlignment = Alignment.Center,
     ) {
         bitmap?.let { Image(it.asImageBitmap(), null, contentScale = if (fitPage) ContentScale.Fit else ContentScale.FillBounds, colorFilter = if (inverted) ColorFilter.colorMatrix(ColorMatrix(pageInversionMatrix())) else null, modifier = Modifier.fillMaxSize()) }

@@ -61,18 +61,23 @@ fun ExtractTextScreen(host: ToolHost, vm: ToolViewModel, tool: Tool) {
     val savedLanguage by host.app.settings.ocrLanguage.collectAsState()
     var mode by rememberSaveable { mutableStateOf(OcrMode.AUTO) }
     var language by rememberSaveable { mutableStateOf(savedLanguage) }
+    val ai = com.naeemhashmi.pdfeditor.core.ai.AiPreferences(androidx.compose.ui.platform.LocalContext.current).activeConfig()
+    var exports by rememberSaveable { mutableStateOf(false) }
+    var searchable by rememberSaveable { mutableStateOf(false) }
+    androidx.compose.runtime.LaunchedEffect(ai) { if (ai != null) searchable = false }
     val word = tool == Tool.PDF_TO_WORD
     var format by rememberSaveable { mutableStateOf(if (word) TextFormat.DOCX else TextFormat.READER) }
 
     SinglePdfTool(
         tool, vm, host,
-        actionLabel = when (format) { TextFormat.READER -> "Start reading"; TextFormat.DOCX -> "Convert to Word"; else -> "Extract text" },
+        actionLabel = if (searchable && ai == null) "Make searchable PDF" else when (format) { TextFormat.READER -> "Start reading"; TextFormat.DOCX -> "Convert to Word"; else -> "Extract text" },
         onAction = {
             val p = vm.pdf ?: return@SinglePdfTool
             val base = FileStore.baseName(p.picked.displayName)
             val chosen = Triple(mode, language, format)
             host.start { stage ->
-                ExtractTextSpec(
+                if (searchable && ai == null) OcrPdfSpec(Tool.OCR_PDF.name, "OCR ${p.picked.displayName}", stage.stage(p.picked.file,p.picked.displayName), savedLanguage.name,OcrMode.AUTO.name,"${base}_searchable.pdf")
+                else ExtractTextSpec(
                     tool.name, "${if (chosen.third == TextFormat.READER) "Read" else "Text from"} ${p.picked.displayName}",
                     stage.stage(p.picked.file, p.picked.displayName), chosen.first.name, chosen.second.name, chosen.third.name, base,
                 )
@@ -80,18 +85,19 @@ fun ExtractTextScreen(host: ToolHost, vm: ToolViewModel, tool: Tool) {
         },
     ) {
         if (!word) {
+            androidx.compose.material3.TextButton(onClick = { exports = !exports }) { androidx.compose.material3.Text(if (exports) "Hide export options" else "Export options") }
+        }
+        if (!word && exports) {
             SectionTitle("Output")
+            if (ai == null) DescribedChoice("Searchable PDF (offline)","Adds an offline OCR text layer to the original PDF",searchable) { searchable = true }
             Column {
-                DescribedChoice("Read in the app", "Pages appear one by one as they are ready. Fix mistakes, copy, share, then save as text, Word or Markdown.", format == TextFormat.READER) { format = TextFormat.READER }
-                DescribedChoice("Text file (.txt)", "Plain text, saved straight to Documents.", format == TextFormat.TXT) { format = TextFormat.TXT }
-                DescribedChoice("Markdown (.md)", "Keeps headings.", format == TextFormat.MD) { format = TextFormat.MD }
+                DescribedChoice("Read in the app", "Pages appear one by one as they are ready. Fix mistakes, copy, share, then save as text, Word or Markdown.", !searchable && format == TextFormat.READER) { searchable = false; format = TextFormat.READER }
+                DescribedChoice("Text file (.txt)", "Plain text, saved straight to Documents.", !searchable && format == TextFormat.TXT) { searchable = false; format = TextFormat.TXT }
+                DescribedChoice("Markdown (.md)", "Keeps headings.", !searchable && format == TextFormat.MD) { searchable = false; format = TextFormat.MD }
             }
         }
-        OcrOptions(host, mode, { mode = it }, language) { language = it }
-        InfoNote(
-            "Pages with real text are copied exactly. Scanned pages are cleaned up, straightened and read with on-device OCR " +
-                "(Google ML Kit for English, Tesseract for Urdu). Words the OCR is unsure about are highlighted in the reader.",
-        )
+        androidx.compose.material3.Text(ai?.let { "${it.provider.label} OCR · automatic language" } ?: "Offline OCR · ${savedLanguage.label}", style = androidx.compose.material3.MaterialTheme.typography.bodySmall)
+        androidx.compose.material3.Text("Uses your saved OCR settings. Existing PDF text is kept; scanned pages are recognized.",style = androidx.compose.material3.MaterialTheme.typography.bodySmall)
     }
 }
 

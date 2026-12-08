@@ -106,12 +106,12 @@ class TextActionsTest {
             compose.waitUntil(10000) {
                 compose.onAllNodes(androidx.compose.ui.test.hasText("Original")).fetchSemanticsNodes().isNotEmpty()
             }
-            compose.onNodeWithText("Text view").performClick()
-            compose.onNodeWithText("Edit").performClick()
+            compose.onNodeWithContentDescription("Document options").performClick()
+            compose.onNodeWithText("Edit file").performClick()
             compose.onNodeWithText("Markdown source").performTextReplacement("# Updated")
-            compose.onNodeWithContentDescription("Save a copy").assertExists()
-            compose.onNodeWithText("Edit: Normal").performClick()
-            compose.onNodeWithText("Text view").performClick()
+            compose.onNodeWithContentDescription("Save as").assertExists()
+            compose.onNodeWithContentDescription("Document options").performClick()
+            compose.onNodeWithText("Read document").performClick()
             compose.waitUntil(10000) {
                 compose.onAllNodes(androidx.compose.ui.test.hasText("Updated")).fetchSemanticsNodes().isNotEmpty()
             }

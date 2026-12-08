@@ -110,8 +110,7 @@ fun SettingsScreen(app: AppViewModel, onPrivacy: () -> Unit, onLicenses: () -> U
                 listOf(
                     "General" to "Theme and appearance",
                     "Documents" to "Reading, viewing and page navigation",
-                    "Text recognition (OCR)" to "Offline languages and recognition quality",
-                    "AI OCR" to "Provider keys, live models, page batches and usage",
+                    "Text recognition (OCR)" to "Default engine, AI models and recognition quality",
                     "Scanning" to "Camera and automatic capture",
                     "Storage" to "File access, saved files and task history",
                     "Notifications" to "Background task alerts",
@@ -133,6 +132,11 @@ fun SettingsScreen(app: AppViewModel, onPrivacy: () -> Unit, onLicenses: () -> U
 
             }
             if (section == "Documents") {
+                val opening by app.settings.openingMode.collectAsStateWithLifecycle()
+                val editingUnit by app.settings.editingUnit.collectAsStateWithLifecycle()
+                ChoiceChips("Open document text in", com.naeemhashmi.pdfeditor.core.storage.DocumentOpeningMode.entries, opening, app.settings::setOpeningMode) { it.label }
+                ChoiceChips("Default editing mode", listOf<com.naeemhashmi.pdfeditor.core.text.CopyUnit?>(null) + com.naeemhashmi.pdfeditor.core.text.CopyUnit.entries, editingUnit, app.settings::setEditingUnit) { it?.label ?: "Normal" }
+
                 LabeledSwitch("Page change sound", pageSounds, app.settings::setPageSounds, "Soft feedback when changing pages or slides")
                 ChoiceChips("Default reading mode", ReadingMode.entries, readingMode, app.settings::setReadingMode) { it.label }
                 Text(
@@ -155,12 +159,18 @@ fun SettingsScreen(app: AppViewModel, onPrivacy: () -> Unit, onLicenses: () -> U
 
             }
             if (section == "Text recognition (OCR)") {
+                var aiConfig by remember { mutableStateOf(com.naeemhashmi.pdfeditor.core.ai.AiPreferences(context).activeConfig()) }
+                Text(aiConfig?.let { "Default: ${it.provider.label} OCR · automatic language" } ?: "Default: Offline OCR")
+                TextButton(onClick = { section = "AI OCR" }) { Text("AI provider and model") }
+                if (aiConfig != null) TextButton(onClick = { com.naeemhashmi.pdfeditor.core.ai.AiPreferences(context).disable(); aiConfig = null }) { Text("Use offline OCR") }
+                if (aiConfig == null) {
                 ChoiceChips("Default document language", OcrLanguage.entries, language, app.settings::setOcrLanguage) { it.label }
                 LabeledSwitch(
                     "Accurate mode", accurate, app.settings::setAccurateOcr,
                     "Reads Urdu pages at higher resolution (400 DPI). Slower, but recognises Nastaliq dots and joins better.",
                 )
 
+                }
             }
             if (section == "Storage") {
                 ListItem(

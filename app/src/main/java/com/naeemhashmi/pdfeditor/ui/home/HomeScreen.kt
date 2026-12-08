@@ -71,7 +71,7 @@ internal fun HomeScreen(recentTasks: List<TaskRecord>, onOpenTool: (Tool) -> Uni
         uri?.let { onOpenDocument(pickedDocument(context, it)) }
     }
     var query by rememberSaveable { mutableStateOf("") }
-    val tools = Tool.entries.filter { query.isBlank() || it.title.contains(query, true) || it.description.contains(query, true) }
+    val tools = com.naeemhashmi.pdfeditor.ui.discoverableTools.filter { query.isBlank() || it.title.contains(query, true) || it.description.contains(query, true) }
 
     Scaffold(
         topBar = {
@@ -81,7 +81,7 @@ internal fun HomeScreen(recentTasks: List<TaskRecord>, onOpenTool: (Tool) -> Uni
         },
     ) { padding ->
         LazyVerticalGrid(
-            columns = GridCells.Adaptive(minSize = 104.dp),
+            columns = GridCells.Adaptive(minSize = 104.dp * androidx.compose.ui.platform.LocalDensity.current.fontScale.coerceIn(1f,1.6f)),
             contentPadding = PaddingValues(start = 12.dp, end = 12.dp, top = padding.calculateTopPadding(), bottom = padding.calculateBottomPadding() + 16.dp),
             horizontalArrangement = Arrangement.spacedBy(8.dp),
             verticalArrangement = Arrangement.spacedBy(8.dp),
@@ -138,7 +138,7 @@ private fun ToolCard(tool: Tool, onClick: () -> Unit) {
                 maxLines = 2, overflow = TextOverflow.Ellipsis,
             )
             Text(
-                tool.shortDescription, style = MaterialTheme.typography.bodySmall.copy(fontSize = 11.sp, lineHeight = 14.sp),
+                tool.shortDescription, style = MaterialTheme.typography.bodySmall,
                 color = MaterialTheme.colorScheme.onSurfaceVariant, textAlign = TextAlign.Center, maxLines = 2, overflow = TextOverflow.Ellipsis,
             )
         }

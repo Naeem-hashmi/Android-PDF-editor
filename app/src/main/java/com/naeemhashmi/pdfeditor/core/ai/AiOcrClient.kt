@@ -21,7 +21,12 @@ internal class AiOcrClient(private val transport: AiTransport = ProviderHttp) {
             for (i in 0 until list.length()) {
                 val model = list.getJSONObject(i)
                 if (provider == AiProvider.GEMINI && !model.optJSONArray("supportedGenerationMethods").strings().contains("generateContent")) continue
-                if (provider == AiProvider.OPENROUTER && !model.optJSONObject("architecture")?.optJSONArray("input_modalities").strings().contains("image")) continue
+                if (provider == AiProvider.OPENROUTER) {
+                    val architecture = model.optJSONObject("architecture")
+                    if (!architecture?.optJSONArray("input_modalities").strings().contains("image") || !architecture?.optJSONArray("output_modalities").strings().contains("text")) continue
+                    val expiry = model.optString("expiration_date").takeIf { it.isNotBlank() && it != "null" }
+                    if (expiry != null && runCatching { java.time.LocalDate.parse(expiry.take(10)).isBefore(java.time.LocalDate.now(java.time.ZoneOffset.UTC)) }.getOrDefault(false)) continue
+                }
                 val id = model.optString(if (provider == AiProvider.GEMINI) "name" else "id")
                 if (id.isNotBlank() && id.length <= 200) models += AiModel(id, model.optString(if (provider == AiProvider.GEMINI) "displayName" else "name").ifBlank { id })
             }

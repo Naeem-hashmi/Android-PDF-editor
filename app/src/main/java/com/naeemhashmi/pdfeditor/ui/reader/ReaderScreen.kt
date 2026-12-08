@@ -31,6 +31,7 @@ import androidx.compose.material.icons.outlined.Search
 import androidx.compose.material.icons.outlined.Subject
 import androidx.compose.material.icons.outlined.Article
 import androidx.compose.material.icons.outlined.Save
+import androidx.compose.material.icons.outlined.SaveAlt
 import androidx.compose.material.icons.outlined.Share
 import androidx.compose.material.icons.outlined.TextDecrease
 import androidx.compose.material.icons.outlined.TextIncrease
@@ -140,8 +141,8 @@ fun ReaderScreen(app: AppViewModel, taskId: String, onBack: () -> Unit) {
     var ready by remember { mutableIntStateOf(store.readyPages()) }
     var total by remember { mutableIntStateOf(store.totalPages) }
     var index by rememberSaveable { mutableIntStateOf(0) }
-    var editing by rememberSaveable { mutableStateOf(false) }
-    val editorMode = remember { com.naeemhashmi.pdfeditor.ui.document.EditorModeState() }
+    var editing by rememberSaveable { mutableStateOf(app.settings.openingMode.value == com.naeemhashmi.pdfeditor.core.storage.DocumentOpeningMode.EDIT) }
+    val editorMode = remember { com.naeemhashmi.pdfeditor.ui.document.EditorModeState(app.settings.editingUnit.value) }
     var fontSize by rememberSaveable { mutableFloatStateOf(18f) }
     var viewMenu by remember { mutableStateOf(false) }
     var moreMenu by remember { mutableStateOf(false) }
@@ -169,6 +170,16 @@ fun ReaderScreen(app: AppViewModel, taskId: String, onBack: () -> Unit) {
         if (editing && page != null && draft != (store.edited(index) ?: page.text)) store.saveEdit(index, draft)
     }
 
+    fun leaveReader() {
+        try { commitEdit(); onBack() }
+        catch (_: Exception) { message = "Couldn't save changes. Check device storage and try again." }
+    }
+    androidx.activity.compose.BackHandler { leaveReader() }
+    val savedPageError by androidx.compose.runtime.produceState<String?>(null,taskId,index,task?.message,task?.finishedMillis,ready) {
+        value = withContext(Dispatchers.IO) {
+            runCatching { org.json.JSONObject(File(app.tasks.repo.dir(taskId),"ai-status/$index.json").readText()).optString("error").takeIf { it.isNotBlank() } }.getOrNull()
+        }
+    }
     fun pageText(): String = store.edited(index) ?: page?.text.orEmpty()
 
     fun go(to: Int) {
@@ -240,33 +251,49 @@ fun ReaderScreen(app: AppViewModel, taskId: String, onBack: () -> Unit) {
     }
 
     if (viewMenu) ActionDialog("Reader view", onClose = { viewMenu = false }) {
-        TextButton(onClick = { commitEdit(); editing = false; viewMenu = false }) { Text("Read") }
-        TextButton(onClick = { editing = true; editorMode.unit = null; draft = pageText(); viewMenu = false }) { Text("Edit normally") }
-        com.naeemhashmi.pdfeditor.core.text.CopyUnit.entries.forEach { unit ->
-            TextButton(onClick = { if (!editing) draft = pageText(); editing = true; editorMode.unit = unit; viewMenu = false }) { Text("Edit by ${unit.label.lowercase()}") }
-        }
         if (!editing) {
             TextButton(onClick = { app.settings.setReadingMode(if (readingMode == ReadingMode.FULL_PAGE) ReadingMode.PARAGRAPHS else ReadingMode.FULL_PAGE) }) { Text("Reading mode: ${readingMode.label}") }
             TextButton(onClick = { fontSize = (fontSize - 2).coerceAtLeast(12f); announce("Text size ${fontSize.toInt()}") }) { Text("Smaller text") }
             TextButton(onClick = { fontSize = (fontSize + 2).coerceAtMost(36f); announce("Text size ${fontSize.toInt()}") }) { Text("Larger text") }
         }
     }
+    fun taskAction(action: () -> Unit) {
+        scope.launch {
+            try { withContext(Dispatchers.IO) { action() } }
+            catch (cancelled: kotlinx.coroutines.CancellationException) { throw cancelled }
+            catch (failure: Exception) { message = failure.message ?: "Couldn't update this task. Try again." }
+        }
+    }
+    fun retryPage() = taskAction {
+        if ((task?.spec as? com.naeemhashmi.pdfeditor.core.tasks.ExtractTextSpec)?.ai != null) app.tasks.retryAiPage(taskId,index)
+        else app.tasks.retry(taskId)
+    }
     if (moreMenu) ActionDialog("Reader options", onClose = { moreMenu = false }) {
-        TextButton(onClick = { moreMenu = false; shareMenu = true }, enabled = ready > 0) { Text("Share text") }
+        TextButton(onClick = { moreMenu = false; if (editing) { commitEdit(); editing = false } else { draft = pageText(); editing = true } }) { Text(if (editing) "Read document" else "Edit file") }
+        if (!editing) TextButton(onClick = { moreMenu = false; viewMenu = true }) { Text("Reading options") }
+        TextButton(onClick = { moreMenu = false; commitEdit(); showCopy = true }, enabled = ready > 0) { Text("Select and copy text") }
+        TextButton(onClick = { moreMenu = false; commitEdit(); shareMenu = true }, enabled = ready > 0) { Text("Share text") }
         TextButton(onClick = { moreMenu = false; saveMenu = true }, enabled = ready > 0) { Text("Save as") }
+        if (task != null) {
+            if (running) TextButton(onClick = { taskAction { app.tasks.cancel(taskId) } }) { Text("Pause recognition") }
+            else if (task.status != com.naeemhashmi.pdfeditor.core.tasks.TaskStatus.DONE) TextButton(onClick = { taskAction { app.tasks.retry(taskId) }; moreMenu = false }) { Text("Resume unfinished pages") }
+            if ((task.spec as? com.naeemhashmi.pdfeditor.core.tasks.ExtractTextSpec)?.ai != null)
+                com.naeemhashmi.pdfeditor.ui.tasks.AiTaskPages(app,task,{},showReadAction = false)
+        }
     }
     ToolScaffold(
         title = task?.spec?.title ?: "Read text",
-        onBack = { commitEdit(); onBack() },
+        onBack = ::leaveReader,
         message = message,
         onMessageShown = { message = null },
         actions = {
-            TextButton(onClick = { viewMenu = true }, modifier = Modifier.semantics { contentDescription = "Reader view"; stateDescription = if (editing) "Editing: ${editorMode.unit?.label ?: "Normal"}" else "Reading" }) { Text(if (editing) "Edit" else "Read") }
-            IconButton(onClick = { commitEdit(); showFind = true }, enabled = ready > 0) {
-                Icon(Icons.Outlined.Search, "Find in text")
+            if (editing) {
+                com.naeemhashmi.pdfeditor.ui.document.EditorModePicker(editorMode)
+                IconButton(onClick = { try { commitEdit(); message = "Changes saved"; announce("Changes saved") } catch (_: Exception) { message = "Couldn't save changes. Check device storage and try again." } }, enabled = page != null) { Icon(Icons.Outlined.Save,"Save changes") }
+                IconButton(onClick = { commitEdit(); saveMenu = true }, enabled = ready > 0) { Icon(Icons.Outlined.SaveAlt,"Save as") }
             }
-            IconButton(onClick = { commitEdit(); showCopy = true }, enabled = ready > 0) {
-                Icon(Icons.Outlined.ContentCopy, "Select and copy text")
+            if (!editing) IconButton(onClick = { commitEdit(); showFind = true }, enabled = ready > 0) {
+                Icon(Icons.Outlined.Search, "Find in text")
             }
             IconButton(onClick = { moreMenu = true }) { Icon(Icons.Outlined.MoreVert, "Reader options") }
         },
@@ -304,22 +331,32 @@ fun ReaderScreen(app: AppViewModel, taskId: String, onBack: () -> Unit) {
             if (running) {
                 val p = task?.progress
                 if (p != null) LinearProgressIndicator(progress = { p }, modifier = Modifier.fillMaxWidth()) else LinearProgressIndicator(Modifier.fillMaxWidth())
-                Text("$ready of ${total.coerceAtLeast(ready)} pages ready. You can start reading now.", style = MaterialTheme.typography.bodySmall, modifier = Modifier.padding(vertical = 4.dp))
+                Text("$ready / ${total.coerceAtLeast(ready)} pages ready", style = MaterialTheme.typography.bodySmall, modifier = Modifier.padding(vertical = 4.dp))
             }
-            task?.error?.let { Text(it, color = MaterialTheme.colorScheme.error) }
+            if (page == null) (savedPageError ?: task?.error)?.let { Text("Last error: $it", color = MaterialTheme.colorScheme.error, modifier = Modifier.semantics { liveRegion = androidx.compose.ui.semantics.LiveRegionMode.Polite }) }
             if (page == null) {
                 Column(Modifier.fillMaxWidth().padding(32.dp), horizontalAlignment = Alignment.CenterHorizontally) {
-                    if (running) { CircularProgressIndicator(); Text("Page ${index + 1} is still being processed…", Modifier.padding(top = 12.dp)) }
-                    else Text("This page has no saved result. Resume or retry it from task details.")
+                    if (running) {
+                        if (savedPageError == null) { CircularProgressIndicator(); Text("Page ${index + 1} is still being processed…", Modifier.padding(top = 12.dp)) }
+                        else {
+                            Text("Recognition is running. Pause to retry this page.")
+                            TextButton(onClick = { taskAction { app.tasks.cancel(taskId) } }) { Text("Pause recognition") }
+                            TextButton(onClick = ::retryPage,enabled = false) { Text("Retry page ${index + 1}") }
+                        }
+                    }
+                    else {
+                        Text("This page has no saved result.")
+                        TextButton(onClick = ::retryPage) { Text("Retry page ${index + 1}") }
+                    }
                 }
             } else {
                 val uncertain = page.blocks.sumOf { (it as? TextBlock.Paragraph)?.uncertain?.size ?: 0 }
                 val label = buildString {
-                    append(when (page.source) { TextSource.OCR -> "Scanned page, read with OCR"; TextSource.AI -> "AI transcription. Check against the original page."; TextSource.DIGITAL -> "Text from the PDF"; TextSource.EMPTY -> "No readable text" })
-                    if (store.edited(index) != null) append(" · edited by you")
-                    if (uncertain > 0 && store.edited(index) == null) append(" · $uncertain uncertain word${if (uncertain == 1) "" else "s"} highlighted")
+                    append(when (page.source) { TextSource.OCR -> "Offline OCR"; TextSource.AI -> "AI OCR · Check original"; TextSource.DIGITAL -> "PDF text"; TextSource.EMPTY -> "No readable text" })
+                    if (store.edited(index) != null) append(" · Edited")
+                    if (uncertain > 0 && store.edited(index) == null) append(" · $uncertain uncertain word${if (uncertain == 1) "" else "s"}")
                 }
-                Text(label, style = MaterialTheme.typography.labelLarge, color = MaterialTheme.colorScheme.primary, modifier = Modifier.semantics { heading() })
+                Text(label, style = MaterialTheme.typography.labelLarge, color = MaterialTheme.colorScheme.onSurfaceVariant)
                 if (editing) {
                     com.naeemhashmi.pdfeditor.ui.document.AccessibleSourceEditor(
                         draft, { draft = it },

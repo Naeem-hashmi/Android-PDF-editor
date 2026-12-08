@@ -24,15 +24,19 @@ class ReaderHeaderTest {
         ReaderStore(app.tasks.repo.dir(taskId)).save(ExtractedPage(1,listOf(TextBlock.Paragraph("Saved second page")),TextSource.AI),2)
         val model = AppViewModel(app)
         compose.setContent { ReaderScreen(model,taskId) {} }
+        compose.onNodeWithText("Retry page 1").assertExists()
+        compose.onNodeWithContentDescription("Editing mode").assertDoesNotExist()
         compose.onNodeWithContentDescription("Next page").performClick()
         compose.onNodeWithText("Saved second page").assertExists()
-        compose.onNodeWithContentDescription("Reader view").performClick()
-        compose.onNodeWithText("Edit by words").performClick()
+        compose.onNodeWithContentDescription("Reader options").performClick()
+        compose.onNodeWithText("Edit file").performClick()
+        compose.onNodeWithContentDescription("Editing mode").performClick()
+        compose.onNodeWithText("Words").performClick()
         compose.waitUntil(5000) { compose.onAllNodesWithText("1. Saved").fetchSemanticsNodes().isNotEmpty() }
-        compose.onNodeWithContentDescription("Reader view").performClick()
+        compose.onNodeWithContentDescription("Reader options").performClick()
         compose.onNodeWithText("Smaller text").assertDoesNotExist()
         compose.onNodeWithText("Larger text").assertDoesNotExist()
-        compose.onNodeWithText("Read").performClick()
+        compose.onNodeWithText("Read document").performClick()
         compose.onNodeWithText("Saved second page").assertExists()
     }
 }

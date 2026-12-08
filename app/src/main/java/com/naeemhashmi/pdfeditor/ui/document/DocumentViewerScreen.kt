@@ -46,6 +46,7 @@ import androidx.compose.material.icons.outlined.Edit
 import androidx.compose.material.icons.outlined.Toc
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.material.icons.outlined.Search
+import androidx.compose.material.icons.outlined.SaveAlt
 import androidx.compose.material.icons.outlined.Save
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.CircularProgressIndicator
@@ -136,7 +137,9 @@ internal fun DocumentViewerScreen(
     val scope = rememberCoroutineScope()
     var savedSource by remember(file) { mutableStateOf<String?>(null) }
     var source by remember(file) { mutableStateOf<String?>(null) }
-    val editorMode = remember(file) { EditorModeState() }
+    val documentSettings = remember { (context.applicationContext as PdfEditorApp).settings }
+    val preferredReading by documentSettings.readingMode.collectAsStateWithLifecycle()
+    val editorMode = remember(file) { EditorModeState(documentSettings.editingUnit.value) }
     var showViewModes by remember { mutableStateOf(false) }
     var editing by remember(file) { mutableStateOf(false) }
     var findRequest by remember(file) { mutableIntStateOf(0) }
@@ -168,8 +171,8 @@ internal fun DocumentViewerScreen(
                             input.use { source -> output.use { target -> source.copyTo(target) } }
                         }
                     }
-                    savedSource = snapshot
                     message = "Document copy saved."
+                    onOpenAnother(pickedDocument(context,uri))
                 } catch (cancelled: CancellationException) {
                     throw cancelled
                 } catch (_: Exception) {
@@ -185,7 +188,7 @@ internal fun DocumentViewerScreen(
         try {
             if (format.isOffice) {
                 content = loadOfficeDocument(context, file, format)
-                if (initialEdit) showOfficeEditor = true
+                if (initialEdit || documentSettings.openingMode.value == com.naeemhashmi.pdfeditor.core.storage.DocumentOpeningMode.EDIT) showOfficeEditor = true
             }
             else {
                 val loaded = withContext(Dispatchers.IO) {
@@ -195,7 +198,7 @@ internal fun DocumentViewerScreen(
                 }
                 savedSource = loaded
                 source = loaded
-                if (initialEdit && loaded.length <= 256_000) editing = true
+                if ((initialEdit || documentSettings.openingMode.value == com.naeemhashmi.pdfeditor.core.storage.DocumentOpeningMode.EDIT) && loaded.length <= 256_000) editing = true
             }
         } catch (cancelled: CancellationException) {
             throw cancelled
@@ -290,19 +293,19 @@ internal fun DocumentViewerScreen(
 
     if (showViewModes) com.naeemhashmi.pdfeditor.ui.common.ActionDialog("Document view", { showViewModes = false }) {
         TextButton(onClick = { editing = false; showViewModes = false }) { Text("Text view") }
-        TextButton(onClick = { editing = true; editorMode.unit = null; showViewModes = false }) { Text("Edit") }
-        com.naeemhashmi.pdfeditor.core.text.CopyUnit.entries.forEach { unit ->
-            TextButton(onClick = { editing = true; editorMode.unit = unit; showViewModes = false }) { Text("Edit by ${unit.label.lowercase()}") }
-        }
+        TextButton(onClick = { documentSettings.setReadingMode(if (documentSettings.readingMode.value == ReadingMode.FULL_PAGE) ReadingMode.PARAGRAPHS else ReadingMode.FULL_PAGE) }) { Text("Reading mode: ${preferredReading.label}") }
         if (format in setOf(DocumentFormat.HTML, DocumentFormat.CSS, DocumentFormat.JAVASCRIPT))
             TextButton(onClick = { showCodePreview = true; showViewModes = false }) { Text(if (format == DocumentFormat.JAVASCRIPT) "Run JavaScript" else "Web view") }
     }
 
     if (more) com.naeemhashmi.pdfeditor.ui.common.ActionDialog("Document options", onClose = { more = false }) {
+        TextButton(onClick = { more = false; if (format.isOffice) showOfficeEditor = true else editing = true }, enabled = if (format.isOffice) content != null else editable) { Text("Edit file") }
+        if (editing) TextButton(onClick = { more = false; editing = false }) { Text("Read document") }
+        if (!editing) TextButton(onClick = { more = false; showViewModes = true }) { Text("Reading options") }
         if (format.isOffice) TextButton(onClick = { more = false; showPrintPreview = true }) { Text("Print preview") }
         if (content?.any { it.role == DocumentRole.HEADING } == true) TextButton(onClick = { more = false; sectionsRequest++ }) { Text("Go to section") }
         TextButton(onClick = { more = false; showCopy = true }, enabled = content != null) { Text("Select and copy text") }
-        TextButton(onClick = { more = false; com.naeemhashmi.pdfeditor.ui.common.shareFiles(context, listOf(file.uri), listOf(file.mime)) }) { Text("Share file") }
+        TextButton(onClick = { more = false; if (hasChanges) message = "Save changes or save and open a copy before sharing this file." else com.naeemhashmi.pdfeditor.ui.common.shareFiles(context, listOf(file.uri), listOf(file.mime)) }) { Text("Share file") }
         TextButton(onClick = { more = false; savePicker.launch(file.name) }, enabled = content != null && !saving) { Text("Save as") }
     }
 
@@ -318,13 +321,10 @@ internal fun DocumentViewerScreen(
         onMessageShown = { message = null },
         confirmDiscard = hasChanges,
         actions = {
-            if (!format.isOffice && editable) TextButton(onClick = { showViewModes = true }) { Text(if (editing) "Edit: ${editorMode.unit?.label ?: "Normal"}" else "Text view") }
-            if (format.isOffice) IconButton(onClick = { showOfficeEditor = true }, enabled = documentReady) {
-                Icon(Icons.Outlined.Edit, "Edit document text")
-            }
+            if (editing) EditorModePicker(editorMode)
             if (!editing) IconButton(onClick = { findRequest++ }, enabled = hasReadableText) { Icon(Icons.Outlined.Search, "Find in text") }
-            if (editing && canSaveCurrent) IconButton(onClick = ::saveCurrentSource, enabled = !saving && hasChanges) { Icon(Icons.Outlined.Save, "Save document") }
-            if (editing) IconButton(onClick = { savePicker.launch(file.name) }, enabled = !saving) { Icon(Icons.Outlined.Save, "Save a copy") }
+            if (editing) IconButton(onClick = ::saveCurrentSource, enabled = canSaveCurrent && !saving && hasChanges) { Icon(Icons.Outlined.Save, "Save document") }
+            if (editing) IconButton(onClick = { savePicker.launch(file.name) }, enabled = !saving) { Icon(Icons.Outlined.SaveAlt, "Save as") }
             IconButton(onClick = { more = true }) { Icon(Icons.Outlined.MoreVert, "Document options") }
         },
     ) { padding ->

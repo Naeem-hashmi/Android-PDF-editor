@@ -43,7 +43,8 @@ class OfficeEditorUiTest {
         compose.waitUntil(10000) {
             compose.onAllNodes(androidx.compose.ui.test.hasText("Original paragraph")).fetchSemanticsNodes().isNotEmpty()
         }
-        compose.onNodeWithContentDescription("Edit document text").assertIsEnabled().performClick()
+        compose.onNodeWithContentDescription("Document options").performClick()
+        compose.onNodeWithText("Edit file").assertIsEnabled().performClick()
         try {
             compose.waitUntil(10000) {
                 compose.onAllNodes(androidx.compose.ui.test.hasText("Paragraph 1")).fetchSemanticsNodes().isNotEmpty()
@@ -57,9 +58,9 @@ class OfficeEditorUiTest {
                 .joinToString("\n") { it.key.name + "\n" + it.value.joinToString("\n") }
             throw AssertionError("Office editor did not open.\n$state\n$threads", failure)
         }
-        compose.onNodeWithContentDescription("Save a copy").assertIsNotEnabled()
+        compose.onNodeWithContentDescription("Save as").assertIsNotEnabled()
         compose.onNodeWithText("Paragraph 1").performTextReplacement("Changed paragraph")
-        compose.onNodeWithContentDescription("Save a copy").assertIsEnabled()
+        compose.onNodeWithContentDescription("Save as").assertIsEnabled()
         compose.onNodeWithContentDescription("Close Office editor").performClick()
         compose.onNodeWithText("Keep editing").performClick()
         compose.onNodeWithText("Changed paragraph").assertExists()

@@ -10,6 +10,7 @@ import android.graphics.pdf.PdfDocument
 import android.net.Uri
 import android.webkit.WebView
 import android.webkit.WebViewClient
+import androidx.compose.runtime.mutableStateOf
 import androidx.activity.ComponentActivity
 import androidx.compose.ui.test.*
 import androidx.compose.ui.test.junit4.createAndroidComposeRule
@@ -37,6 +38,75 @@ import org.junit.runner.RunWith
 class NativeDocumentSmokeTest {
     @get:Rule val compose = createAndroidComposeRule<ComponentActivity>()
     private val context get() = ApplicationProvider.getApplicationContext<Context>()
+
+    @Test fun readerEditingSettingsAndAdaptiveNavigationAreAccessible() {
+        val app = context.applicationContext as PdfEditorApp
+        val id = "visual-qa-fixture"
+        app.tasks.repo.add(com.naeemhashmi.pdfeditor.core.tasks.TaskRecord(id,
+            com.naeemhashmi.pdfeditor.core.tasks.ExtractTextSpec("PDF_TO_TEXT","Sample OCR result","","AUTO","ENGLISH","READER","sample"),
+            com.naeemhashmi.pdfeditor.core.tasks.TaskStatus.DONE))
+        com.naeemhashmi.pdfeditor.core.reader.ReaderStore(app.tasks.repo.dir(id)).save(
+            com.naeemhashmi.pdfeditor.core.text.ExtractedPage(0,listOf(
+                com.naeemhashmi.pdfeditor.core.text.TextBlock.Heading("Sample heading",1),
+                com.naeemhashmi.pdfeditor.core.text.TextBlock.Paragraph("Sample document text for accessibility and layout verification.")),
+                com.naeemhashmi.pdfeditor.core.text.TextSource.OCR),1)
+        val model = com.naeemhashmi.pdfeditor.ui.AppViewModel(app)
+        val surface = mutableStateOf("reader")
+        compose.setContent {
+            com.naeemhashmi.pdfeditor.ui.theme.PdfEditorTheme(dynamicColor = false) {
+                when (surface.value) {
+                    "reader" -> com.naeemhashmi.pdfeditor.ui.reader.ReaderScreen(model,id) {}
+                    "settings" -> com.naeemhashmi.pdfeditor.ui.settings.SettingsScreen(model,{}, {})
+                    else -> com.naeemhashmi.pdfeditor.ui.AppNavigation(model)
+                }
+            }
+        }
+        fun capture(name: String) {
+            compose.waitForIdle()
+            val bitmap = InstrumentationRegistry.getInstrumentation().uiAutomation.takeScreenshot()
+            checkNotNull(bitmap) { "Couldn't capture native screen" }
+            try {
+                val directory = File(context.filesDir,"visual").apply { mkdirs() }
+                File(directory,"$name.png").outputStream().use { check(bitmap.compress(Bitmap.CompressFormat.PNG,100,it)) }
+            } finally { bitmap.recycle() }
+        }
+        try {
+            compose.onNodeWithText("Sample heading").assertExists()
+            compose.onNodeWithContentDescription("Editing mode").assertDoesNotExist()
+            capture("01-reader")
+            compose.onNodeWithContentDescription("Reader options").performClick()
+            compose.onNodeWithText("Edit file").performClick()
+            compose.onNodeWithContentDescription("Editing mode").assertExists()
+            compose.onNodeWithContentDescription("Save changes").assertExists()
+            compose.onNodeWithContentDescription("Save as").assertExists()
+            capture("02-editor")
+            compose.runOnIdle { surface.value = "settings" }
+            capture("03-settings")
+            compose.onNodeWithText("Documents").performClick()
+            capture("04-document-defaults")
+            compose.onNodeWithContentDescription("Back to settings").performClick()
+            compose.onNodeWithText("Text recognition (OCR)").performClick()
+            compose.onNodeWithText("AI provider and model").performClick()
+            capture("05-ai-setup")
+            compose.runOnIdle { surface.value = "home" }
+            val expanded = context.resources.configuration.screenWidthDp >= 600
+            compose.onNodeWithTag(if (expanded) "primary_navigation_rail" else "primary_navigation_bar").assertExists()
+            capture("06-home")
+            val incomingFile = File(context.cacheDir,"open-with-sample.txt").apply { writeText("Opened directly from Android") }
+            compose.runOnIdle { model.receive(com.naeemhashmi.pdfeditor.ui.IncomingFiles(listOf(Uri.fromFile(incomingFile)),com.naeemhashmi.pdfeditor.ui.FileKind.OFFICE,listOf(incomingFile.name),listOf("text/plain"))) }
+            compose.waitUntil(10000) { compose.onAllNodesWithText("Opened directly from Android").fetchSemanticsNodes().isNotEmpty() }
+            compose.onNodeWithText("Read / preview").assertDoesNotExist()
+            capture("07-open-with-document")
+            val secondFile = File(context.cacheDir,"second-file.txt").apply { writeText("Second incoming document") }
+            compose.runOnIdle { model.receive(com.naeemhashmi.pdfeditor.ui.IncomingFiles(listOf(Uri.fromFile(incomingFile),Uri.fromFile(secondFile)),com.naeemhashmi.pdfeditor.ui.FileKind.OFFICE,listOf(incomingFile.name,secondFile.name),listOf("text/plain","text/plain"))) }
+            compose.onNodeWithText("Choose a file").assertExists()
+            compose.onNodeWithText("Close").assertExists()
+            capture("08-open-with-files")
+            compose.onNodeWithText(secondFile.name).performClick()
+            compose.waitUntil(10000) { compose.onAllNodesWithText("Second incoming document").fetchSemanticsNodes().isNotEmpty() }
+            compose.onNodeWithText("Choose a file").assertDoesNotExist()
+        } finally { app.tasks.repo.remove(id) }
+    }
 
     @Test fun nativePdfRenderingAndSinglePageNavigation() = runBlocking<Unit> {
         val file = File.createTempFile("native-pages-", ".pdf", context.cacheDir)

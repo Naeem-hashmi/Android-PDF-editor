@@ -4,17 +4,17 @@ Offline English/Urdu OCR remains available and bundled. Cloud OCR is off until y
 
 ## Set up
 
-1. Open Settings → AI OCR and choose Gemini, OpenRouter or OpenAI.
+1. Open Settings → Text recognition (OCR) → AI provider and model and choose Gemini, OpenRouter or OpenAI.
 2. Use Get API key to open the provider's official site. Create a key in your own account. Enter it in the app and choose Save key. Do not put keys in chat, issues, screenshots or git.
-3. Choose Refresh models. The list comes from the provider's current API response, not a built-in sample. Select an image-capable model. OpenAI's model catalog does not expose image capability; incompatible models return an actionable task error.
-4. Choose pages per request (1, 5, 10 or 20) and image resolution. Smaller batches are safer for long pages and models with limited output. Batches are also bounded by image size.
+3. Choose Refresh models. The default list shows successfully OCR-tested models for your current key. Use Find a model to test to see current API candidates. OpenRouter reports image-input/text-output capability and expiration metadata; Gemini/OpenAI do not expose full OCR capability metadata. Select a candidate and choose Test OCR. This sends a generated PAGEWELL 123 image and checks the actual response; provider charges may apply. A successful test is required before enabling a newly selected model. It does not guarantee accuracy for every document.
+4. Open Advanced options to choose pages per request (1, 5, 10 or 20) and image resolution. Smaller batches are safer for long pages and models with limited output. Batches are also bounded by image size.
 5. Enable Use AI for PDF text extraction and Save settings. New OCR text-extraction tasks use this configuration. Existing tasks retain their saved configuration until you explicitly resume using current settings.
 
 Automatic OCR keeps existing digital text and sends only pages needing recognition. Force-OCR mode sends all unfinished pages. Never-OCR mode does not use AI. Searchable PDF creation continues using offline OCR because AI text responses do not provide reliable word coordinates.
 
 ## Progress and recovery
 
-Task details show saved-page counts and offer Read saved pages, Page results and retry, Pause AI OCR, and Resume unfinished pages. Completed, validated pages are checkpointed separately and are not uploaded again when resuming. A specific unfinished page can be retried while the task is paused. You can change the provider/model in Settings and choose Resume using current AI settings.
+OCR tasks open their reader directly. Reader options offers saved-page results/retry, Pause AI OCR and Resume unfinished pages. An unfinished page shows its error and a Retry action; pause active processing before retrying it. Completed, validated pages are checkpointed separately and are not uploaded again when resuming. A specific unfinished page can be retried while the task is paused. You can change the provider/model in Settings and choose Resume using current AI settings.
 
 Rate/server failures receive bounded retries. Invalid multi-page responses fall back to individual pages; repeated invalid responses pause processing to limit further charges. Authentication or connection failures retain completed results. An interrupted in-flight request may already have been charged and can be charged again when retried. Review AI transcription against the original, especially handwriting, tables and mathematical notation.
 

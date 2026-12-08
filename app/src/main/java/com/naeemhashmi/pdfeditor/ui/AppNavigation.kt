@@ -1,10 +1,12 @@
 package com.naeemhashmi.pdfeditor.ui
 
+import androidx.compose.foundation.clickable
 import android.app.Application
 import android.net.Uri
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.consumeWindowInsets
@@ -32,6 +34,10 @@ import androidx.compose.material3.Badge
 import androidx.compose.material3.BadgedBox
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.NavigationRail
+import androidx.compose.material3.NavigationRailItem
+import androidx.compose.ui.platform.LocalConfiguration
+import androidx.compose.ui.platform.testTag
 import androidx.compose.material3.NavigationBar
 import androidx.compose.material3.NavigationBarItem
 import androidx.compose.material3.Scaffold
@@ -134,6 +140,7 @@ private data class Tab(val route: String?, val label: String, val icon: ImageVec
 @Composable
 fun AppNavigation(app: AppViewModel, nav: NavHostController = rememberNavController()) {
     val context = LocalContext.current
+    val expandedNavigation = LocalConfiguration.current.screenWidthDp >= 600
     val backStack by nav.currentBackStackEntryAsState()
     val route = backStack?.destination?.route
     val tasks by app.taskList.collectAsStateWithLifecycle()
@@ -162,14 +169,23 @@ fun AppNavigation(app: AppViewModel, nav: NavHostController = rememberNavControl
             else -> openExternally(context, file.uri, file.mime)
         }
     }
-    fun showTask(id: String) = nav.navigate(Routes.task(id)) { popUpTo(Routes.TOOLS) }
+    fun showTask(id: String) {
+        val record = app.tasks.repo.get(id)
+        if (taskOpenMode(record) == TaskOpenMode.READER) nav.navigate(Routes.reader(id)) { launchSingleTop = true }
+        else if (taskOpenMode(record) == TaskOpenMode.OUTPUT) {
+            val output = requireNotNull(record).outputs.single()
+            openDocument(DocumentFile(Uri.parse(output.uri),output.name,output.mimeType))
+        } else nav.navigate(Routes.task(id)) { launchSingleTop = true }
+    }
     fun readText(file: File, name: String) {
         app.start(onStarted = { id -> nav.navigate(Routes.reader(id)) }) { stage ->
             ExtractTextSpec(Tool.PDF_TO_TEXT.name, "Read $name", stage.stage(file, name), OcrMode.AUTO.name, app.settings.ocrLanguage.value.name, TextFormat.READER.name, FileStore.baseName(name))
         }
     }
 
-    LaunchedEffect(openTask) { openTask?.let { nav.navigate(Routes.task(it)); app.requestOpenTask(null) } }
+    LaunchedEffect(openTask, backStack != null) {
+        if (backStack != null) openTask?.let { showTask(it); app.requestOpenTask(null) }
+    }
 
     val tabs = listOf(
         Tab(Routes.TOOLS, "Tools", Icons.Outlined.Apps, Icons.Filled.Apps),
@@ -184,8 +200,8 @@ fun AppNavigation(app: AppViewModel, nav: NavHostController = rememberNavControl
     Scaffold(
         contentWindowInsets = WindowInsets(0, 0, 0, 0),
         bottomBar = {
-            if (route in Routes.tabs) {
-                NavigationBar {
+            if (route in Routes.tabs && !expandedNavigation) {
+                NavigationBar(Modifier.testTag("primary_navigation_bar")) {
                     tabs.forEach { tab ->
                         if (tab.route == null) {
                             // Centre scan button: launches the camera scanner directly.
@@ -218,19 +234,35 @@ fun AppNavigation(app: AppViewModel, nav: NavHostController = rememberNavControl
             }
         },
     ) { outer ->
+        Row(Modifier.fillMaxSize()) {
+        if (route in Routes.tabs && expandedNavigation) NavigationRail(Modifier.testTag("primary_navigation_rail")) {
+            tabs.forEach { tab ->
+                val selected = tab.route != null && route == tab.route
+                NavigationRailItem(
+                    selected = selected,
+                    onClick = { if (tab.route == null) startScan() else goTab(tab.route) },
+                    icon = {
+                        if (tab.route == Routes.TASKS && running > 0) BadgedBox(badge = { Badge { Text("$running") } }) { Icon(if (selected) tab.selectedIcon else tab.icon,null) }
+                        else Icon(if (selected) tab.selectedIcon else tab.icon,null)
+                    },
+                    label = { Text(tab.label) },
+                    modifier = when { tab.route == null -> Modifier.semantics { contentDescription = "Scan a document with the camera" }; tab.route == Routes.TASKS && running > 0 -> Modifier.semantics { contentDescription = "Tasks, $running running" }; else -> Modifier },
+                )
+            }
+        }
         NavHost(
             nav, startDestination = Routes.TOOLS,
-            modifier = Modifier.padding(bottom = outer.calculateBottomPadding())
+            modifier = Modifier.weight(1f).padding(bottom = outer.calculateBottomPadding())
                 .consumeWindowInsets(PaddingValues(bottom = outer.calculateBottomPadding())),
         ) {
-            composable(Routes.TOOLS) { HomeScreen(tasks, onOpenTool = { openTool(it) }, onOpenTask = { nav.navigate(Routes.task(it)) }, onOpenDocument = ::openDocument) }
+            composable(Routes.TOOLS) { HomeScreen(tasks, onOpenTool = { openTool(it) }, onOpenTask = ::showTask, onOpenDocument = ::openDocument) }
             composable(Routes.FILES) {
                 FilesScreen(app, onOpenDocument = ::openDocument, onUseTool = { tool, uri -> openTool(tool, listOf(uri)) })
             }
             composable(Routes.TASKS) {
                 TasksScreen(
                     app,
-                    onOpen = { nav.navigate(Routes.task(it)) },
+                    onOpen = ::showTask,
                     onOpenPdf = { nav.navigate(Routes.viewer(Uri.parse(it.uri), it.name)) },
                     onArrangePages = { openTool(Tool.ORGANIZE, listOf(Uri.parse(it.uri))) },
                     onOpenDocument = { openDocument(DocumentFile(Uri.parse(it.uri), it.name, it.mimeType)) },
@@ -293,94 +325,51 @@ fun AppNavigation(app: AppViewModel, nav: NavHostController = rememberNavControl
         }
     }
 
-    // "Open with" / "Share to" chooser.
+    }
+
+    // The Android app choice already means Open: avoid a second action-selection screen.
     incoming?.let { files ->
-        var pickDocument by remember(files) { mutableStateOf(false) }
-        var pickTool by remember(files) { mutableStateOf(false) }
-        val first = files.uris.first()
-        val name = files.names.firstOrNull() ?: "Document"
-        val readable = remember(files) {
-            files.uris.mapIndexedNotNull { index, uri ->
-                val displayName = files.names.getOrNull(index) ?: "Document"
-                val mime = context.contentResolver.getType(uri) ?: OutputStore.guessMime(displayName)
-                DocumentFile(uri, displayName, mime).takeIf {
-                    FileKind.of(mime, displayName) == FileKind.PDF || DocumentFormat.detect(displayName, mime) != null
+        val documents = remember(files) { files.uris.mapIndexed { index, uri ->
+            val name = files.names.getOrNull(index) ?: uri.lastPathSegment ?: "Document"
+            DocumentFile(uri,name,files.mimeTypes.getOrNull(index) ?: runCatching { context.contentResolver.getType(uri) }.getOrNull() ?: OutputStore.guessMime(name))
+        }.distinctBy { it.uri } }
+        fun supported(file: DocumentFile): Boolean = FileKind.of(file.mime,file.name) in setOf(FileKind.PDF,FileKind.IMAGE) ||
+            DocumentFormat.detect(file.name,file.mime) != null || com.naeemhashmi.pdfeditor.core.storage.isDirectoryMime(file.mime)
+        fun openReceived(file: DocumentFile) {
+            app.dismissIncoming()
+            if (FileKind.of(file.mime,file.name) == FileKind.IMAGE) {
+                app.pendingScan = ScanBatch(listOf(file.uri),detectEdges = false)
+                nav.navigate(Routes.SCAN)
+            } else openDocument(file)
+        }
+        val allImages = documents.isNotEmpty() && documents.all { FileKind.of(it.mime,it.name) == FileKind.IMAGE }
+        val single = documents.singleOrNull()
+        LaunchedEffect(files, backStack != null) {
+            if (backStack == null) return@LaunchedEffect
+            when {
+                allImages -> { app.dismissIncoming(); app.pendingScan = ScanBatch(documents.map { it.uri },detectEdges = false); nav.navigate(Routes.SCAN) }
+                single != null && supported(single) -> openReceived(single)
+            }
+        }
+        if (!allImages && !(single != null && supported(single))) {
+            com.naeemhashmi.pdfeditor.ui.common.ActionDialog(if (single == null) "Choose a file" else "Unsupported file", { app.dismissIncoming() }) {
+                if (single != null) Text("Pagewell can't open this format. Choose a PDF, Office document, HTML, Markdown, text, code or image file.")
+                else {
+                    Text("Choose a file to open. Its actions are available in the document menu.",style = MaterialTheme.typography.bodySmall)
+                    LazyColumn(Modifier.heightIn(max = 400.dp)) {
+                        items(documents,key = { it.uri.toString() }) { file ->
+                            val canOpen = supported(file)
+                            androidx.compose.material3.ListItem(
+                                headlineContent = { Text(file.name,maxLines = 2,overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis) },
+                                supportingContent = { Text(if (canOpen) DocumentFormat.detect(file.name,file.mime)?.label ?: if (FileKind.of(file.mime,file.name) == FileKind.PDF) "PDF" else "Image or folder" else "Unsupported format") },
+                                leadingContent = { Icon(Icons.Outlined.Description,null) },
+                                modifier = Modifier.clickable(enabled = canOpen,role = androidx.compose.ui.semantics.Role.Button,onClickLabel = "Open file") { openReceived(file) },
+                            )
+                        }
+                    }
+                    if (documents.size > 1 && documents.all { FileKind.of(it.mime,it.name) == FileKind.PDF }) TextButton(onClick = { app.dismissIncoming(); openTool(Tool.MERGE,documents.map { it.uri }) }) { Text("Merge PDFs") }
                 }
             }
-        }
-        fun readIncoming() {
-            val single = readable.singleOrNull()
-            if (single == null) pickDocument = true
-            else {
-                app.dismissIncoming()
-                openDocument(single)
-            }
-        }
-        if (pickDocument) {
-            AlertDialog(
-                onDismissRequest = { pickDocument = false },
-                title = { Text("Choose a document") },
-                text = {
-                    LazyColumn(Modifier.heightIn(max = 360.dp)) {
-                        items(readable) { file ->
-                            TextButton(onClick = { app.dismissIncoming(); openDocument(file) }) { Text(file.name) }
-                        }
-                    }
-                },
-                confirmButton = { TextButton(onClick = { pickDocument = false }) { Text("Back") } },
-            )
-        } else if (pickTool) {
-            val tools = when (files.kind) {
-                FileKind.PDF -> if (files.uris.size > 1) listOf(Tool.MERGE) + Tool.forPdf.filter { it != Tool.MERGE } else Tool.forPdf
-                FileKind.IMAGE -> listOf(Tool.IMAGES_TO_PDF, Tool.SCAN)
-                FileKind.OFFICE -> Tool.entries.filter { it.input == ToolInput.OFFICE }
-                FileKind.OTHER -> emptyList()
-            }
-            ToolPickerDialog("Choose a tool", tools, { app.dismissIncoming() }) { tool -> app.dismissIncoming(); openTool(tool, files.uris) }
-        } else {
-            AlertDialog(
-                onDismissRequest = { app.dismissIncoming() },
-                title = { Text(if (files.uris.size == 1) name else "${files.uris.size} files received") },
-                text = {
-                    Text(
-                        when (files.kind) {
-                            FileKind.PDF -> "Read it now, or choose a tool to work on it."
-                            FileKind.IMAGE -> "Turn the photos into a PDF, or clean them up like a scan."
-                            FileKind.OFFICE -> if (readable.isNotEmpty()) "Read the document or convert it to PDF." else "Convert this document to PDF on your phone."
-                            FileKind.OTHER -> if (readable.isNotEmpty()) "Read the document in Pagewell." else "This file type isn't supported."
-                        },
-                    )
-                },
-                confirmButton = {
-                    Column(horizontalAlignment = Alignment.End) {
-                        if (readable.isNotEmpty()) {
-                            TextButton(onClick = ::readIncoming) { Icon(Icons.Outlined.Description, null); Text(if (readable.size > 1) "Choose document to read" else "Read / preview") }
-                        }
-                        readable.singleOrNull()?.let { document ->
-                            val format = DocumentFormat.detect(document.name, document.mime)
-                            if (format != null) TextButton(onClick = {
-                                app.dismissIncoming()
-                                nav.navigate(Routes.document(document.uri, document.name, document.mime, edit = true))
-                            }) { Icon(Icons.Outlined.Edit, null); Text("Edit document") }
-                            else if (files.kind == FileKind.PDF) TextButton(onClick = {
-                                app.dismissIncoming(); openTool(Tool.EDIT_PDF, listOf(document.uri))
-                            }) { Icon(Icons.Outlined.Edit, null); Text("Edit PDF") }
-                        }
-                        when (files.kind) {
-                            FileKind.PDF -> Unit
-                            FileKind.IMAGE -> TextButton(onClick = { app.dismissIncoming(); openTool(Tool.IMAGES_TO_PDF, files.uris) }) { Text("Images to PDF") }
-                            FileKind.OFFICE -> {
-                                val ext = name.substringAfterLast('.', "").lowercase()
-                                val tool = when { ext.startsWith("ppt") -> Tool.PPT_TO_PDF; ext.startsWith("xls") -> Tool.EXCEL_TO_PDF; else -> Tool.WORD_TO_PDF }
-                                TextButton(onClick = { app.dismissIncoming(); openTool(tool, listOf(first)) }) { Text("Convert to PDF") }
-                            }
-                            FileKind.OTHER -> Unit
-                        }
-                        if (files.kind != FileKind.OTHER && files.kind != FileKind.OFFICE) TextButton(onClick = { pickTool = true }) { Icon(Icons.Outlined.Build, null); Text("Use a tool…") }
-                    }
-                },
-                dismissButton = { TextButton(onClick = { app.dismissIncoming() }) { Text("Cancel") } },
-            )
         }
     }
     startError?.let { message ->
@@ -402,7 +391,7 @@ private fun ToolScreen(tool: Tool, host: ToolHost, vm: ToolViewModel) {
         Tool.REMOVE_PAGES, Tool.EXTRACT_PAGES, Tool.ROTATE -> PageSelectScreen(host, vm, tool)
         Tool.COMPARE -> CompareScreen(host, vm)
         Tool.COMPRESS -> CompressScreen(host, vm)
-        Tool.OCR_PDF -> OcrPdfScreen(host, vm)
+        Tool.OCR_PDF -> ExtractTextScreen(host, vm, Tool.PDF_TO_TEXT)
         Tool.REPAIR -> RepairScreen(host, vm)
         Tool.SCAN -> Unit // opened through the scanner, never as a tool screen
         Tool.IMAGES_TO_PDF -> ImagesToPdfScreen(host, vm)

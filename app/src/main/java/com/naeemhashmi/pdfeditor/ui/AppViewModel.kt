@@ -5,6 +5,7 @@ import android.net.Uri
 import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.ensureActive
 import com.naeemhashmi.pdfeditor.PdfEditorApp
 import com.naeemhashmi.pdfeditor.core.pdf.PageRanges
 import com.naeemhashmi.pdfeditor.core.pdf.PdfPasswordException
@@ -32,7 +33,7 @@ enum class FileKind { PDF, IMAGE, OFFICE, OTHER;
 }
 
 /** Files sent to the app from "Open with" or "Share". */
-data class IncomingFiles(val uris: List<Uri>, val kind: FileKind, val names: List<String> = emptyList())
+data class IncomingFiles(val uris: List<Uri>, val kind: FileKind, val names: List<String> = emptyList(), val mimeTypes: List<String> = emptyList())
 
 /**
  * Activity-wide state: files received from other apps, files handed from one screen to a tool,
@@ -68,7 +69,31 @@ class AppViewModel(application: Application) : AndroidViewModel(application) {
     /** "+ Add pages" chosen in the viewer or a task; Organize runs it once the PDF has loaded. */
     var pendingAddPages: com.naeemhashmi.pdfeditor.ui.common.AddPagesAction? = null
 
-    fun receive(files: IncomingFiles?) { _incoming.value = files }
+    private var incomingLoad: kotlinx.coroutines.Job? = null
+    fun receive(files: IncomingFiles?) { incomingLoad?.cancel(); _incoming.value = files }
+
+    /** Provider metadata can be remote; resolve off the UI thread and survive rotation. */
+    fun receiveUris(uris: List<Uri>, declaredMime: String?) {
+        incomingLoad?.cancel()
+        incomingLoad = viewModelScope.launch {
+            val unique = uris.distinct()
+            val metadata = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) {
+                val resolver = app.contentResolver
+                unique.map { uri ->
+                    kotlinx.coroutines.currentCoroutineContext().ensureActive()
+                    val name = runCatching {
+                        resolver.query(uri,arrayOf(android.provider.OpenableColumns.DISPLAY_NAME),null,null,null)?.use { if (it.moveToFirst()) it.getString(0) else null }
+                    }.getOrNull() ?: uri.lastPathSegment ?: "Document"
+                    val type = runCatching { resolver.getType(uri) }.getOrNull()?.takeIf { it !in setOf("*/*","application/octet-stream") }
+                        ?: declaredMime?.takeIf { it !in setOf("*/*","application/octet-stream") }
+                        ?: com.naeemhashmi.pdfeditor.core.storage.OutputStore.guessMime(name)
+                    recentFiles.add(uri,name,type,0)
+                    name to type
+                }
+            }
+            if (unique.isNotEmpty()) _incoming.value = IncomingFiles(unique,FileKind.of(metadata.first().second,metadata.first().first),metadata.map { it.first },metadata.map { it.second })
+        }
+    }
     fun dismissIncoming() { _incoming.value = null }
     fun requestOpenTask(id: String?) { _openTask.value = id }
 

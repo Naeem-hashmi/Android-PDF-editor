@@ -24,15 +24,15 @@ import org.json.JSONObject
 private data class PageState(val index: Int, val saved: Boolean, val error: String?)
 
 @Composable
-internal fun AiTaskPages(app: AppViewModel, task: TaskRecord, onRead: (String) -> Unit) {
+internal fun AiTaskPages(app: AppViewModel, task: TaskRecord, onRead: (String) -> Unit, showReadAction: Boolean = true) {
     val ai = (task.spec as? ExtractTextSpec)?.ai ?: return
     var show by remember { mutableStateOf(false) }
     var message by remember { mutableStateOf<String?>(null) }
     val scope = rememberCoroutineScope()
     Text("AI OCR · ${ai.provider.label} · ${ai.model}", style = MaterialTheme.typography.bodySmall)
-    TextButton(onClick = { onRead(task.id) }) { Text("Read saved pages") }
+    if (showReadAction) TextButton(onClick = { onRead(task.id) }) { Text("Read saved pages") }
     TextButton(onClick = { show = true }) { Text("Page results and retry") }
-    if (!task.status.isActive) TextButton(onClick = {
+    if (!task.status.isActive && task.status != com.naeemhashmi.pdfeditor.core.tasks.TaskStatus.DONE) TextButton(onClick = {
         scope.launch {
             try { withContext(Dispatchers.IO) { app.tasks.resumeAiWithCurrentSettings(task.id) } }
             catch (failure: Exception) { message = failure.message ?: "Couldn't resume. Check AI OCR settings." }

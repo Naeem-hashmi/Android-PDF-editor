@@ -3,6 +3,9 @@ package com.naeemhashmi.pdfeditor.ui.document
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.material3.*
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.outlined.Tune
+import androidx.compose.ui.semantics.selected
 import androidx.compose.runtime.*
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.dp
@@ -12,20 +15,20 @@ import androidx.compose.ui.semantics.stateDescription
 import com.naeemhashmi.pdfeditor.core.text.CopyUnit
 import com.naeemhashmi.pdfeditor.core.text.segmentText
 
-internal class EditorModeState {
-    var unit by mutableStateOf<CopyUnit?>(null)
+internal class EditorModeState(initial: CopyUnit? = null) {
+    var unit by mutableStateOf<CopyUnit?>(initial)
     var choose by mutableStateOf(false)
 }
 
 @Composable
 internal fun EditorModePicker(state: EditorModeState) {
-    TextButton(onClick = { state.choose = true }, modifier = Modifier.semantics {
+    IconButton(onClick = { state.choose = true }, modifier = Modifier.semantics {
         contentDescription = "Editing mode"
         stateDescription = state.unit?.label ?: "Normal"
-    }) { Text(state.unit?.label ?: "Normal") }
+    }) { Icon(Icons.Outlined.Tune,null) }
     if (state.choose) com.naeemhashmi.pdfeditor.ui.common.ActionDialog("Editing mode", { state.choose = false }) {
-        TextButton(onClick = { state.unit = null; state.choose = false }) { Text("Normal") }
-        CopyUnit.entries.forEach { mode -> TextButton(onClick = { state.unit = mode; state.choose = false }) { Text(mode.label) } }
+        TextButton(onClick = { state.unit = null; state.choose = false },modifier = Modifier.semantics { selected = state.unit == null }) { Text("Normal") }
+        CopyUnit.entries.forEach { mode -> TextButton(onClick = { state.unit = mode; state.choose = false },modifier = Modifier.semantics { selected = state.unit == mode }) { Text(mode.label) } }
     }
 }
 

@@ -58,7 +58,7 @@ class AccessibilityTest {
         compose.setContent { PdfEditorTheme(dynamicColor = false) { HomeScreen(emptyList(), { opened += it }, {}) } }
 
         compose.onNode(hasText("Pagewell") and isHeading).assertExists()
-        for (tool in Tool.entries) {
+        for (tool in discoverableTools) {
             compose.onNode(hasScrollAction()).performScrollToNode(hasText(tool.title))
             compose.onNodeWithText(tool.title).assertHasClickAction()
         }

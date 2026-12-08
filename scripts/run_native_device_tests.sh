@@ -13,10 +13,19 @@ result=0
 ./gradlew connectedDebugAndroidTest || result=$?
 mkdir -p app/build/native-screenshots
 if adb pull /sdcard/Download/PagewellVisual app/build/native-screenshots; then
-  count=$(find app/build/native-screenshots -name '*.png' | wc -l)
+  count=$(find app/build/native-screenshots -type f -name '*.png' | wc -l)
   if [[ "$result" == 0 && "$count" -lt 8 ]]; then
     echo "Native tests passed but expected 8 screen captures; found $count" >&2
     exit 1
+  fi
+  if [[ "$result" == 0 ]]; then
+    python3 - <<'PYPNG'
+from pathlib import Path
+for path in Path('app/build/native-screenshots').rglob('*.png'):
+    if path.is_file():
+        with path.open('rb') as stream:
+            assert stream.read(8) == b'\x89PNG\r\n\x1a\n', f'Invalid PNG capture: {path}'
+PYPNG
   fi
 elif [[ "$result" == 0 ]]; then
   echo 'Native tests passed but screen capture collection failed' >&2

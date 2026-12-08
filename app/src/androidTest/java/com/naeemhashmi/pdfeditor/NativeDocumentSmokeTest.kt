@@ -64,10 +64,14 @@ class NativeDocumentSmokeTest {
         fun capture(name: String) {
             compose.waitForIdle()
             // Gradle removes the app after connected tests; shell-owned captures survive it.
-            val command = "mkdir -p /sdcard/Download/PagewellVisual && screencap -p /sdcard/Download/PagewellVisual/$name.png"
-            InstrumentationRegistry.getInstrumentation().uiAutomation.executeShellCommand(command).use {
-                android.os.ParcelFileDescriptor.AutoCloseInputStream(it).use { output -> output.readBytes() }
+            fun shell(command: String) {
+                android.os.ParcelFileDescriptor.AutoCloseInputStream(
+                    InstrumentationRegistry.getInstrumentation().uiAutomation.executeShellCommand(command)
+                ).use { output -> check(output.readBytes().isEmpty()) { "Capture command failed: $command" } }
             }
+            // executeShellCommand runs one executable; it does not interpret && or pipes.
+            shell("mkdir -p /sdcard/Download/PagewellVisual")
+            shell("screencap -p /sdcard/Download/PagewellVisual/$name.png")
         }
         try {
             compose.onNodeWithText("Sample heading").assertExists()

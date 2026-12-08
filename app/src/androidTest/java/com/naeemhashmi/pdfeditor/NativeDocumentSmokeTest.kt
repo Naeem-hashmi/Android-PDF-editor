@@ -41,7 +41,7 @@ class NativeDocumentSmokeTest {
     private val context get() = ApplicationProvider.getApplicationContext<Context>()
 
     @Test fun readerEditingSettingsAndAdaptiveNavigationAreAccessible() {
-        compose.activity.enableEdgeToEdge()
+        InstrumentationRegistry.getInstrumentation().runOnMainSync { compose.activity.enableEdgeToEdge() }
         val app = context.applicationContext as PdfEditorApp
         val id = "visual-qa-fixture"
         app.tasks.repo.add(com.naeemhashmi.pdfeditor.core.tasks.TaskRecord(id,

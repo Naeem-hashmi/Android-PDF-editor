@@ -24,7 +24,8 @@ This file tracks the user's reading, editing, accessibility, update and file-man
 | AI OCR | Gemini/OpenRouter/OpenAI model discovery, encrypted provider keys, interactive page batches, checkpoints and page retry. Real key-usage values only where exposed; no authenticated live-provider test without an account key. |
 | Background updates | Foreground WorkManager downloads with progress; opt-in periodic availability checks. Android controls scheduling and installer confirmation. |
 | Android 13–16 | Robolectric framework tests for APIs 33–36, plus required GitHub emulator jobs for native PDFium, Tesseract and WebView checks on APIs 33–36. Actual physical-device/TalkBack/installer/camera/provider checks remain required. |
-| Android 17 and later | Add platform/device tests when available. No guarantee for future platform behavior. |
+| Android 17 | The current SDK catalog exposes API 37.0. Added its 16 KB Google APIs emulator to the required native matrix; see Actions for the actual result. |
+| Future platforms | Add available SDK/device checks as they arrive. No blanket guarantee for future platform behavior. |
 | Play Store / Play Protect | Standard build excludes GitHub installer permissions; Play Console setup/review and actual security verdict are outside code control. See PLAY_STORE.md and INSTALL_WARNINGS.md. |
 
 ## Physical-device release checks

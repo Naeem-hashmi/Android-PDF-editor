@@ -18,6 +18,10 @@ Local commands use the Cloud Gradle wrapper and pinned OCR-source substitution f
 
 ## External release checks
 
+- The v0.18.0 tag's Android 13–16 native jobs passed. Downloaded XML reports confirm five cases per version, 20 passed with zero failures/errors. These include real Keystore storage, offline CSS/inline images, PDFium, bundled OCR and WebView.
+- A fresh SDK catalog check showed Android 17/API 37.0 is now available. A CI-only follow-up adds its 16 KB Google APIs emulator to the required matrix for future tags. The current release's app source is unchanged; its additional Android 17 result is tracked in the default-branch workflow.
+
+
 - Required GitHub emulator matrix on Android 13, 14, 15 and 16. Native checks now include Android Keystore and offline CSS/inline images, along with PDFium, English recognition/Urdu model initialization and WebView.
 - Protected human approval before release signing/publication. The existing signing identity and update-verification rules are unchanged.
 

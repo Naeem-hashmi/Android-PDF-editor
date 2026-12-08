@@ -12,9 +12,14 @@ esac
 result=0
 ./gradlew connectedDebugAndroidTest || result=$?
 mkdir -p app/build/native-screenshots
-capture_tar=$(mktemp)
-trap 'rm -f "$capture_tar"' EXIT
-if adb exec-out run-as com.naeemhashmi.pdfeditor tar -cf - -C files visual > "$capture_tar"; then
-  tar -xf "$capture_tar" -C app/build/native-screenshots || true
+if adb pull /sdcard/Download/PagewellVisual app/build/native-screenshots; then
+  count=$(find app/build/native-screenshots -name '*.png' | wc -l)
+  if [[ "$result" == 0 && "$count" -lt 8 ]]; then
+    echo "Native tests passed but expected 8 screen captures; found $count" >&2
+    exit 1
+  fi
+elif [[ "$result" == 0 ]]; then
+  echo 'Native tests passed but screen capture collection failed' >&2
+  exit 1
 fi
 exit "$result"

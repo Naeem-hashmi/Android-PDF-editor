@@ -63,12 +63,11 @@ class NativeDocumentSmokeTest {
         }
         fun capture(name: String) {
             compose.waitForIdle()
-            val bitmap = InstrumentationRegistry.getInstrumentation().uiAutomation.takeScreenshot()
-            checkNotNull(bitmap) { "Couldn't capture native screen" }
-            try {
-                val directory = File(context.filesDir,"visual").apply { mkdirs() }
-                File(directory,"$name.png").outputStream().use { check(bitmap.compress(Bitmap.CompressFormat.PNG,100,it)) }
-            } finally { bitmap.recycle() }
+            // Gradle removes the app after connected tests; shell-owned captures survive it.
+            val command = "mkdir -p /sdcard/Download/PagewellVisual && screencap -p /sdcard/Download/PagewellVisual/$name.png"
+            InstrumentationRegistry.getInstrumentation().uiAutomation.executeShellCommand(command).use {
+                android.os.ParcelFileDescriptor.AutoCloseInputStream(it).use { output -> output.readBytes() }
+            }
         }
         try {
             compose.onNodeWithText("Sample heading").assertExists()

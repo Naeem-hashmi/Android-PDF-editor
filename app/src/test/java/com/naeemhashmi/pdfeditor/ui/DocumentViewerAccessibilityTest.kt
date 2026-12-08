@@ -106,7 +106,7 @@ class DocumentViewerAccessibilityTest {
         app.receive(IncomingFiles(listOf(Uri.fromFile(first), Uri.fromFile(second)), FileKind.OFFICE, listOf(first.name, second.name)))
 
         compose.setContent { PdfEditorTheme { AppNavigation(app) } }
-        compose.onNodeWithText("Choose document to read").performClick()
+        compose.onNodeWithText("Choose a file").assertExists()
         compose.onNodeWithText("detail.html").performClick()
         compose.waitUntil(5000) { compose.onAllNodesWithText("Document details").fetchSemanticsNodes().isNotEmpty() }
         compose.onNodeWithText("Document details").assert(SemanticsMatcher.keyIsDefined(SemanticsProperties.Heading))

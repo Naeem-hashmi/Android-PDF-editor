@@ -1,5 +1,6 @@
 package com.naeemhashmi.pdfeditor.core.document
 
+import com.naeemhashmi.pdfeditor.core.office.officeMainPart
 import com.naeemhashmi.pdfeditor.core.office.XNode
 import com.naeemhashmi.pdfeditor.core.office.resolvePath
 import java.io.File
@@ -11,9 +12,9 @@ internal fun readOfficeDocument(file: File, format: DocumentFormat, checkCancell
         val source = OfficeParts(zip, checkCancelled)
         DocumentBlocks().apply {
             when (format) {
-                DocumentFormat.WORD -> word(source)
-                DocumentFormat.POWERPOINT -> presentation(source, checkCancelled)
-                DocumentFormat.EXCEL -> workbook(source, checkCancelled)
+                DocumentFormat.WORD -> word(source, zip.officeMainPart("word/document.xml"))
+                DocumentFormat.POWERPOINT -> presentation(source, checkCancelled, zip.officeMainPart("ppt/presentation.xml"))
+                DocumentFormat.EXCEL -> workbook(source, checkCancelled, zip.officeMainPart("xl/workbook.xml"))
                 else -> error("This format is not an Office document.")
             }
         }.result()
@@ -41,8 +42,8 @@ private class OfficeParts(private val zip: ZipFile, private val checkCancelled: 
     fun required(path: String): XNode = requireNotNull(xml(path)) { "This file does not contain the expected Office document data." }
 
     fun relationships(path: String): Map<String, String> {
-        val dir = path.substringBeforeLast('/')
-        return xml("$dir/_rels/${path.substringAfterLast('/')}.rels")
+        val dir = path.substringBeforeLast('/', "")
+        return xml((if (dir.isEmpty()) "" else "$dir/") + "_rels/${path.substringAfterLast('/')}.rels")
             ?.find("Relationship").orEmpty()
             .filterNot { it.attr("TargetMode").equals("External", ignoreCase = true) }
             .mapNotNull { node ->
@@ -53,8 +54,8 @@ private class OfficeParts(private val zip: ZipFile, private val checkCancelled: 
     }
 }
 
-private fun DocumentBlocks.word(source: OfficeParts) {
-    val body = requireNotNull(source.required("word/document.xml").find("body").firstOrNull()) {
+private fun DocumentBlocks.word(source: OfficeParts, mainPart: String) {
+    val body = requireNotNull(source.required(mainPart).find("body").firstOrNull()) {
         "This Word document has no readable body."
     }
     val headingStyles = source.xml("word/styles.xml")?.find("style").orEmpty()
@@ -73,15 +74,26 @@ private fun DocumentBlocks.word(source: OfficeParts) {
             val marker = if (properties?.child("numPr") != null) "• " else ""
             add(prefix + marker + text, if (heading) DocumentRole.HEADING else DocumentRole.BODY)
         }
+        node.find("docPr").forEach { image ->
+            val description = image.attr("descr")?.takeIf(String::isNotBlank)
+                ?: image.attr("title")?.takeIf(String::isNotBlank)
+            add(description?.let { "Image: $it" } ?: "Image without a description")
+        }
     }
+    var tableIndex = 0
     body.children.forEach { child ->
         when (child.local) {
             "p" -> paragraph(child)
-            "tbl" -> child.all("tr").forEachIndexed { row, tableRow ->
-                tableRow.all("tc").forEachIndexed { column, cell ->
-                    val text = cell.all("p").map(::wordText).filter(String::isNotBlank).joinToString("\n")
-                    if (text.isNotBlank()) add("Row ${row + 1}, column ${column + 1}: $text")
+            "tbl" -> {
+                val rows = child.all("tr")
+                val columns = rows.maxOfOrNull { it.all("tc").size } ?: 0
+                rows.forEachIndexed { row, tableRow ->
+                    tableRow.all("tc").forEachIndexed { column, cell ->
+                        val text = cell.all("p").map(::wordText).filter(String::isNotBlank).joinToString("\n")
+                        add("Row ${row + 1}, column ${column + 1}: $text", cell = DocumentCell(tableIndex, row, column, rows.size, columns))
+                    }
                 }
+                tableIndex++
             }
             "sdt" -> child.find("p").forEach { paragraph(it) }
         }
@@ -95,15 +107,14 @@ private fun wordText(node: XNode): String = buildString {
             "tab" -> append('\t')
             "br", "cr" -> append('\n')
             "del" -> Unit
-            "docPr" -> part.attr("descr")?.takeIf(String::isNotBlank)?.let { append(it) }
+            "docPr" -> Unit
             else -> part.children.forEach(::appendNode)
         }
     }
     appendNode(node)
 }.trim()
 
-private fun DocumentBlocks.presentation(source: OfficeParts, checkCancelled: () -> Unit) {
-    val part = "ppt/presentation.xml"
+private fun DocumentBlocks.presentation(source: OfficeParts, checkCancelled: () -> Unit, part: String) {
     val relationships = source.relationships(part)
     val slides = source.required(part).find("sldId")
     slides.forEachIndexed { index, slideId ->
@@ -140,8 +151,7 @@ private fun drawingText(paragraph: XNode): String = paragraph.children.joinToStr
     if (child.local == "br") "\n" else child.find("t").joinToString("") { it.text.toString() }
 }.trim()
 
-private fun DocumentBlocks.workbook(source: OfficeParts, checkCancelled: () -> Unit) {
-    val part = "xl/workbook.xml"
+private fun DocumentBlocks.workbook(source: OfficeParts, checkCancelled: () -> Unit, part: String) {
     val relationships = source.relationships(part)
     val sheets = source.required(part).find("sheet")
     val shared = source.xml("xl/sharedStrings.xml")?.find("si").orEmpty().map { it.spreadsheetText() }

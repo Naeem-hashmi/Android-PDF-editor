@@ -3,7 +3,7 @@ package com.naeemhashmi.pdfeditor.ui.reader
 import androidx.compose.foundation.gestures.detectHorizontalDragGestures
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.LocalView
-import android.view.SoundEffectConstants
+import com.naeemhashmi.pdfeditor.ui.common.rememberPageChangeSound
 import com.naeemhashmi.pdfeditor.ui.components.rememberAnnouncer
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.TextButton
@@ -46,6 +46,7 @@ import androidx.compose.material3.SegmentedButtonDefaults
 import androidx.compose.material3.SingleChoiceSegmentedButtonRow
 import androidx.compose.material3.Text
 import androidx.compose.material3.FilledTonalIconButton
+import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.stateDescription
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
@@ -129,6 +130,7 @@ fun ReaderScreen(app: AppViewModel, taskId: String, onBack: () -> Unit) {
     val context = LocalContext.current
     val view = LocalView.current
     val announce = rememberAnnouncer()
+    val playPageSound = rememberPageChangeSound()
     val scope = rememberCoroutineScope()
     val tasks by app.taskList.collectAsStateWithLifecycle()
     val readingMode by app.settings.readingMode.collectAsStateWithLifecycle()
@@ -169,7 +171,7 @@ fun ReaderScreen(app: AppViewModel, taskId: String, onBack: () -> Unit) {
         commitEdit()
         val next = to.coerceIn(0, (total - 1).coerceAtLeast(0))
         if (next != index) {
-            view.playSoundEffect(if (next > index) SoundEffectConstants.NAVIGATION_RIGHT else SoundEffectConstants.NAVIGATION_LEFT)
+            playPageSound()
             index = next
             announce("Page ${index + 1} of $total")
         }
@@ -285,13 +287,28 @@ fun ReaderScreen(app: AppViewModel, taskId: String, onBack: () -> Unit) {
                 Text("$ready of ${total.coerceAtLeast(ready)} pages ready. You can start reading now.", style = MaterialTheme.typography.bodySmall, modifier = Modifier.padding(vertical = 4.dp))
             }
             task?.error?.let { Text(it, color = MaterialTheme.colorScheme.error) }
-            Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.padding(vertical = 8.dp)) {
-                SingleChoiceSegmentedButtonRow(Modifier.weight(1f)) {
+            val readEdit: @Composable (Modifier) -> Unit = { modifier ->
+                SingleChoiceSegmentedButtonRow(modifier) {
                     SegmentedButton(!editing, { commitEdit(); editing = false }, SegmentedButtonDefaults.itemShape(0, 2)) { Text("Read") }
                     SegmentedButton(editing, { editing = true; draft = pageText() }, SegmentedButtonDefaults.itemShape(1, 2)) { Text("Edit") }
                 }
+            }
+            val readingControls: @Composable () -> Unit = {
+                IconButton(
+                    onClick = { app.settings.setReadingMode(if (readingMode == ReadingMode.FULL_PAGE) ReadingMode.PARAGRAPHS else ReadingMode.FULL_PAGE) },
+                    modifier = Modifier.semantics { stateDescription = readingMode.label },
+                ) { Icon(Icons.Outlined.Subject, "Reading mode") }
                 IconButton(onClick = { fontSize = (fontSize - 2).coerceAtLeast(12f) }) { Icon(Icons.Outlined.TextDecrease, "Smaller text") }
                 IconButton(onClick = { fontSize = (fontSize + 2).coerceAtMost(36f) }) { Icon(Icons.Outlined.TextIncrease, "Larger text") }
+            }
+            if (androidx.compose.ui.platform.LocalDensity.current.fontScale > 1.3f) {
+                Column(Modifier.fillMaxWidth().padding(vertical = 8.dp)) {
+                    readEdit(Modifier.fillMaxWidth())
+                    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.End) { readingControls() }
+                }
+            } else Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.padding(vertical = 8.dp)) {
+                readEdit(Modifier.weight(1f))
+                readingControls()
             }
             if (page == null) {
                 Column(Modifier.fillMaxWidth().padding(32.dp), horizontalAlignment = Alignment.CenterHorizontally) {
@@ -307,10 +324,10 @@ fun ReaderScreen(app: AppViewModel, taskId: String, onBack: () -> Unit) {
                 }
                 Text(label, style = MaterialTheme.typography.labelLarge, color = MaterialTheme.colorScheme.primary, modifier = Modifier.semantics { heading() })
                 if (editing) {
-                    OutlinedTextField(
+                    com.naeemhashmi.pdfeditor.ui.document.AccessibleSourceEditor(
                         draft, { draft = it },
-                        textStyle = MaterialTheme.typography.bodyLarge.copy(fontSize = fontSize.sp),
                         label = { Text("Page ${index + 1} text") },
+                        textStyle = MaterialTheme.typography.bodyLarge.copy(fontSize = fontSize.sp),
                         modifier = Modifier.fillMaxWidth().padding(vertical = 8.dp).weight(1f),
                     )
                 } else {
@@ -334,16 +351,17 @@ internal fun ReaderPageNavigation(
     onPage: (Int) -> Unit,
 ) {
     var showGoTo by remember { mutableStateOf(false) }
+    val showButtonText = androidx.compose.ui.platform.LocalDensity.current.fontScale <= 1.3f
     if (showGoTo) {
         var number by remember { mutableStateOf("") }
         val target = number.toIntOrNull()
         val valid = target != null && target in 1..total
         AlertDialog(
             onDismissRequest = { showGoTo = false },
-            title = { Text("Go to page") },
+            title = { Text("Go to ${pageLabel.lowercase()}") },
             text = {
                 OutlinedTextField(
-                    number, { number = it }, label = { Text("Page number, 1 to $total") },
+                    number, { number = it }, label = { Text("$pageLabel number, 1 to $total") },
                     singleLine = true, isError = number.isNotEmpty() && !valid,
                 )
             },
@@ -358,31 +376,30 @@ internal fun ReaderPageNavigation(
             .padding(8.dp),
         horizontalAlignment = Alignment.CenterHorizontally,
     ) {
-        TextButton(onClick = { showGoTo = true }, enabled = total > 0) {
-        Text(
-            if (total > 0) "$pageLabel ${index + 1} of $total" else "No pages yet",
-            style = MaterialTheme.typography.titleSmall,
-            modifier = Modifier.semantics { liveRegion = LiveRegionMode.Polite },
-        )
-        }
         Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
-            FilledTonalButton(onClick = { onPage(index - 1) }, enabled = index > 0, modifier = Modifier.weight(1f)) {
+            FilledTonalButton(onClick = { onPage(index - 1) }, enabled = index > 0,
+                contentPadding = androidx.compose.foundation.layout.PaddingValues(horizontal = 4.dp, vertical = 8.dp),
+                modifier = Modifier.weight(1f).semantics { contentDescription = "Previous ${pageLabel.lowercase()}" }) {
                 Icon(Icons.AutoMirrored.Filled.KeyboardArrowLeft, null)
-                Text("Previous", maxLines = 1)
+                if (showButtonText) Text("Previous", maxLines = 1)
             }
-            if (mode != null) {
-                FilledTonalIconButton(
-                    onClick = onToggle,
-                    modifier = Modifier.semantics { stateDescription = mode.label },
-                ) {
-                    Icon(
-                        if (mode == ReadingMode.FULL_PAGE) Icons.Outlined.Article else Icons.Outlined.Subject,
-                        "Reading mode",
-                    )
-                }
+            TextButton(
+                onClick = { showGoTo = true }, enabled = total > 0,
+                modifier = Modifier.weight(1f).semantics {
+                    contentDescription = "Go to ${pageLabel.lowercase()}"
+                    stateDescription = if (total > 0) "$pageLabel ${index + 1} of $total" else "No pages"
+                },
+            ) {
+                Text(
+                    if (total > 0) "${index + 1} / $total" else "0 / 0",
+                    style = MaterialTheme.typography.titleSmall,
+                    modifier = Modifier.semantics { liveRegion = LiveRegionMode.Polite },
+                )
             }
-            FilledTonalButton(onClick = { onPage(index + 1) }, enabled = index < total - 1, modifier = Modifier.weight(1f)) {
-                Text("Next", maxLines = 1)
+            FilledTonalButton(onClick = { onPage(index + 1) }, enabled = index < total - 1,
+                contentPadding = androidx.compose.foundation.layout.PaddingValues(horizontal = 4.dp, vertical = 8.dp),
+                modifier = Modifier.weight(1f).semantics { contentDescription = "Next ${pageLabel.lowercase()}" }) {
+                if (showButtonText) Text("Next", maxLines = 1)
                 Icon(Icons.AutoMirrored.Filled.KeyboardArrowRight, null)
             }
         }

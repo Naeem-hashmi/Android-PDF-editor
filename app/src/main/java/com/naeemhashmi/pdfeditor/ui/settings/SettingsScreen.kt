@@ -46,6 +46,8 @@ import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.dp
 import androidx.core.content.ContextCompat
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import androidx.lifecycle.compose.LifecycleEventEffect
+import androidx.lifecycle.Lifecycle
 import com.naeemhashmi.pdfeditor.BuildConfig
 import com.naeemhashmi.pdfeditor.core.storage.ReadingMode
 import com.naeemhashmi.pdfeditor.core.ocr.OcrLanguage
@@ -73,6 +75,7 @@ fun SettingsScreen(app: AppViewModel, onPrivacy: () -> Unit, onLicenses: () -> U
         Text(BuildConfig.WHATS_NEW)
     }
     val context = LocalContext.current
+    val pageSounds by app.settings.pageSounds.collectAsStateWithLifecycle()
     val readingMode by app.settings.readingMode.collectAsStateWithLifecycle()
     val theme by app.settings.theme.collectAsStateWithLifecycle()
     val dynamic by app.settings.dynamicColor.collectAsStateWithLifecycle()
@@ -82,10 +85,17 @@ fun SettingsScreen(app: AppViewModel, onPrivacy: () -> Unit, onLicenses: () -> U
     val autoCapture by app.settings.autoCapture.collectAsStateWithLifecycle()
     val tasks by app.taskList.collectAsStateWithLifecycle()
     var refresh by remember { mutableIntStateOf(0) }
+    var storageAllowed by remember { mutableStateOf(DeviceFiles.hasAllFilesAccess) }
+    LifecycleEventEffect(Lifecycle.Event.ON_RESUME) {
+        refresh++
+        storageAllowed = DeviceFiles.hasAllFilesAccess
+    }
     val notifications = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { refresh++ }
     val notificationsAllowed = remember(refresh) {
         Build.VERSION.SDK_INT < 33 || ContextCompat.checkSelfPermission(context, Manifest.permission.POST_NOTIFICATIONS) == PackageManager.PERMISSION_GRANTED
     }
+
+    LaunchedEffect(section) { scroll.scrollTo(0) }
 
     Scaffold(topBar = {
         TopAppBar(
@@ -97,9 +107,18 @@ fun SettingsScreen(app: AppViewModel, onPrivacy: () -> Unit, onLicenses: () -> U
     }) { padding ->
         Column(Modifier.fillMaxSize().padding(padding).verticalScroll(scroll).padding(horizontal = 16.dp)) {
             if (section == null) {
-                listOf("General", "Documents", "Scanning", "Text recognition (OCR)", "Storage", "Notifications", "Updates and about").forEach { name ->
+                listOf(
+                    "General" to "Theme and appearance",
+                    "Documents" to "Reading, viewing and page navigation",
+                    "Text recognition (OCR)" to "Languages and recognition quality",
+                    "Scanning" to "Camera and automatic capture",
+                    "Storage" to "File access, saved files and task history",
+                    "Notifications" to "Background task alerts",
+                    "Updates and about" to "Check for updates, release notes and app information",
+                ).forEach { (name, description) ->
                     ListItem(
                         headlineContent = { Text(name) },
+                        supportingContent = { Text(description) },
                         modifier = Modifier.clickable(role = Role.Button) { section = name },
                     )
                 }
@@ -113,6 +132,7 @@ fun SettingsScreen(app: AppViewModel, onPrivacy: () -> Unit, onLicenses: () -> U
 
             }
             if (section == "Documents") {
+                LabeledSwitch("Page change sound", pageSounds, app.settings::setPageSounds, "Soft feedback when changing pages or slides")
                 ChoiceChips("Default reading mode", ReadingMode.entries, readingMode, app.settings::setReadingMode) { it.label }
                 Text(
                     "Read one heading or paragraph at a time, or focus the whole page to hear it together. You can change the mode while reading.",
@@ -147,10 +167,10 @@ fun SettingsScreen(app: AppViewModel, onPrivacy: () -> Unit, onLicenses: () -> U
                 )
                 if (DeviceFiles.canRequestAllFilesAccess) ListItem(
                     headlineContent = { Text("All files access") },
-                    supportingContent = { Text(if (DeviceFiles.hasAllFilesAccess) "Allowed: the Files tab can list every document on your phone." else "Not allowed: the Files tab shows this app's files and files you open.") },
+                    supportingContent = { Text(if (storageAllowed) "Allowed: browse indexed documents on your phone. Browse a folder also shows files outside the media index." else "Not allowed: the Files tab shows this app's files and files you open.") },
                     trailingContent = {
                         TextButton(onClick = { requestAllFilesAccess(context) }) {
-                            Text(if (DeviceFiles.hasAllFilesAccess) "Change" else "Allow")
+                            Text(if (storageAllowed) "Change" else "Allow")
                         }
                     },
                 )

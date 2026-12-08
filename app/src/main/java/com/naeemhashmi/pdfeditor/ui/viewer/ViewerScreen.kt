@@ -29,16 +29,20 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
 import com.naeemhashmi.pdfeditor.ui.common.pageInversionMatrix
+import androidx.compose.ui.draw.clipToBounds
 import androidx.compose.ui.graphics.ColorFilter
 import androidx.compose.ui.graphics.ColorMatrix
 import androidx.compose.material.icons.outlined.Contrast
 import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.foundation.pager.HorizontalPager
+import androidx.compose.foundation.pager.rememberPagerState
+import androidx.compose.material.icons.outlined.ViewCarousel
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.snapshotFlow
 import kotlinx.coroutines.flow.distinctUntilChanged
 import androidx.compose.ui.semantics.stateDescription
 import androidx.compose.ui.platform.LocalView
-import android.view.SoundEffectConstants
+import com.naeemhashmi.pdfeditor.ui.common.rememberPageChangeSound
 import com.naeemhashmi.pdfeditor.ui.components.rememberAnnouncer
 import com.naeemhashmi.pdfeditor.ui.reader.ReaderPageNavigation
 import androidx.compose.material.icons.Icons
@@ -209,7 +213,10 @@ fun ViewerScreen(
     val scope = rememberCoroutineScope()
     val view = LocalView.current
     val announce = rememberAnnouncer()
+    val playPageSound = rememberPageChangeSound()
     val listState = rememberLazyListState()
+    var singlePage by rememberSaveable(uri.toString()) { mutableStateOf(false) }
+    val pager = rememberPagerState { vm.sizes.size }
     var menu by remember { mutableStateOf(false) }
     var showSearch by remember { mutableStateOf(false) }
     var goTo by remember { mutableStateOf(false) }
@@ -218,14 +225,15 @@ fun ViewerScreen(
     var nightReading by rememberSaveable(uri.toString()) { mutableStateOf(false) }
     var scale by remember { mutableFloatStateOf(1f) }
     var offsetX by remember { mutableFloatStateOf(0f) }
+    var offsetY by remember { mutableFloatStateOf(0f) }
     val renderer = vm.renderer
 
-    LaunchedEffect(listState, renderer) {
-        if (renderer != null) {
-            var previous = listState.firstVisibleItemIndex
-            snapshotFlow { listState.firstVisibleItemIndex }.distinctUntilChanged().collect { page ->
+    LaunchedEffect(pager, singlePage) {
+        if (singlePage) {
+            var previous = pager.currentPage
+            snapshotFlow { pager.settledPage }.distinctUntilChanged().collect { page ->
                 if (page != previous) {
-                    view.playSoundEffect(if (page > previous) SoundEffectConstants.NAVIGATION_RIGHT else SoundEffectConstants.NAVIGATION_LEFT)
+                    playPageSound()
                     announce("Page ${page + 1} of ${vm.sizes.size}")
                     previous = page
                 }
@@ -241,28 +249,38 @@ fun ViewerScreen(
         actions = {
             if (renderer != null) {
                 IconButton(
+                    onClick = {
+                        singlePage = !singlePage
+                        scale = 1f; offsetX = 0f; offsetY = 0f
+                        scope.launch {
+                            if (singlePage) pager.scrollToPage(listState.firstVisibleItemIndex.coerceAtMost(vm.sizes.lastIndex))
+                            else listState.scrollToItem(pager.currentPage)
+                        }
+                    },
+                    modifier = Modifier.semantics { stateDescription = if (singlePage) "One page at a time" else "Continuous scroll" },
+                ) { Icon(Icons.Outlined.ViewCarousel, "Page view mode") }
+                IconButton(
                     onClick = { nightReading = !nightReading },
                     modifier = Modifier.semantics { stateDescription = if (nightReading) "On" else "Off" },
                 ) { Icon(Icons.Outlined.Contrast, "Invert page colors") }
                 IconButton(onClick = { showSearch = true }) { Icon(Icons.Outlined.Search, "Search in document") }
-                IconButton(onClick = { vm.uriValue?.let { shareFiles(context, listOf(it), listOf("application/pdf")) } }) { Icon(Icons.Outlined.Share, "Share") }
                 Box {
                     IconButton(onClick = { menu = true }) { Icon(Icons.Outlined.MoreVert, "More options") }
                     if (menu) ActionDialog("PDF options", onClose = { menu = false }) {
+                        DropdownMenuItem(text = { Text("Share") }, onClick = { menu = false; vm.uriValue?.let { shareFiles(context, listOf(it), listOf("application/pdf")) } })
+                        DropdownMenuItem(text = { Text("Zoom in") }, enabled = scale < 4f, onClick = { scale = (scale + 0.5f).coerceAtMost(4f) })
+                        DropdownMenuItem(text = { Text("Zoom out") }, enabled = scale > 1f, onClick = { scale = (scale - 0.5f).coerceAtLeast(1f); if (scale == 1f) { offsetX = 0f; offsetY = 0f } })
                         DropdownMenuItem(text = { Text("Use a tool…") }, onClick = { menu = false; tools = true })
                         DropdownMenuItem(text = { Text("Read text page by page") }, onClick = { menu = false; vm.workingFile?.let { onReadText(it, vm.name) } })
-                        DropdownMenuItem(text = { Text("Go to page…") }, onClick = { menu = false; goTo = true })
+                        if (!singlePage) DropdownMenuItem(text = { Text("Go to page…") }, onClick = { menu = false; goTo = true })
                         DropdownMenuItem(text = { Text("Rename") }, onClick = { menu = false; renaming = true })
-                        DropdownMenuItem(text = { Text("Open with another app") }, onClick = { menu = false; vm.uriValue?.let { openExternally(context, it, "application/pdf") } })
                     }
                 }
             }
         },
         bottomBar = {
-            if (renderer != null) ReaderPageNavigation(listState.firstVisibleItemIndex, vm.sizes.size) { page ->
-                if (page != listState.firstVisibleItemIndex) {
-                    scope.launch { listState.scrollToItem(page) }
-                }
+            if (renderer != null && singlePage) ReaderPageNavigation(pager.currentPage, vm.sizes.size) { page ->
+                scope.launch { pager.animateScrollToPage(page) }
             }
         },
         // Always at hand while reading: add scanned pages, photos, another PDF or a blank page.
@@ -284,9 +302,31 @@ fun ViewerScreen(
                     }
                 }
                 renderer == null -> CircularProgressIndicator(Modifier.align(Alignment.Center))
-                else -> BoxWithConstraints(Modifier.fillMaxSize()) {
+                else -> BoxWithConstraints(Modifier.fillMaxSize().clipToBounds()) {
                     val widthPx = with(LocalDensity.current) { maxWidth.toPx() }
-                    LazyColumn(
+                    if (singlePage) HorizontalPager(
+                        pager,
+                        Modifier.fillMaxSize().pointerInput(Unit) {
+                            awaitEachGesture {
+                                awaitFirstDown(requireUnconsumed = false)
+                                do {
+                                    val event = awaitPointerEvent()
+                                    if (event.changes.size >= 2 || scale > 1f) {
+                                        scale = (scale * event.calculateZoom()).coerceIn(1f, 4f)
+                                        val limit = (scale - 1f) * size.width / 2
+                                        offsetX = (offsetX + event.calculatePan().x).coerceIn(-limit, limit)
+                                        val verticalLimit = (scale - 1f) * size.height / 2
+                                        offsetY = (offsetY + event.calculatePan().y).coerceIn(-verticalLimit, verticalLimit)
+                                        event.changes.forEach { it.consume() }
+                                    }
+                                } while (event.changes.any { it.pressed })
+                            }
+                        }.graphicsLayer { scaleX = scale; scaleY = scale; translationX = offsetX; translationY = offsetY },
+                        userScrollEnabled = scale == 1f,
+                    ) { index ->
+                        val (w, h) = vm.sizes[index]
+                        PageImage(renderer, index, w, h, (widthPx * 1.5f).toInt(), vm.sizes.size, nightReading, fitPage = true)
+                    } else LazyColumn(
                         state = listState,
                         contentPadding = PaddingValues(12.dp),
                         verticalArrangement = Arrangement.spacedBy(12.dp),
@@ -310,36 +350,18 @@ fun ViewerScreen(
                                             scale = (scale * event.calculateZoom()).coerceIn(1f, 4f)
                                             val limit = (scale - 1f) * size.width / 2
                                             offsetX = (offsetX + event.calculatePan().x).coerceIn(-limit, limit)
+                                            val verticalLimit = (scale - 1f) * size.height / 2
+                                            offsetY = (offsetY + event.calculatePan().y).coerceIn(-verticalLimit, verticalLimit)
                                             event.changes.forEach { it.consume() }
                                         }
                                     } while (event.changes.any { it.pressed })
-                                    if (!multiplePointers && scale == 1f && kotlin.math.abs(distance) > 80.dp.toPx() &&
-                                        kotlin.math.abs(distance) > kotlin.math.abs(vertical) * 2
-                                    ) {
-                                        val target = (listState.firstVisibleItemIndex + if (distance < 0) 1 else -1)
-                                            .coerceIn(0, vm.sizes.lastIndex)
-                                        if (target != listState.firstVisibleItemIndex) {
-                                            scope.launch { listState.scrollToItem(target) }
-                                        }
-                                    }
                                 }
                             }
-                            .graphicsLayer { scaleX = scale; scaleY = scale; translationX = offsetX },
+                            .graphicsLayer { scaleX = scale; scaleY = scale; translationX = offsetX; translationY = offsetY },
                     ) {
                         itemsIndexed(vm.sizes) { index, (w, h) ->
                             PageImage(renderer, index, w, h, (widthPx * 1.5f).toInt(), vm.sizes.size, nightReading)
                         }
-                    }
-                    val current by remember { derivedStateOf { listState.firstVisibleItemIndex } }
-                    Surface(
-                        onClick = { goTo = true },
-                        shape = RoundedCornerShape(16.dp), color = MaterialTheme.colorScheme.inverseSurface,
-                        modifier = Modifier.align(Alignment.BottomCenter).padding(16.dp),
-                    ) {
-                        Text(
-                            "${current + 1} / ${vm.sizes.size}", color = MaterialTheme.colorScheme.inverseOnSurface,
-                            modifier = Modifier.padding(horizontal = 16.dp, vertical = 8.dp).semantics { contentDescription = "Page ${current + 1} of ${vm.sizes.size}. Double tap to go to a page." },
-                        )
                     }
                 }
             }
@@ -387,7 +409,7 @@ fun ViewerScreen(
                                     headlineContent = { Text("Page ${hit.page + 1}") },
                                     supportingContent = { Text(hit.snippet, maxLines = 3) },
                                     modifier = Modifier.clickable(onClickLabel = "Go to page ${hit.page + 1}") {
-                                        scope.launch { listState.scrollToItem(hit.page) }
+                                        scope.launch { if (singlePage) pager.animateScrollToPage(hit.page) else listState.scrollToItem(hit.page) }
                                         showSearch = false
                                     },
                                 )
@@ -418,17 +440,18 @@ fun ViewerScreen(
 }
 
 @Composable
-private fun PageImage(renderer: PdfPageRenderer, index: Int, w: Int, h: Int, targetWidthPx: Int, count: Int, inverted: Boolean = false) {
+private fun PageImage(renderer: PdfPageRenderer, index: Int, w: Int, h: Int, targetWidthPx: Int, count: Int, inverted: Boolean = false, fitPage: Boolean = false) {
     val bitmap by produceState<Bitmap?>(null, renderer, index) {
         val longest = if (h > w) targetWidthPx * h / w.coerceAtLeast(1) else targetWidthPx
         value = runCatching { renderer.renderFit(index, longest.coerceAtMost(4000)) }.getOrNull()
     }
     Box(
-        Modifier.fillMaxWidth().aspectRatio(w.toFloat() / h.coerceAtLeast(1)).background(if (inverted) Color.Black else Color.White)
+        (if (fitPage) Modifier.fillMaxSize() else Modifier.fillMaxWidth().aspectRatio(w.toFloat() / h.coerceAtLeast(1)))
+            .background(if (inverted) Color.Black else Color.White)
             .semantics { contentDescription = "Page ${index + 1} of $count. To hear the words, use Read text in the menu." },
         contentAlignment = Alignment.Center,
     ) {
-        bitmap?.let { Image(it.asImageBitmap(), null, contentScale = ContentScale.FillBounds, colorFilter = if (inverted) ColorFilter.colorMatrix(ColorMatrix(pageInversionMatrix())) else null, modifier = Modifier.fillMaxSize()) }
+        bitmap?.let { Image(it.asImageBitmap(), null, contentScale = if (fitPage) ContentScale.Fit else ContentScale.FillBounds, colorFilter = if (inverted) ColorFilter.colorMatrix(ColorMatrix(pageInversionMatrix())) else null, modifier = Modifier.fillMaxSize()) }
             ?: CircularProgressIndicator()
     }
 }

@@ -126,12 +126,12 @@ class AccessibilityTest {
         repeat(2) { vm.addBlankPage() }
         compose.setContent { PdfEditorTheme(dynamicColor = false) { PageGrid(vm, reorderable = true, contentPadding = PaddingValues()) } }
         compose.onNode(hasContentDescription("Page 2 of 2, blank page")).performSemanticsAction(SemanticsActions.OnClick)
-        compose.onNodeWithText("Page 2 of 2").assertExists()
+        compose.onNodeWithText("2 / 2").assertExists()
         compose.onNode(hasContentDescription("Close page view")).assertHasClickAction()
         compose.onNode(hasContentDescription("Rotate page right")).performClick()
         assertEquals(90, vm.pages[1].rotation)
         compose.onNode(hasText("Previous")).performClick()
-        compose.onNodeWithText("Page 1 of 2").assertExists()
+        compose.onNodeWithText("1 / 2").assertExists()
         // Per-page filters: the strip is a group of radio buttons.
         compose.onNode(hasContentDescription("Filter: Original")).performClick()
         compose.onNode(hasContentDescription("Auto enhance", substring = true)).performClick()
@@ -204,9 +204,9 @@ class AccessibilityTest {
         val host = com.naeemhashmi.pdfeditor.ui.tools.ToolHost(AppViewModel(app), {}, {})
         compose.setContent { PdfEditorTheme(dynamicColor = false) { com.naeemhashmi.pdfeditor.ui.tools.ImagesToPdfScreen(host, vm) } }
         compose.onNode(hasText("Notes page.jpg")).performSemanticsAction(SemanticsActions.OnClick)
-        compose.onNodeWithText("Page 1 of 2").assertExists()
+        compose.onNodeWithText("1 / 2").assertExists()
         compose.onNode(hasText("Next")).performClick()
-        compose.onNodeWithText("Page 2 of 2").assertExists()
+        compose.onNodeWithText("2 / 2").assertExists()
         compose.onNode(hasContentDescription("Rotate page right")).performClick()
         assertEquals(90, vm.pages[1].rotation)
         compose.onNode(hasContentDescription("Crop and straighten page")).assertHasClickAction()

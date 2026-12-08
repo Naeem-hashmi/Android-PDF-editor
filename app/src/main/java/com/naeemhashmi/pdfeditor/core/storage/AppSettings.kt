@@ -26,6 +26,10 @@ class AppSettings(context: Context) {
         prefs.edit { putString("reading_mode", mode.name) }
     }
 
+    private val _pageSounds = MutableStateFlow(prefs.getBoolean("page_sounds", true))
+    val pageSounds: StateFlow<Boolean> = _pageSounds.asStateFlow()
+    fun setPageSounds(value: Boolean) { _pageSounds.value = value; prefs.edit { putBoolean("page_sounds", value) } }
+
     private val _theme = MutableStateFlow(enumOr(prefs.getString("theme", null), ThemeMode.SYSTEM))
     val theme: StateFlow<ThemeMode> = _theme.asStateFlow()
 

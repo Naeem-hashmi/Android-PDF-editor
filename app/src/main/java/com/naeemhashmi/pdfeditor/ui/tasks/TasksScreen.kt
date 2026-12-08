@@ -133,9 +133,11 @@ fun TasksScreen(
     onOpen: (String) -> Unit,
     onOpenPdf: (SavedFile) -> Unit = {},
     onArrangePages: (SavedFile) -> Unit = {},
+    onOpenDocument: ((SavedFile) -> Unit)? = null,
 ) {
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
+    val snackbar = remember { androidx.compose.material3.SnackbarHostState() }
     val selected = remember { androidx.compose.runtime.mutableStateListOf<String>() }
     var deleting by remember { mutableStateOf<List<TaskRecord>?>(null) }
     val tasks by app.taskList.collectAsStateWithLifecycle()
@@ -177,15 +179,13 @@ fun TasksScreen(
         when {
             task.status != TaskStatus.DONE || only == null -> onOpen(task.id)
             only.mimeType == PDF -> onOpenPdf(only)
+            com.naeemhashmi.pdfeditor.core.document.DocumentFormat.detect(only.name, only.mimeType) != null && onOpenDocument != null -> onOpenDocument(only)
             else -> openExternally(context, Uri.parse(only.uri), only.mimeType)
         }
     }
 
     fun actionsFor(task: TaskRecord): List<ItemAction> = buildList {
         val only = task.outputs.singleOrNull()
-        if (task.status == TaskStatus.DONE && only != null) {
-            add(ItemAction("Open with another app", Icons.AutoMirrored.Outlined.OpenInNew) { openExternally(context, Uri.parse(only.uri), only.mimeType) })
-        }
         if (task.outputs.isNotEmpty()) add(ItemAction("Share", Icons.Outlined.Share) { shareFiles(context, task.outputs.map { Uri.parse(it.uri) }, task.outputs.map { it.mimeType }) })
         if (only?.mimeType == PDF) add(ItemAction("Add or arrange pages", Icons.Outlined.Add) { onArrangePages(only) })
         add(ItemAction("Task details", Icons.Outlined.Info) { onOpen(task.id) })
@@ -195,20 +195,20 @@ fun TasksScreen(
         if (!task.status.isActive) add(ItemAction("Remove from list (keep file)", Icons.Outlined.PlaylistRemove) { app.tasks.delete(task.id) })
     }
 
-    Scaffold(topBar = {
+    Scaffold(snackbarHost = { androidx.compose.material3.SnackbarHost(snackbar) },topBar = {
         if (selected.isNotEmpty()) SelectionHeader(
             count = chosen.size, total = shown.size,
             onClear = { selected.clear() }, onSelectAll = { selected.clear(); selected += shown.map { it.id } },
-            actions = listOf(
-                ItemAction("Share files", Icons.Outlined.Share) {
+            actions = buildList {
+                if (chosen.any { it.outputs.isNotEmpty() }) add(ItemAction("Share files", Icons.Outlined.Share) {
                     val files = chosen.flatMap { it.outputs }
                     shareFiles(context, files.map { Uri.parse(it.uri) }, files.map { it.mimeType })
-                },
-                ItemAction("Delete files from phone", Icons.Outlined.Delete, destructive = true) { deleting = chosen },
-                ItemAction("Remove from list (keep files)", Icons.Outlined.PlaylistRemove) {
+                })
+                if (chosen.any { it.outputs.isNotEmpty() }) add(ItemAction("Delete files from phone", Icons.Outlined.Delete, destructive = true) { deleting = chosen })
+                add(ItemAction("Remove from list (keep files)", Icons.Outlined.PlaylistRemove) {
                     chosen.filter { !it.status.isActive }.forEach { app.tasks.delete(it.id) }; selected.clear()
-                },
-            ),
+                })
+            },
         ) else SearchHeader("Tasks", query, { query = it }, "Search tasks and files") { FilterMenuButton(groups, filtersActive) }
     }) { padding ->
         LazyColumn(
@@ -247,9 +247,17 @@ fun TasksScreen(
             confirmButton = {
                 TextButton(onClick = {
                     scope.launch {
-                        files.forEach { app.outputStore.delete(Uri.parse(it.uri)) }
-                        list.forEach { if (!it.status.isActive) app.tasks.delete(it.id) }
+                        var failed = 0
+                        list.forEach { task ->
+                            val remaining = task.outputs.filterNot { app.outputStore.delete(Uri.parse(it.uri)) }
+                            if (remaining.isEmpty() && !task.status.isActive) app.tasks.delete(task.id)
+                            else {
+                                failed += remaining.size
+                                app.tasks.repo.update(task.id) { it.copy(outputs = remaining) }
+                            }
+                        }
                         selected.clear(); deleting = null
+                        snackbar.showSnackbar(if (failed == 0) "Files deleted." else "$failed files couldn't be deleted. Their tasks remain in the list; check write access and try again.")
                     }
                 }) { Text("Delete", color = MaterialTheme.colorScheme.error) }
             },
@@ -293,6 +301,7 @@ private fun TaskCard(task: TaskRecord, selected: Boolean, selecting: Boolean, ac
 fun TaskDetailScreen(
     app: AppViewModel, taskId: String, onBack: () -> Unit, onOpenPdf: (SavedFile) -> Unit, onRead: (String) -> Unit,
     onAddPages: (SavedFile, AddPagesAction) -> Unit = { _, _ -> },
+    onOpenDocument: ((SavedFile) -> Unit)? = null,
 ) {
     val tasks by app.taskList.collectAsStateWithLifecycle()
     val task = tasks.firstOrNull { it.id == taskId }
@@ -373,7 +382,9 @@ fun TaskDetailScreen(
                                 Text(FileStore.formatSize(output.sizeBytes), style = MaterialTheme.typography.bodySmall)
                             }
                             TextButton(onClick = {
-                                if (output.mimeType == "application/pdf") onOpenPdf(output) else openExternally(context, Uri.parse(output.uri), output.mimeType)
+                                if (output.mimeType == "application/pdf") onOpenPdf(output)
+                                else if (com.naeemhashmi.pdfeditor.core.document.DocumentFormat.detect(output.name, output.mimeType) != null && onOpenDocument != null) onOpenDocument(output)
+                                else openExternally(context, Uri.parse(output.uri), output.mimeType)
                             }, modifier = Modifier.semantics { contentDescription = "Open ${output.name}" }) { Text("Open") }
                             TextButton(onClick = { shareFiles(context, listOf(Uri.parse(output.uri)), listOf(output.mimeType)) }, modifier = Modifier.semantics { contentDescription = "Share ${output.name}" }) { Text("Share") }
                         }

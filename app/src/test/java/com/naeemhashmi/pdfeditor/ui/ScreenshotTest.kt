@@ -98,6 +98,30 @@ class ScreenshotTest {
     @Test @Config(qualifiers = "w400dp-h860dp-night-xhdpi")
     fun homeDark() = shoot("02_tools_dark", dark = true) { HomeScreen(emptyList(), {}, {}) }
 
+    @Test fun documentText() {
+        val file = File(app.cacheDir, "document-preview.html").apply {
+            writeText("<h1>Project notes</h1><p>Read headings and paragraphs separately.</p><table><tr><th>Task</th><th>Status</th></tr><tr><td>Accessibility</td><td>In review</td></tr></table>")
+        }
+        shoot("15_document_text", waitMs = 1200) {
+            com.naeemhashmi.pdfeditor.ui.document.DocumentViewerScreen(
+                com.naeemhashmi.pdfeditor.ui.document.DocumentFile(Uri.fromFile(file), "Project notes.html", "text/html"),
+                com.naeemhashmi.pdfeditor.core.document.DocumentFormat.HTML, {}, {},
+            )
+        }
+    }
+
+    @Test fun presentationSlide() {
+        val blocks = listOf(
+            com.naeemhashmi.pdfeditor.core.document.DocumentBlock("Slide 1 of 2: Overview", com.naeemhashmi.pdfeditor.core.document.DocumentRole.HEADING),
+            com.naeemhashmi.pdfeditor.core.document.DocumentBlock("One slide at a time, with a single navigation row."),
+            com.naeemhashmi.pdfeditor.core.document.DocumentBlock("Slide 2 of 2: Next steps", com.naeemhashmi.pdfeditor.core.document.DocumentRole.HEADING),
+            com.naeemhashmi.pdfeditor.core.document.DocumentBlock("Next slide text"),
+        )
+        shoot("16_presentation_slide") {
+            com.naeemhashmi.pdfeditor.ui.document.DocumentContent(blocks, format = com.naeemhashmi.pdfeditor.core.document.DocumentFormat.POWERPOINT)
+        }
+    }
+
     @Test fun organize() {
         val vm = ToolViewModel(app, Tool.ORGANIZE)
         val pdf = File(app.cacheDir, "sample.pdf").apply { writeBytes(ByteArray(10)) }

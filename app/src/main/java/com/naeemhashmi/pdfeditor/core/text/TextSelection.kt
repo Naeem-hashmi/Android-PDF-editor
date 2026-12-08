@@ -16,6 +16,12 @@ internal enum class CopyUnit(val label: String, private val separator: String) {
 internal class TextSegments(private val source: String, private val unit: CopyUnit, private val offsets: IntArray, val size: Int) {
     fun part(index: Int): String = source.substring(offsets[index * 2], offsets[index * 2 + 1])
 
+    /** Replaces one unit without changing punctuation, whitespace or the rest of the source. */
+    fun replace(index: Int, replacement: String): String {
+        require(index in 0 until size)
+        return source.replaceRange(offsets[index * 2], offsets[index * 2 + 1], replacement)
+    }
+
     fun matchingIndices(query: String, checkCancelled: () -> Unit = {}): IntArray {
         val matches = IntArray(size)
         var count = 0

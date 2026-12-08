@@ -31,6 +31,12 @@ class TextSelectionTest {
         assertEquals("First\r\nSecond", lines.copy(setOf(0, 1)))
     }
 
+    @Test fun unitEditsPreserveWhitespaceAndUnicodeOutsideTheEditedRange() {
+        val original = "First\r\n\r\n😀 second\r\nEnd"
+        assertEquals("Changed\r\n\r\n😀 second\r\nEnd", segmentText(original, CopyUnit.PARAGRAPH).replace(0, "Changed"))
+        assertEquals("First\r\n\r\n😀 changed\r\nEnd", segmentText(original, CopyUnit.LINE).replace(1, "😀 changed"))
+    }
+
     @Test fun charactersKeepEmojiAndCombiningMarksTogether() {
         val parts = segmentText("😀e\u0301", CopyUnit.CHARACTER)
         assertEquals(2, parts.size)

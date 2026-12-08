@@ -32,6 +32,8 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.dp
 import androidx.core.content.FileProvider
 import com.naeemhashmi.pdfeditor.BuildConfig
+import com.naeemhashmi.pdfeditor.core.update.DownloadProgress
+import com.naeemhashmi.pdfeditor.core.update.updateMegabytes
 import com.naeemhashmi.pdfeditor.core.update.ApkRelease
 import com.naeemhashmi.pdfeditor.core.update.checkForApkUpdate
 import com.naeemhashmi.pdfeditor.core.update.downloadVerifiedApk
@@ -50,8 +52,8 @@ internal fun ApkUpdateDialog(checkRequest: Int = 0, onCheckResult: (String) -> U
     var release by remember { mutableStateOf<ApkRelease?>(null) }
     var apk by remember { mutableStateOf<File?>(null) }
     var downloadJob by remember { mutableStateOf<Job?>(null) }
-    val progressState = remember { MutableStateFlow<Int?>(null) }
-    val percent by progressState.collectAsStateWithLifecycle()
+    val progressState = remember { MutableStateFlow<DownloadProgress?>(null) }
+    val downloadProgress by progressState.collectAsStateWithLifecycle()
     val downloading = downloadJob != null
     var error by remember { mutableStateOf<String?>(null) }
 
@@ -121,12 +123,19 @@ internal fun ApkUpdateDialog(checkRequest: Int = 0, onCheckResult: (String) -> U
             }
             Column(Modifier.heightIn(max = 360.dp).verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(12.dp)) {
                 Text(message, Modifier.semantics { liveRegion = LiveRegionMode.Polite })
+                Text(available.sizeBytes?.let { "Download size: ${updateMegabytes(it)}" } ?: "Download size unavailable. Progress will show downloaded MB.")
                 if (downloading) {
-                    val current = percent
+                    val progress = downloadProgress
+                    val current = progress?.percent
                     if (current == null) LinearProgressIndicator()
                     else {
                         LinearProgressIndicator(progress = { current / 100f })
                         Text("$current% downloaded")
+                    }
+                    progress?.let {
+                        Text("${updateMegabytes(it.downloadedBytes)} downloaded")
+                        it.remainingBytes?.let { remaining -> Text("${updateMegabytes(remaining)} remaining") }
+                        Text(it.etaSeconds?.let { seconds -> "About ${seconds / 60} min ${seconds % 60} sec remaining" } ?: "Estimating time remaining")
                     }
                 } else if (available.notes.isNotBlank()) {
                     Text("What's new", Modifier.semantics { heading() })

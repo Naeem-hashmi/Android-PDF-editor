@@ -237,7 +237,18 @@ private fun SpannableStringBuilder.appendStyled(text: String, bold: Boolean, ita
 
 private fun parseColor(hex: String?): Int? = hex?.takeIf { it.length == 6 && it != "auto" }?.let { runCatching { Color.parseColor("#$it") }.getOrNull() }
 
-private fun ZipFile.xml(path: String): XNode? = getEntry(path)?.let { e -> getInputStream(e).use { XNode.parse(it) } }
+internal fun ZipFile.xml(path: String): XNode? = getEntry(path)?.let { entry ->
+    val bytes = getInputStream(entry).use { com.naeemhashmi.pdfeditor.core.document.readDocumentBytes(it, 12 * 1024 * 1024) {} }
+    var nodes = 0
+    bytes.inputStream().use { input -> XNode.parse(input) { depth ->
+        if (depth > 128 || ++nodes > 200_000) throw com.naeemhashmi.pdfeditor.core.document.DocumentLimitException()
+    } }
+}
+
+internal fun ZipFile.officeMainPart(fallback: String): String =
+    xml("_rels/.rels")?.find("Relationship")?.firstOrNull {
+        it.attr("Type")?.endsWith("/officeDocument") == true && !it.attr("TargetMode").equals("External", true)
+    }?.attr("Target")?.let { resolvePath("", it) } ?: fallback
 
 private fun ZipFile.rels(partPath: String): Map<String, String> {
     val dir = partPath.substringBeforeLast('/', "")
@@ -250,9 +261,10 @@ private fun ZipFile.rels(partPath: String): Map<String, String> {
 }
 
 internal fun resolvePath(dir: String, target: String): String {
-    if (target.startsWith("/")) return target.drop(1)
+    val decoded = java.net.URLDecoder.decode(target.replace("+", "%2B"), "UTF-8").replace('\\', '/')
+    if (decoded.startsWith("/")) return decoded.drop(1)
     val parts = (if (dir.isEmpty()) emptyList() else dir.split('/')).toMutableList()
-    for (p in target.split('/')) when (p) { ".." -> if (parts.isNotEmpty()) parts.removeAt(parts.lastIndex); ".", "" -> Unit; else -> parts += p }
+    for (p in decoded.split('/')) when (p) { ".." -> if (parts.isNotEmpty()) parts.removeAt(parts.lastIndex); ".", "" -> Unit; else -> parts += p }
     return parts.joinToString("/")
 }
 
@@ -270,8 +282,9 @@ private class DocxRenderer(private val file: File) {
 
     suspend fun render(sink: PageSink, progress: (Int, Int) -> Unit) {
         ZipFile(file).use { zip ->
-            val document = zip.xml("word/document.xml") ?: throw IllegalArgumentException("This is not a valid Word document")
-            val rels = zip.rels("word/document.xml")
+            val mainPart = zip.officeMainPart("word/document.xml")
+            val document = zip.xml(mainPart) ?: throw IllegalArgumentException("This is not a valid Word document")
+            val rels = zip.rels(mainPart)
             val styles = zip.xml("word/styles.xml")
             val defaultSize = styles?.find("rPrDefault")?.firstOrNull()?.find("sz")?.firstOrNull()?.attr("val")?.toFloatOrNull()?.div(2) ?: 11f
             val headingSizes = mutableMapOf<String, Float>()
@@ -404,8 +417,9 @@ private class PptxRenderer(private val file: File) {
 
     suspend fun render(sink: PageSink, progress: (Int, Int) -> Unit) {
         ZipFile(file).use { zip ->
-            val presentation = zip.xml("ppt/presentation.xml") ?: throw IllegalArgumentException("This is not a valid PowerPoint file")
-            val presRels = zip.rels("ppt/presentation.xml")
+            val mainPart = zip.officeMainPart("ppt/presentation.xml")
+            val presentation = zip.xml(mainPart) ?: throw IllegalArgumentException("This is not a valid PowerPoint file")
+            val presRels = zip.rels(mainPart)
             val size = presentation.find("sldSz").firstOrNull()
             val slideW = (size?.attr("cx")?.toFloatOrNull() ?: 9_144_000f) / 12700
             val slideH = (size?.attr("cy")?.toFloatOrNull() ?: 6_858_000f) / 12700
@@ -615,8 +629,9 @@ private class XlsxRenderer(private val file: File) {
 
     suspend fun render(sink: PageSink, progress: (Int, Int) -> Unit) {
         ZipFile(file).use { zip ->
-            val workbook = zip.xml("xl/workbook.xml") ?: throw IllegalArgumentException("This is not a valid Excel file")
-            val rels = zip.rels("xl/workbook.xml")
+            val mainPart = zip.officeMainPart("xl/workbook.xml")
+            val workbook = zip.xml(mainPart) ?: throw IllegalArgumentException("This is not a valid Excel file")
+            val rels = zip.rels(mainPart)
             val shared = zip.xml("xl/sharedStrings.xml")?.all("sst")?.firstOrNull()?.all("si")?.map { si ->
                 si.find("t").joinToString("") { it.text.toString() }
             }.orEmpty()

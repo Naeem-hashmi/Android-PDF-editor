@@ -105,7 +105,8 @@ internal fun LocalCodePreview(source: String, format: DocumentFormat, onClose: (
                         when (format) {
                             DocumentFormat.JAVASCRIPT -> "Run JavaScript"
                             DocumentFormat.CSS -> "CSS sample preview"
-                            else -> "Run HTML"
+                            DocumentFormat.MARKDOWN -> "Markdown web preview"
+                            else -> "HTML web preview"
                         },
                         style = MaterialTheme.typography.titleLarge,
                     )
@@ -193,6 +194,11 @@ internal fun LocalCodePreview(source: String, format: DocumentFormat, onClose: (
 
 internal fun localPreviewHtml(source: String, format: DocumentFormat): String = when (format) {
     DocumentFormat.JAVASCRIPT -> "<!doctype html><html><body></body></html>"
+    DocumentFormat.MARKDOWN -> {
+        val extensions = listOf(org.commonmark.ext.gfm.tables.TablesExtension.create())
+        val parser = org.commonmark.parser.Parser.builder().extensions(extensions).build()
+        org.commonmark.renderer.html.HtmlRenderer.builder().extensions(extensions).escapeHtml(true).build().render(parser.parse(source))
+    }
     DocumentFormat.CSS -> """<!doctype html><html><head><meta name="viewport" content="width=device-width, initial-scale=1"><style>$source</style></head>
         <body><main><h1>Style preview</h1><h2>Heading</h2><p>This sample paragraph uses your stylesheet.</p>
         <ul><li>First list item</li><li>Second list item</li></ul><button type="button">Sample button</button>

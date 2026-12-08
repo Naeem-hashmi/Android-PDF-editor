@@ -1,5 +1,6 @@
 package com.naeemhashmi.pdfeditor.ui.common
 
+import android.content.ClipData
 import android.content.ActivityNotFoundException
 import android.content.Context
 import android.content.ComponentName
@@ -31,15 +32,33 @@ fun openExternally(context: Context, uri: Uri, mimeType: String) {
     }
 }
 
-fun shareFiles(context: Context, uris: List<Uri>, mimeTypes: List<String>) {
-    if (uris.isEmpty()) return
-    val intent = if (uris.size == 1) {
-        Intent(Intent.ACTION_SEND).putExtra(Intent.EXTRA_STREAM, uris[0]).setType(mimeTypes.first())
+internal fun fileShareIntent(uris: List<Uri>, mimeTypes: List<String>): Intent {
+    require(uris.isNotEmpty()) { "Select a saved file to share." }
+    val unique = uris.distinct()
+    require(unique.all { it.scheme == "content" }) { "These files need to be saved before sharing." }
+    val type = mimeTypes.distinct().singleOrNull() ?: "*/*"
+    val intent = if (unique.size == 1) {
+        Intent(Intent.ACTION_SEND).putExtra(Intent.EXTRA_STREAM, unique[0]).setType(type)
     } else {
-        Intent(Intent.ACTION_SEND_MULTIPLE).putParcelableArrayListExtra(Intent.EXTRA_STREAM, ArrayList(uris))
-            .setType(mimeTypes.distinct().singleOrNull() ?: "*/*")
-    }.addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
-    context.startActivity(Intent.createChooser(intent, "Share"))
+        Intent(Intent.ACTION_SEND_MULTIPLE).putParcelableArrayListExtra(Intent.EXTRA_STREAM, ArrayList(unique)).setType(type)
+    }
+    intent.clipData = ClipData.newRawUri("Shared documents", unique.first()).apply {
+        unique.drop(1).forEach { addItem(ClipData.Item(it)) }
+    }
+    return intent.addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
+}
+
+fun shareFiles(context: Context, uris: List<Uri>, mimeTypes: List<String>) {
+    try {
+        val intent = fileShareIntent(uris, mimeTypes)
+        context.startActivity(Intent.createChooser(intent, "Share documents").addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION))
+    } catch (_: ActivityNotFoundException) {
+        Toast.makeText(context, "No app is available to share these documents.", Toast.LENGTH_LONG).show()
+    } catch (failure: IllegalArgumentException) {
+        Toast.makeText(context, failure.message ?: "Select a saved file to share.", Toast.LENGTH_LONG).show()
+    } catch (_: SecurityException) {
+        Toast.makeText(context, "Access to a selected file has expired. Open it again and try sharing.", Toast.LENGTH_LONG).show()
+    }
 }
 
 fun shareText(context: Context, text: String, subject: String) {

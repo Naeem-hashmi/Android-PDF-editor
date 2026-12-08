@@ -40,6 +40,10 @@ import androidx.compose.material3.SegmentedButton
 import androidx.compose.material3.SegmentedButtonDefaults
 import androidx.compose.material3.SingleChoiceSegmentedButtonRow
 import androidx.compose.material3.Text
+import androidx.compose.material3.ListItem
+import androidx.compose.material3.LinearProgressIndicator
+import androidx.compose.foundation.clickable
+import androidx.compose.material.icons.outlined.Folder
 import androidx.compose.material3.TextButton
 import androidx.compose.material3.TopAppBar
 import androidx.compose.runtime.Composable
@@ -60,6 +64,7 @@ import androidx.compose.ui.semantics.role
 import androidx.compose.ui.semantics.selected
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.dp
+import androidx.lifecycle.compose.LifecycleEventEffect
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
@@ -99,10 +104,10 @@ import kotlinx.coroutines.launch
 import java.io.File
 
 private enum class Source(val label: String, val title: String) {
-    APP("Saved", "Saved by Pagewell"), RECENT("Recent", "Recently opened"), DEVICE("On phone", "Everything on phone"),
+    APP("Saved", "Saved by Pagewell"), RECENT("Recent", "Recently opened"), DEVICE("On phone", "Indexed documents on phone"), FOLDER("Folder", "Selected folder"),
 }
 
-private enum class TypeFilter(val label: String) { ALL("All"), PDF("PDF"), WORD("Word"), PPT("PowerPoint"), EXCEL("Excel"), IMAGE("Images"), TEXT("Text") }
+private enum class TypeFilter(val label: String) { ALL("All"), PDF("PDF"), WORD("Word"), PPT("PowerPoint"), EXCEL("Excel"), IMAGE("Images"), TEXT("Text"), CODE("Code") }
 
 private enum class SortOrder(val label: String) { NEWEST("Newest first"), OLDEST("Oldest first"), NAME("Name A–Z"), SIZE("Largest first") }
 
@@ -116,6 +121,7 @@ private fun SavedFile.matches(type: TypeFilter): Boolean {
         TypeFilter.EXCEL -> ext in setOf("xlsx", "xls")
         TypeFilter.IMAGE -> mimeType.startsWith("image/")
         TypeFilter.TEXT -> ext in setOf("txt", "log", "md", "markdown", "html", "htm")
+        TypeFilter.CODE -> ext in setOf("json", "jsonc", "css", "js", "mjs", "cjs")
     }
 }
 
@@ -129,14 +135,34 @@ private fun SavedFile.matches(type: TypeFilter): Boolean {
 internal fun FilesScreen(app: AppViewModel, onOpenDocument: (DocumentFile) -> Unit, onUseTool: (Tool, Uri) -> Unit) {
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
+    val snackbar = remember { androidx.compose.material3.SnackbarHostState() }
+    suspend fun removeFile(uri: Uri): Boolean = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) {
+        if (android.provider.DocumentsContract.isDocumentUri(context, uri)) runCatching {
+            android.provider.DocumentsContract.deleteDocument(context.contentResolver, uri)
+        }.getOrDefault(false) else app.outputStore.delete(uri)
+    }
+    suspend fun renameFile(uri: Uri, name: String): Boolean = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) {
+        if (android.provider.DocumentsContract.isDocumentUri(context, uri)) runCatching {
+            android.provider.DocumentsContract.renameDocument(context.contentResolver, uri, name) != null
+        }.getOrDefault(false) else app.outputStore.rename(uri, name)
+    }
     val lifecycle = LocalLifecycleOwner.current.lifecycle
     var source by rememberSaveable { mutableStateOf(Source.APP) }
     var type by rememberSaveable { mutableStateOf(TypeFilter.ALL) }
     var sort by rememberSaveable { mutableStateOf(SortOrder.NEWEST) }
     var query by rememberSaveable { mutableStateOf("") }
     var folder by rememberSaveable { mutableStateOf<String?>(null) }
+    var treeRoot by rememberSaveable { mutableStateOf<String?>(null) }
+    var folderParents by rememberSaveable { mutableStateOf(listOf<String?>()) }
     var files by remember { mutableStateOf<List<SavedFile>>(emptyList()) }
     var refresh by remember { mutableIntStateOf(0) }
+    var storageAllowed by remember { mutableStateOf(DeviceFiles.hasAllFilesAccess) }
+    var loading by remember { mutableStateOf(false) }
+    var loadError by remember { mutableStateOf<String?>(null) }
+    LifecycleEventEffect(Lifecycle.Event.ON_RESUME) {
+        storageAllowed = DeviceFiles.hasAllFilesAccess
+        refresh++
+    }
     var renaming by remember { mutableStateOf<SavedFile?>(null) }
     var deleting by remember { mutableStateOf<SavedFile?>(null) }
     var toolsFor by remember { mutableStateOf<SavedFile?>(null) }
@@ -153,19 +179,40 @@ internal fun FilesScreen(app: AppViewModel, onOpenDocument: (DocumentFile) -> Un
         onOpenDocument(document)
     }
 
-    // Reload when the screen resumes, the source changes, or a task finishes.
-    LaunchedEffect(source, refresh, finished, recent) {
-        lifecycle.repeatOnLifecycle(Lifecycle.State.RESUMED) {
-            files = when (source) {
-                Source.APP -> app.outputStore.listOwnFiles()
-                Source.RECENT -> recent.map { SavedFile(it.uri, it.name, it.mimeType, it.sizeBytes, "", it.openedMillis) }
-                Source.DEVICE -> DeviceFiles.listDocuments(context)
-            }
+    val openFolder = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocumentTree()) { uri ->
+        if (uri != null) {
+            try {
+                context.contentResolver.takePersistableUriPermission(uri, android.content.Intent.FLAG_GRANT_READ_URI_PERMISSION or android.content.Intent.FLAG_GRANT_WRITE_URI_PERMISSION)
+            } catch (_: SecurityException) { /* Temporary provider grants still work for this session. */ }
+            treeRoot = uri.toString(); folder = null; folderParents = emptyList(); source = Source.FOLDER; refresh++
         }
     }
 
-    val folders = if (source == Source.APP) files.map { it.folder }.distinct().sorted() else emptyList()
-    val shown = files.filter { it.matches(type) && (folder == null || it.folder == folder) && (query.isBlank() || it.name.contains(query, true)) }
+    // Reload when the screen resumes, the source changes, or a task finishes.
+    LaunchedEffect(source, refresh, finished, recent, if (source == Source.FOLDER) folder else null, treeRoot) {
+        lifecycle.repeatOnLifecycle(Lifecycle.State.RESUMED) {
+            loading = true
+            files = emptyList()
+            loadError = null
+            try {
+                files = when (source) {
+                    Source.APP -> app.outputStore.listOwnFiles()
+                    Source.RECENT -> recent.map { SavedFile(it.uri, it.name, it.mimeType, it.sizeBytes, "", it.openedMillis) }
+                    Source.DEVICE -> DeviceFiles.listDocuments(context)
+                    Source.FOLDER -> treeRoot?.let { DeviceFiles.listFolder(context, Uri.parse(it), folder?.let(Uri::parse)) }.orEmpty()
+                }
+            } catch (cancelled: kotlinx.coroutines.CancellationException) {
+                throw cancelled
+            } catch (_: Exception) {
+                loadError = "Couldn't load these files. Check storage access, then retry."
+            } finally { loading = false }
+        }
+    }
+
+    val folders = if (source == Source.APP || source == Source.DEVICE) files.map { if (source == Source.DEVICE) it.relativePath else it.folder }.distinct().sorted() else emptyList()
+    val shown = files.filter { it.mimeType != android.provider.DocumentsContract.Document.MIME_TYPE_DIR && it.matches(type) && (if (source == Source.FOLDER) true else if (source == Source.DEVICE) {
+        if (query.isNotBlank()) it.relativePath.startsWith(folder.orEmpty()) else it.relativePath.trimEnd('/') == folder.orEmpty().trimEnd('/')
+    } else folder == null || it.folder == folder) && (query.isBlank() || it.name.contains(query, true)) }
         .let { list ->
             when (sort) {
                 SortOrder.NEWEST -> list.sortedByDescending { it.modifiedMillis }
@@ -175,15 +222,35 @@ internal fun FilesScreen(app: AppViewModel, onOpenDocument: (DocumentFile) -> Un
             }
         }
 
+    val childFolders = if (source == Source.DEVICE && query.isBlank()) files.filter { it.matches(type) }
+        .mapNotNull { file ->
+            val prefix = folder.orEmpty()
+            file.relativePath.takeIf { it.startsWith(prefix) }?.removePrefix(prefix)?.trim('/')?.substringBefore('/')
+                ?.takeIf { it.isNotBlank() }?.let { prefix + it + "/" }
+        }.distinct().sorted() else emptyList()
+    val currentError = loadError
+    val isLoading = loading
+    fun upFolder() {
+        if (source == Source.FOLDER) {
+            if (folderParents.isNotEmpty()) {
+                folder = folderParents.last(); folderParents = folderParents.dropLast(1)
+            }
+            return
+        }
+        val parent = folder.orEmpty().trimEnd('/').substringBeforeLast('/', "")
+        folder = parent.takeIf { it.isNotEmpty() }?.plus("/")
+    }
+    androidx.activity.compose.BackHandler(enabled = source in setOf(Source.DEVICE, Source.FOLDER) && folder != null && selected.isEmpty()) { upFolder() }
+
     fun open(file: SavedFile) {
         onOpenDocument(DocumentFile(Uri.parse(file.uri), file.name, file.mimeType))
     }
 
     val filtersActive = type != TypeFilter.ALL || folder != null || sort != SortOrder.NEWEST
     val groups = buildList {
-        add(FilterGroup("Show", Source.entries.map { s -> FilterOption(s.title, source == s) { source = s; folder = null } }))
+        add(FilterGroup("Show", Source.entries.map { s -> FilterOption(s.title, source == s) { source = s; folder = null; folderParents = emptyList(); if (s == Source.FOLDER && treeRoot == null) openFolder.launch(null) } }))
         add(FilterGroup("Type", TypeFilter.entries.map { t -> FilterOption(t.label, type == t) { type = t } }))
-        if (folders.size > 1) add(FilterGroup("Folder", listOf(FilterOption("All folders", folder == null) { folder = null }) + folders.map { f -> FilterOption(f, folder == f) { folder = f } }))
+        if (source == Source.APP && folders.size > 1) add(FilterGroup("Folder", listOf(FilterOption("All folders", folder == null) { folder = null }) + folders.map { f -> FilterOption(f, folder == f) { folder = f } }))
         add(FilterGroup("Sort", SortOrder.entries.map { o -> FilterOption(o.label, sort == o) { sort = o } }))
     }
 
@@ -195,7 +262,6 @@ internal fun FilesScreen(app: AppViewModel, onOpenDocument: (DocumentFile) -> Un
 
     fun actionsFor(file: SavedFile): List<ItemAction> = buildList {
         val uri = Uri.parse(file.uri)
-        add(ItemAction("Open with another app", Icons.AutoMirrored.Outlined.OpenInNew) { openExternally(context, uri, file.mimeType) })
         add(ItemAction("Share", Icons.Outlined.Share) { shareFiles(context, listOf(uri), listOf(file.mimeType)) })
         if (FileKind.of(file.mimeType, file.name) == FileKind.PDF) add(ItemAction("Add or arrange pages", Icons.Outlined.Add) { onUseTool(Tool.ORGANIZE, uri) })
         add(ItemAction("Use a tool…", Icons.Outlined.Build) { toolsFor = file })
@@ -208,6 +274,7 @@ internal fun FilesScreen(app: AppViewModel, onOpenDocument: (DocumentFile) -> Un
     }
 
     Scaffold(
+        snackbarHost = { androidx.compose.material3.SnackbarHost(snackbar) },
         topBar = {
             if (selected.isNotEmpty()) SelectionHeader(
                 count = chosen.size, total = shown.size,
@@ -219,6 +286,7 @@ internal fun FilesScreen(app: AppViewModel, onOpenDocument: (DocumentFile) -> Un
                     chosen.singleOrNull()?.let { one -> addAll(actionsFor(one).filter { it.label != "Share" && !it.destructive && it.label != "Remove from recent" }) }
                 },
             ) else SearchHeader("Files", query, { query = it }, "Search files by name") {
+                IconButton(onClick = { openFolder.launch(null) }) { Icon(Icons.Outlined.Folder, "Browse a folder") }
                 IconButton(onClick = { openAny.launch(arrayOf("*/*")) }) { Icon(Icons.Outlined.FolderOpen, "Open a file from anywhere") }
                 FilterMenuButton(groups, active = filtersActive || source != Source.APP)
             }
@@ -232,27 +300,51 @@ internal fun FilesScreen(app: AppViewModel, onOpenDocument: (DocumentFile) -> Un
                 // One line saying what is shown; the choices themselves live in the filter menu.
                 Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
                     Text(
-                        listOfNotNull(source.title, type.takeIf { it != TypeFilter.ALL }?.label, folder, sort.label.takeIf { sort != SortOrder.NEWEST })
+                        listOfNotNull(source.title, type.takeIf { it != TypeFilter.ALL }?.label, folder.takeUnless { source == Source.FOLDER }, sort.label.takeIf { sort != SortOrder.NEWEST })
                             .joinToString(" · ") + " · ${shown.size} file${if (shown.size == 1) "" else "s"}",
                         style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.weight(1f),
                     )
                     if (filtersActive) TextButton(onClick = { type = TypeFilter.ALL; folder = null; sort = SortOrder.NEWEST }) { Text("Reset") }
                 }
             }
-            if (source == Source.DEVICE && !DeviceFiles.hasAllFilesAccess && DeviceFiles.canRequestAllFilesAccess) item {
+            if (source == Source.DEVICE && !storageAllowed && DeviceFiles.canRequestAllFilesAccess) item {
                 Column {
-                    InfoNote("To list every PDF and document on your phone, allow \"All files access\" in Android settings. The app only reads documents you open; nothing is uploaded. You can also use \"Open a file from anywhere\" without this permission.")
+                    InfoNote("To list indexed PDFs and documents on your phone, allow \"All files access\" in Android settings. Folder browsing is also available without this permission; nothing is uploaded. You can also use \"Open a file from anywhere\" without this permission.")
                     PrimaryButton("Allow access in settings", { requestAllFilesAccess(context) })
                 }
             }
-            if (shown.isEmpty() && !(source == Source.DEVICE && !DeviceFiles.hasAllFilesAccess)) item {
+            if (isLoading) item { LinearProgressIndicator(Modifier.fillMaxWidth()) }
+            currentError?.let { error -> item {
+                Text(error)
+                TextButton(onClick = { refresh++ }) { Text("Retry") }
+            } }
+            if (source in setOf(Source.DEVICE, Source.FOLDER) && folder != null) item {
+                TextButton(onClick = ::upFolder) { Text("Up one folder") }
+            }
+            if (source == Source.FOLDER && treeRoot == null) item {
+                PrimaryButton("Choose a folder", { openFolder.launch(null) })
+            }
+            if (source == Source.FOLDER) items(files.filter { it.mimeType == android.provider.DocumentsContract.Document.MIME_TYPE_DIR && (query.isBlank() || it.name.contains(query, true)) }.sortedBy { it.name.lowercase() }, key = { "directory:${it.uri}" }) { directory ->
+                ListItem(headlineContent = { Text(directory.name) }, leadingContent = { Icon(Icons.Outlined.Folder, null) }, modifier = Modifier.clickable(role = Role.Button) {
+                    folderParents += folder; folder = directory.uri
+                })
+            }
+            items(childFolders, key = { "folder:$it" }) { path ->
+                ListItem(
+                    headlineContent = { Text(path.trimEnd('/').substringAfterLast('/')) },
+                    leadingContent = { Icon(Icons.Outlined.Folder, null) },
+                    modifier = Modifier.clickable(role = Role.Button) { folder = path },
+                )
+            }
+            if (!isLoading && currentError == null && childFolders.isEmpty() && shown.isEmpty() && !(source == Source.DEVICE && !storageAllowed)) item {
                 Column(Modifier.fillMaxWidth().padding(32.dp), horizontalAlignment = Alignment.CenterHorizontally) {
                     Icon(Icons.Outlined.FolderOff, null, Modifier.size(56.dp), tint = MaterialTheme.colorScheme.primary)
                     Text(
                         when (source) {
                             Source.APP -> if (files.isEmpty()) "Nothing saved yet. Files you create are saved to Documents/${app.outputStore.rootRelativePath.removePrefix("Documents/")}" else "No files match"
                             Source.RECENT -> "Files you open appear here"
-                            Source.DEVICE -> "No documents found"
+                            Source.DEVICE -> "No indexed documents found. Use Browse a folder to see files directly."
+                            Source.FOLDER -> "No matching files in this folder"
                         },
                         style = MaterialTheme.typography.bodyLarge, modifier = Modifier.padding(top = 8.dp),
                     )
@@ -274,8 +366,9 @@ internal fun FilesScreen(app: AppViewModel, onOpenDocument: (DocumentFile) -> Un
             confirmButton = {
                 TextButton(enabled = name.isNotBlank(), onClick = {
                     scope.launch {
-                        app.outputStore.rename(Uri.parse(file.uri), FileStore.sanitize("$name.$ext"))
+                        val ok = renameFile(Uri.parse(file.uri), FileStore.sanitize(if (ext.isBlank()) name else "$name.$ext"))
                         renaming = null; refresh++
+                        snackbar.showSnackbar(if (ok) "File renamed." else "Couldn't rename this file. Check write access and try again.")
                     }
                 }) { Text("Rename") }
             },
@@ -290,7 +383,11 @@ internal fun FilesScreen(app: AppViewModel, onOpenDocument: (DocumentFile) -> Un
             confirmButton = {
                 TextButton(onClick = {
                     val gone = chosen.toList()
-                    scope.launch { gone.forEach { app.outputStore.delete(Uri.parse(it.uri)) }; selected.clear(); deletingMany = false; refresh++ }
+                    scope.launch {
+                        val count = gone.count { removeFile(Uri.parse(it.uri)) }
+                        selected.clear(); deletingMany = false; refresh++
+                        snackbar.showSnackbar(if (count == gone.size) "$count files deleted." else "$count of ${gone.size} files deleted. Some files couldn't be removed; check write access.")
+                    }
                 }) { Text("Delete", color = MaterialTheme.colorScheme.error) }
             },
             dismissButton = { TextButton(onClick = { deletingMany = false }) { Text("Cancel") } },
@@ -301,7 +398,10 @@ internal fun FilesScreen(app: AppViewModel, onOpenDocument: (DocumentFile) -> Un
             onDismissRequest = { deleting = null },
             title = { Text("Delete ${file.name}?") },
             text = { Text("The file will be removed from your phone.") },
-            confirmButton = { TextButton(onClick = { scope.launch { app.outputStore.delete(Uri.parse(file.uri)); deleting = null; refresh++ } }) { Text("Delete") } },
+            confirmButton = { TextButton(onClick = { scope.launch {
+                val ok = removeFile(Uri.parse(file.uri)); deleting = null; refresh++
+                snackbar.showSnackbar(if (ok) "File deleted." else "Couldn't delete this file. Check write access and try again.")
+            } }) { Text("Delete") } },
             dismissButton = { TextButton(onClick = { deleting = null }) { Text("Cancel") } },
         )
     }

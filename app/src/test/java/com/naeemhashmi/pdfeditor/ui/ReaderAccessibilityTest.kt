@@ -15,6 +15,7 @@ import androidx.compose.ui.test.assertIsEnabled
 import androidx.compose.ui.test.assertIsNotEnabled
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onNodeWithTag
+import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performTextReplacement
@@ -66,12 +67,12 @@ class ReaderAccessibilityTest {
     @Test fun bottomGoToPageRejectsInvalidPageAndNavigatesToValidPage() {
         val page = mutableStateOf(0)
         compose.setContent { ReaderPageNavigation(page.value, 5) { page.value = it } }
-        compose.onNodeWithText("Page 1 of 5").performClick()
+        compose.onNodeWithText("1 / 5").performClick()
         compose.onNodeWithText("Page number, 1 to 5").performTextReplacement("9")
         compose.onNodeWithText("Go").assertIsNotEnabled()
         compose.onNodeWithText("Page number, 1 to 5").performTextReplacement("3")
         compose.onNodeWithText("Go").performClick()
-        compose.onNodeWithText("Page 3 of 5").assertExists()
+        compose.onNodeWithText("3 / 5").assertExists()
     }
 
     @Test fun navigationEnablesOnlyValidPages() {
@@ -79,10 +80,10 @@ class ReaderAccessibilityTest {
         compose.setContent { ReaderPageNavigation(page.value, 2) { page.value = it } }
         compose.onNodeWithText("Previous").assertIsNotEnabled()
         compose.onNodeWithText("Next").assertIsEnabled().performClick()
-        compose.onNodeWithText("Page 2 of 2").assertExists()
+        compose.onNodeWithText("2 / 2").assertExists()
         compose.onNodeWithText("Next").assertIsNotEnabled()
         compose.onNodeWithText("Previous").assertIsEnabled().performClick()
-        compose.onNodeWithText("Page 1 of 2").assertExists()
+        compose.onNodeWithText("1 / 2").assertExists()
     }
 
     @Test fun pageButtonsStayAboveTheBottomInset() {
@@ -94,6 +95,19 @@ class ReaderAccessibilityTest {
         val bottom = compose.onNodeWithTag("reader-window").fetchSemanticsNode().boundsInRoot.bottom
         val buttonBottom = compose.onNodeWithText("Next").fetchSemanticsNode().boundsInRoot.bottom
         assertTrue("The Next button must clear the system navigation area", bottom - buttonBottom >= 72)
+    }
+
+    @Test fun largeTextKeepsPageButtonsAndCounterSeparate() {
+        compose.setContent {
+            androidx.compose.runtime.CompositionLocalProvider(
+                androidx.compose.ui.platform.LocalDensity provides androidx.compose.ui.unit.Density(1f, 2f),
+            ) { ReaderPageNavigation(0, 2) {} }
+        }
+        val previous = compose.onNodeWithContentDescription("Previous page").fetchSemanticsNode().boundsInRoot
+        val counter = compose.onNodeWithText("1 / 2").fetchSemanticsNode().boundsInRoot
+        val next = compose.onNodeWithContentDescription("Next page").fetchSemanticsNode().boundsInRoot
+        assertTrue(previous.right <= counter.left)
+        assertTrue(counter.right <= next.left)
     }
 
     @Test fun readingPreferencePersistsAcrossSettingsInstances() {

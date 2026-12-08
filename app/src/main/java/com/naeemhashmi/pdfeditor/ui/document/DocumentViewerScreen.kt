@@ -1,7 +1,11 @@
 package com.naeemhashmi.pdfeditor.ui.document
 
-import android.view.SoundEffectConstants
+import com.naeemhashmi.pdfeditor.ui.common.rememberPageChangeSound
 import androidx.compose.ui.platform.LocalView
+import androidx.compose.foundation.pager.HorizontalPager
+import androidx.compose.foundation.pager.rememberPagerState
+import androidx.compose.runtime.snapshotFlow
+import kotlinx.coroutines.flow.distinctUntilChanged
 import androidx.compose.foundation.gestures.detectHorizontalDragGestures
 import androidx.compose.ui.input.pointer.pointerInput
 import com.naeemhashmi.pdfeditor.PdfEditorApp
@@ -33,8 +37,10 @@ import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.outlined.MoreVert
 import androidx.compose.material.icons.outlined.FolderOpen
 import androidx.compose.material.icons.outlined.ContentCopy
+import androidx.compose.material.icons.outlined.Print
 import androidx.compose.material.icons.outlined.PlayArrow
 import androidx.compose.material.icons.outlined.Edit
 import androidx.compose.material.icons.outlined.Toc
@@ -64,6 +70,10 @@ import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalUriHandler
 import androidx.compose.ui.semantics.LiveRegionMode
+import androidx.compose.ui.semantics.CollectionInfo
+import androidx.compose.ui.semantics.CollectionItemInfo
+import androidx.compose.ui.semantics.collectionInfo
+import androidx.compose.ui.semantics.collectionItemInfo
 import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.liveRegion
 import androidx.compose.ui.semantics.semantics
@@ -96,7 +106,11 @@ internal data class DocumentFile(val uri: Uri, val name: String, val mime: Strin
 internal fun pickedDocument(context: Context, uri: Uri): DocumentFile {
     val resolver = context.contentResolver
     try {
-        resolver.takePersistableUriPermission(uri, Intent.FLAG_GRANT_READ_URI_PERMISSION)
+        try {
+            resolver.takePersistableUriPermission(uri, Intent.FLAG_GRANT_READ_URI_PERMISSION or Intent.FLAG_GRANT_WRITE_URI_PERMISSION)
+        } catch (_: SecurityException) {
+            resolver.takePersistableUriPermission(uri, Intent.FLAG_GRANT_READ_URI_PERMISSION)
+        }
     } catch (_: SecurityException) {
         // Some providers grant access for the lifetime of the current activity only.
     }
@@ -115,6 +129,7 @@ internal fun DocumentViewerScreen(
     format: DocumentFormat,
     onBack: () -> Unit,
     onOpenAnother: (DocumentFile) -> Unit,
+    initialEdit: Boolean = false,
 ) {
     val context = LocalContext.current
     var content by remember(file) { mutableStateOf<List<DocumentBlock>?>(null) }
@@ -124,28 +139,32 @@ internal fun DocumentViewerScreen(
     var editing by remember(file) { mutableStateOf(false) }
     var findRequest by remember(file) { mutableIntStateOf(0) }
     var sectionsRequest by remember(file) { mutableIntStateOf(0) }
+    var showPrintPreview by remember(file) { mutableStateOf(false) }
     var showCodePreview by remember(file) { mutableStateOf(false) }
+    var activeSlide by remember(file) { mutableIntStateOf(0) }
     var showOfficeEditor by remember(file) { mutableStateOf(false) }
+    var more by remember(file) { mutableStateOf(false) }
     var showCopy by remember(file) { mutableStateOf(false) }
-    var askOpen by remember(file) { mutableStateOf(false) }
     var saving by remember(file) { mutableStateOf(false) }
     val hasChanges = source != savedSource
     val editable = source?.length?.let { it <= 256_000 } == true
     var error by remember(file) { mutableStateOf<String?>(null) }
     var message by remember { mutableStateOf<String?>(null) }
-    val picker = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
-        uri?.let { onOpenAnother(pickedDocument(context, it)) }
-    }
-
     val savePicker = rememberLauncherForActivityResult(ActivityResultContracts.CreateDocument(format.mime)) { uri ->
         val snapshot = source
-        if (uri != null && snapshot != null) {
+        if (uri == file.uri) {
+            message = "Choose a different file to save a copy."
+        } else if (uri != null && (snapshot != null || format.isOffice)) {
             saving = true
             scope.launch {
                 try {
                     withContext(Dispatchers.IO) {
                         val output = context.contentResolver.openOutputStream(uri, "wt") ?: throw IOException("File is unavailable")
-                        writeDocumentSource(output, snapshot, format)
+                        if (snapshot != null) writeDocumentSource(output, snapshot, format)
+                        else {
+                            val input = context.contentResolver.openInputStream(file.uri) ?: throw IOException("File is unavailable")
+                            input.use { source -> output.use { target -> source.copyTo(target) } }
+                        }
                     }
                     savedSource = snapshot
                     message = "Document copy saved."
@@ -162,7 +181,10 @@ internal fun DocumentViewerScreen(
 
     LaunchedEffect(file, format) {
         try {
-            if (format.isOffice) content = loadOfficeDocument(context, file, format)
+            if (format.isOffice) {
+                content = loadOfficeDocument(context, file, format)
+                if (initialEdit) showOfficeEditor = true
+            }
             else {
                 val loaded = withContext(Dispatchers.IO) {
                     val job = currentCoroutineContext()
@@ -171,6 +193,7 @@ internal fun DocumentViewerScreen(
                 }
                 savedSource = loaded
                 source = loaded
+                if (initialEdit && loaded.length <= 256_000) editing = true
             }
         } catch (cancelled: CancellationException) {
             throw cancelled
@@ -180,6 +203,38 @@ internal fun DocumentViewerScreen(
             error = "Pagewell no longer has access to this file. Open it again from Files."
         } catch (_: Exception) {
             error = "Pagewell couldn't read this ${format.label} file. It may be damaged or use an unsupported feature."
+        }
+    }
+
+    val canSaveCurrent = remember(file) {
+        file.uri.scheme == "content" && context.checkUriPermission(file.uri, android.os.Process.myPid(), android.os.Process.myUid(),
+            Intent.FLAG_GRANT_WRITE_URI_PERMISSION) == android.content.pm.PackageManager.PERMISSION_GRANTED
+    }
+    fun saveCurrentSource() {
+        val snapshot = source ?: return
+        saving = true
+        scope.launch {
+            var recovery: String? = null
+            try {
+                withContext(Dispatchers.IO) {
+                    val original = File.createTempFile("source-original-", ".tmp", context.cacheDir)
+                    val replacement = File.createTempFile("source-edited-", ".tmp", context.cacheDir)
+                    try {
+                        val input = context.contentResolver.openInputStream(file.uri) ?: throw IOException()
+                        input.use { stream -> original.outputStream().use { stream.copyTo(it) } }
+                        writeDocumentSource(replacement.outputStream(), snapshot, format)
+                        com.naeemhashmi.pdfeditor.core.document.overwriteWithBackup(original, replacement, backup = {
+                            recovery = (context.applicationContext as PdfEditorApp).outputStore.publish(original, "Backups", file.name, file.mime).name
+                        }, openOutput = { context.contentResolver.openOutputStream(file.uri, "wt") ?: throw IOException() })
+                    } finally { original.delete(); replacement.delete() }
+                }
+                savedSource = snapshot
+                message = "Document saved."
+            } catch (cancelled: CancellationException) { throw cancelled }
+            catch (_: Exception) {
+                message = recovery?.let { "Couldn't finish saving. Original backup: Documents/Pagewell/Backups/$it. Your edits are still here." }
+                    ?: "Couldn't save this file. Your edits are still here. Try Save a copy."
+            } finally { saving = false }
         }
     }
 
@@ -203,10 +258,12 @@ internal fun DocumentViewerScreen(
         }
     }
 
+    if (showPrintPreview) OfficePrintPreview(file, format, activeSlide, onClose = { showPrintPreview = false })
     if (showCodePreview) LocalCodePreview(source.orEmpty(), format, onClose = { showCodePreview = false })
 
     if (showOfficeEditor) OfficeEditorDialog(
         file, format,
+        selectedSlide = activeSlide.takeIf { format == DocumentFormat.POWERPOINT },
         onClose = { showOfficeEditor = false },
         onSaved = { saved ->
             showOfficeEditor = false
@@ -229,13 +286,12 @@ internal fun DocumentViewerScreen(
         )
     }
 
-    if (askOpen) AlertDialog(
-        onDismissRequest = { askOpen = false },
-        title = { Text("Open another document?") },
-        text = { Text("Save a copy first if you want to keep your edits.") },
-        confirmButton = { TextButton(onClick = { askOpen = false; picker.launch(arrayOf("*/*")) }) { Text("Open another") } },
-        dismissButton = { TextButton(onClick = { askOpen = false }) { Text("Keep editing") } },
-    )
+    if (more) com.naeemhashmi.pdfeditor.ui.common.ActionDialog("Document options", onClose = { more = false }) {
+        if (format.isOffice) TextButton(onClick = { more = false; showPrintPreview = true }) { Text("Print preview") }
+        if (content?.any { it.role == DocumentRole.HEADING } == true) TextButton(onClick = { more = false; sectionsRequest++ }) { Text("Go to section") }
+        TextButton(onClick = { more = false; showCopy = true }, enabled = content != null) { Text("Select and copy text") }
+        TextButton(onClick = { more = false; savePicker.launch(file.name) }, enabled = content != null && !saving) { Text("Save as") }
+    }
 
     // Read loading state in the screen scope so header and body update together.
     val loadedBlocks = content
@@ -249,32 +305,13 @@ internal fun DocumentViewerScreen(
         onMessageShown = { message = null },
         confirmDiscard = hasChanges,
         actions = {
-            if (editing && format in setOf(DocumentFormat.HTML, DocumentFormat.JAVASCRIPT, DocumentFormat.CSS)) {
-                IconButton(onClick = { showCodePreview = true }) { Icon(Icons.Outlined.PlayArrow, "Run code") }
-            }
             if (format.isOffice) IconButton(onClick = { showOfficeEditor = true }, enabled = documentReady) {
                 Icon(Icons.Outlined.Edit, "Edit document text")
             }
-            if (!editing) {
-                IconButton(onClick = { findRequest++ }, enabled = hasReadableText) { Icon(Icons.Outlined.Search, "Find in text") }
-                if (hasSections) {
-                    IconButton(onClick = { sectionsRequest++ }) { Icon(Icons.Outlined.Toc, "Go to section") }
-                }
-            }
-            IconButton(
-                onClick = { showCopy = true },
-                enabled = if (editing) !source.isNullOrEmpty() else hasReadableText,
-            ) {
-                Icon(Icons.Outlined.ContentCopy, "Select and copy text")
-            }
-            if (editing) IconButton(onClick = { savePicker.launch(file.name) }, enabled = !saving) {
-                Icon(Icons.Outlined.Save, "Save a copy")
-            }
-            IconButton(onClick = {
-                if (hasChanges) askOpen = true else picker.launch(arrayOf("*/*"))
-            }, enabled = !saving) {
-                Icon(Icons.Outlined.FolderOpen, "Open another document")
-            }
+            if (!editing) IconButton(onClick = { findRequest++ }, enabled = hasReadableText) { Icon(Icons.Outlined.Search, "Find in text") }
+            if (editing && canSaveCurrent) IconButton(onClick = ::saveCurrentSource, enabled = !saving && hasChanges) { Icon(Icons.Outlined.Save, "Save document") }
+            if (editing) IconButton(onClick = { savePicker.launch(file.name) }, enabled = !saving) { Icon(Icons.Outlined.Save, "Save a copy") }
+            IconButton(onClick = { more = true }) { Icon(Icons.Outlined.MoreVert, "Document options") }
         },
         bottomBar = {
             if (editable) {
@@ -284,8 +321,11 @@ internal fun DocumentViewerScreen(
                         .imePadding()
                         .padding(horizontal = 16.dp, vertical = 6.dp),
                 ) {
-                    SegmentedButton(!editing, { editing = false }, SegmentedButtonDefaults.itemShape(0, 2)) { Text("Preview") }
-                    SegmentedButton(editing, { editing = true }, SegmentedButtonDefaults.itemShape(1, 2)) { Text("Edit source") }
+                    val web = format in setOf(DocumentFormat.HTML, DocumentFormat.CSS, DocumentFormat.JAVASCRIPT, DocumentFormat.MARKDOWN)
+                    val count = if (web) 3 else 2
+                    SegmentedButton(!editing, { editing = false }, SegmentedButtonDefaults.itemShape(0, count), icon = {}) { Text("Text view") }
+                    if (web) SegmentedButton(false, { showCodePreview = true }, SegmentedButtonDefaults.itemShape(1, count), icon = {}) { Text(if (format == DocumentFormat.JAVASCRIPT) "Run" else "Web view") }
+                    SegmentedButton(editing, { editing = true }, SegmentedButtonDefaults.itemShape(count - 1, count), icon = {}) { Text("Edit") }
                 }
             }
         },
@@ -294,7 +334,7 @@ internal fun DocumentViewerScreen(
         val failure = error
         val modifier = Modifier.fillMaxSize().padding(padding)
         when {
-            editing -> OutlinedTextField(
+            editing -> AccessibleSourceEditor(
                 value = source.orEmpty(),
                 onValueChange = {
                     if (it.length <= 256_000) source = it
@@ -306,16 +346,13 @@ internal fun DocumentViewerScreen(
             )
             failure != null -> Column(modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                 Text(failure, Modifier.semantics { liveRegion = LiveRegionMode.Polite })
-                if (file.uri.scheme == "content") {
-                    TextButton(onClick = { openExternally(context, file.uri, file.mime) }) { Text("Open with another app") }
-                }
             }
             blocks == null -> Column(modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                 CircularProgressIndicator()
                 Text("Opening ${format.label} document", Modifier.semantics { liveRegion = LiveRegionMode.Polite })
             }
             blocks.isEmpty() -> Text("This document has no readable text.", modifier.padding(16.dp))
-            else -> DocumentContent(blocks, modifier, onLinkError = { message = "Couldn't open this link." }, showControls = false, findRequest = findRequest, sectionsRequest = sectionsRequest)
+            else -> DocumentContent(blocks, modifier, onLinkError = { message = "Couldn't open this link." }, showControls = false, findRequest = findRequest, sectionsRequest = sectionsRequest, format = format, onSlideChanged = { activeSlide = it })
         }
     }
 }
@@ -328,6 +365,8 @@ internal fun DocumentContent(
     showControls: Boolean = true,
     findRequest: Int = 0,
     sectionsRequest: Int = 0,
+    format: DocumentFormat = DocumentFormat.TEXT,
+    onSlideChanged: (Int) -> Unit = {},
 ) {
     if (blocks.isEmpty()) {
         Text("No readable text", modifier)
@@ -338,26 +377,39 @@ internal fun DocumentContent(
     val mode by settings.readingMode.collectAsStateWithLifecycle()
     val list = rememberLazyListState()
     LaunchedEffect(mode) { list.requestScrollToItem(0) }
-    val pages = remember(blocks) { readingPages(blocks) }
-    var pageIndex by remember(blocks) { mutableIntStateOf(0) }
-    val page = pages[pageIndex]
-    val pageBlocks = blocks.subList(page.start, page.end)
+    val slideStarts = remember(blocks, format) {
+        if (format == DocumentFormat.POWERPOINT) blocks.indices.filter {
+            blocks[it].role == DocumentRole.HEADING && blocks[it].text.matches(Regex("Slide [0-9]+ of [0-9]+.*"))
+        }.ifEmpty { listOf(0) } else listOf(0)
+    }
+    val slides = rememberPagerState { slideStarts.size }
     val announce = rememberAnnouncer()
-    val view = LocalView.current
-    fun navigate(target: Int) {
-        val next = target.coerceIn(0, pages.lastIndex)
-        if (next != pageIndex) {
-            view.playSoundEffect(if (next > pageIndex) SoundEffectConstants.NAVIGATION_RIGHT else SoundEffectConstants.NAVIGATION_LEFT)
-            pageIndex = next
-            list.requestScrollToItem(0)
-            announce("Reading page ${next + 1} of ${pages.size}")
+    val playPageSound = rememberPageChangeSound()
+    val scope = rememberCoroutineScope()
+    LaunchedEffect(slides, format) {
+        var previous = slides.currentPage
+        if (format == DocumentFormat.POWERPOINT) snapshotFlow { slides.settledPage }.distinctUntilChanged().collect {
+            onSlideChanged(it)
+            if (it != previous) playPageSound()
+            previous = it
+            announce("Slide ${it + 1} of ${slideStarts.size}")
         }
     }
     fun jumpToBlock(index: Int) {
-        val target = pages.indexOfFirst { index in it.start until it.end }.coerceAtLeast(0)
-        navigate(target)
-        list.requestScrollToItem(if (mode == ReadingMode.FULL_PAGE) 0 else index - pages[target].start)
+        if (format == DocumentFormat.POWERPOINT) {
+            val slide = slideStarts.indexOfLast { it <= index }.coerceAtLeast(0)
+            scope.launch { slides.animateScrollToPage(slide) }
+        } else {
+            val cell = blocks.getOrNull(index)?.cell
+            val target = if (cell == null) index else blocks.indexOfFirst { it.cell?.table == cell.table }.coerceAtLeast(0)
+            list.requestScrollToItem(if (mode == ReadingMode.FULL_PAGE) 0 else target)
+        }
     }
+    val wholeText = remember(blocks, mode) {
+        if (mode == ReadingMode.FULL_PAGE && blocks.sumOf { it.text.length.toLong() } <= 64_000L)
+            blocks.joinToString("\n\n") { it.text } else null
+    }
+    val tables = remember(blocks) { blocks.filter { it.cell != null }.groupBy { it.cell!!.table } }
     val headings = remember(blocks) { blocks.withIndex().filter { it.value.role == DocumentRole.HEADING } }
     var showSections by remember { mutableStateOf(false) }
     var showFind by remember { mutableStateOf(false) }
@@ -365,32 +417,33 @@ internal fun DocumentContent(
     LaunchedEffect(sectionsRequest) { if (sectionsRequest > 0) showSections = true }
     val links = LocalUriHandler.current
 
-    Column(modifier.padding(horizontal = 16.dp).pointerInput(pageIndex, pages.size) {
-        var distance = 0f
-        detectHorizontalDragGestures(
-            onDragStart = { distance = 0f },
-            onHorizontalDrag = { change, amount -> distance += amount; change.consume() },
-            onDragEnd = {
-                if (distance < -64.dp.toPx()) navigate(pageIndex + 1)
-                if (distance > 64.dp.toPx()) navigate(pageIndex - 1)
-            },
-        )
-    }) {
+    Column(modifier.padding(horizontal = 16.dp)) {
         if (showControls) Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.End) {
             if (headings.size > 1) {
                 TextButton(onClick = { showSections = true }) { Text("Go to section") }
             }
             IconButton(onClick = { showFind = true }) { Icon(Icons.Outlined.Search, "Find in text") }
         }
-        LazyColumn(
+        if (mode == ReadingMode.FULL_PAGE && wholeText == null && format != DocumentFormat.POWERPOINT) {
+            Text("Large document: reading by paragraph.", style = MaterialTheme.typography.bodySmall)
+        }
+        if (format == DocumentFormat.POWERPOINT) {
+            HorizontalPager(slides, Modifier.weight(1f).fillMaxWidth()) { slide ->
+                val end = slideStarts.getOrNull(slide + 1) ?: blocks.size
+                DocumentContent(blocks.subList(slideStarts[slide], end), Modifier.fillMaxSize(), onLinkError, showControls = false)
+            }
+            ReaderPageNavigation(slides.currentPage, slideStarts.size, insets = WindowInsets(0), pageLabel = "Slide") { target ->
+                scope.launch { slides.animateScrollToPage(target) }
+            }
+        } else LazyColumn(
             state = list,
             modifier = Modifier.weight(1f),
             verticalArrangement = Arrangement.spacedBy(12.dp),
             contentPadding = androidx.compose.foundation.layout.PaddingValues(vertical = 12.dp),
         ) {
-            if (mode == ReadingMode.FULL_PAGE) {
-                item { Text(pageBlocks.joinToString("\n\n") { it.text }, style = MaterialTheme.typography.bodyLarge) }
-            } else itemsIndexed(pageBlocks, key = { index, _ -> page.start + index }) { _, block ->
+            if (wholeText != null) {
+                item { Text(wholeText, style = MaterialTheme.typography.bodyLarge) }
+            } else itemsIndexed(blocks, key = { index, _ -> index }) { _, block ->
                 when (block.role) {
                     DocumentRole.HEADING -> Text(
                         block.text,
@@ -401,17 +454,28 @@ internal fun DocumentContent(
                         val address = block.link
                         if (address != null && runCatching { links.openUri(address) }.isFailure) onLinkError()
                     }) { Text("Link: ${block.text}") }
-                    DocumentRole.BODY -> Text(block.text, style = MaterialTheme.typography.bodyLarge)
+                    DocumentRole.BODY -> {
+                        val cell = block.cell
+                        if (cell == null) Text(block.text, style = MaterialTheme.typography.bodyLarge)
+                        else if (tables[cell.table].orEmpty().size > 256) {
+                            Text(block.text, Modifier.semantics {
+                                collectionItemInfo = CollectionItemInfo(cell.row, 1, cell.column, 1)
+                            }, style = MaterialTheme.typography.bodyLarge)
+                        } else if (cell.row == 0 && cell.column == 0) {
+                            Column(Modifier.fillMaxWidth().semantics { collectionInfo = CollectionInfo(cell.rows, cell.columns) }) {
+                                tables[cell.table].orEmpty().forEach { entry ->
+                                    val coordinate = entry.cell!!
+                                    Text(entry.text, Modifier.fillMaxWidth().padding(vertical = 6.dp).semantics {
+                                        collectionItemInfo = CollectionItemInfo(coordinate.row, 1, coordinate.column, 1)
+                                    }, style = MaterialTheme.typography.bodyLarge)
+                                }
+                            }
+                        }
+                    }
                 }
             }
         }
-        ReaderPageNavigation(
-            pageIndex, pages.size, insets = WindowInsets(0), mode = mode,
-            onToggle = {
-                settings.setReadingMode(if (mode == ReadingMode.FULL_PAGE) ReadingMode.PARAGRAPHS else ReadingMode.FULL_PAGE)
-            },
-            pageLabel = "Reading page", onPage = ::navigate,
-        )
+
     }
 
     if (showFind) FindTextDialog(

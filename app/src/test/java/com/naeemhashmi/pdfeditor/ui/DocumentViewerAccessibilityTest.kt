@@ -56,14 +56,30 @@ class DocumentViewerAccessibilityTest {
         compose.onNodeWithText("Appendix").assert(SemanticsMatcher.keyIsDefined(SemanticsProperties.Heading))
     }
 
-    @Test fun longDocumentsHaveBottomPageNavigation() {
-        val blocks = listOf(DocumentBlock("a".repeat(4000)), DocumentBlock("b".repeat(4000)), DocumentBlock("c".repeat(4000)))
+    @Test fun flowDocumentsDoNotInventPageNavigation() {
+        val blocks = listOf(DocumentBlock("a".repeat(4000)), DocumentBlock("b".repeat(4000)))
         compose.setContent { PdfEditorTheme { DocumentContent(blocks) } }
-        compose.onNodeWithText("Reading page 1 of 2").assertExists()
+        compose.onNodeWithText("Next").assertDoesNotExist()
+        compose.onNodeWithText("Previous").assertDoesNotExist()
+    }
+
+    @Test fun presentationShowsOneSlideAndHasCenteredSlideNavigation() {
+        val blocks = listOf(DocumentBlock("Slide 1 of 2", DocumentRole.HEADING), DocumentBlock("First slide content"),
+            DocumentBlock("Slide 2 of 2", DocumentRole.HEADING), DocumentBlock("Second slide content"))
+        compose.setContent { PdfEditorTheme { DocumentContent(blocks, format = com.naeemhashmi.pdfeditor.core.document.DocumentFormat.POWERPOINT) } }
+        compose.onNodeWithText("First slide content").assertExists()
+        compose.onNodeWithText("Second slide content").assertDoesNotExist()
         compose.onNodeWithText("Next").performClick()
-        compose.onNodeWithText("Reading page 2 of 2").assertExists()
-        compose.onNodeWithText("Previous").performClick()
-        compose.onNodeWithText("Reading page 1 of 2").assertExists()
+        compose.onNodeWithText("2 / 2").assertExists()
+        compose.onNodeWithText("Second slide content").assertExists()
+    }
+
+    @Test fun tableProvidesCollectionAndCellCoordinates() {
+        val cell = com.naeemhashmi.pdfeditor.core.document.DocumentCell(0, 0, 0, 1, 2)
+        val blocks = listOf(DocumentBlock("First cell", cell = cell), DocumentBlock("Second cell", cell = cell.copy(column = 1)))
+        compose.setContent { PdfEditorTheme { DocumentContent(blocks) } }
+        compose.onNodeWithText("First cell").assert(SemanticsMatcher.keyIsDefined(SemanticsProperties.CollectionItemInfo))
+        compose.onNodeWithText("Second cell").assert(SemanticsMatcher.keyIsDefined(SemanticsProperties.CollectionItemInfo))
     }
 
     @Test fun sharedCodeTextKeepsItsFormatForTheSourceEditor() {

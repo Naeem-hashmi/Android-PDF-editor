@@ -38,7 +38,7 @@ class OfficeDocumentReaderTest {
                 </w:body></w:document>""",
         )
         assertEquals(
-            listOf(DocumentBlock("Chapter", DocumentRole.HEADING), DocumentBlock("Hello\tworld"), DocumentBlock("Row 1, column 1: Table value")),
+            listOf(DocumentBlock("Chapter", DocumentRole.HEADING), DocumentBlock("Hello\tworld"), DocumentBlock("Row 1, column 1: Table value", cell = DocumentCell(0, 0, 0, 1, 1))),
             blocks,
         )
     }
@@ -74,6 +74,22 @@ class OfficeDocumentReaderTest {
             listOf("Sheet: Budget", "Cell B8: Total due", "Cell D8: 12", "Cell F8: Formula 3+4. No saved result."),
             blocks.map { it.text },
         )
+    }
+
+    @Test fun presentationFollowsPackageMainPartAndDecodesSlideTargets() {
+        val blocks = document(DocumentFormat.POWERPOINT,
+            "_rels/.rels" to """<Relationships><Relationship Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/officeDocument" Target="custom/presentation.xml"/></Relationships>""",
+            "custom/presentation.xml" to """<presentation xmlns:r="urn:r"><sldIdLst><sldId r:id="slide"/></sldIdLst></presentation>""",
+            "custom/_rels/presentation.xml.rels" to """<Relationships><Relationship Id="slide" Target="../slides/slide%20one.xml"/></Relationships>""",
+            "slides/slide one.xml" to """<sld><spTree><sp><txBody><p><r><t>Readable custom slide</t></r></p></txBody></sp></spTree></sld>""",
+        )
+        assertTrue(blocks.any { it.text == "Readable custom slide" })
+        assertEquals("Slide 1 of 1", blocks.first().text)
+    }
+
+    @Test fun wordImageDescriptionsAreSeparateFromParagraphFocusTargets() {
+        val blocks = document(DocumentFormat.WORD, "word/document.xml" to """<document><body><p><r><t>Paragraph</t></r><drawing><docPr descr="A diagram"/></drawing></p></body></document>""")
+        assertEquals(listOf("Paragraph", "Image: A diagram"), blocks.map { it.text })
     }
 
     @Test fun rejectsExcessivelyDeepOfficeXml() {

@@ -3,6 +3,7 @@ package com.naeemhashmi.pdfeditor.core.document
 import android.util.Xml
 import org.xmlpull.v1.XmlPullParser
 import org.xml.sax.SAXException
+import com.naeemhashmi.pdfeditor.core.office.officeMainPart
 import com.naeemhashmi.pdfeditor.core.office.resolvePath
 import java.io.File
 import java.util.zip.ZipEntry
@@ -26,6 +27,7 @@ private data class OfficeTarget(val path: String, val namespace: String, val tag
 /** Retains the original package and modifies only the XML parts with changed text. */
 internal class OfficeEditSession private constructor(
     private val source: File,
+    private val mainPart: String,
     val fields: List<OfficeField>,
     private val documents: Map<String, Document>,
     private val targets: Map<String, OfficeTarget>,
@@ -61,7 +63,7 @@ internal class OfficeEditSession private constructor(
                     cell.elements(namespace, "v").forEach { it.parentNode.removeChild(it) }
                 }
             }
-            val workbook = modified.getOrPut("xl/workbook.xml") { documents.getValue("xl/workbook.xml").cloneNode(true) as Document }
+            val workbook = modified.getOrPut(mainPart) { documents.getValue(mainPart).cloneNode(true) as Document }
             val namespace = workbook.documentElement.namespaceURI ?: SHEET_NS
             val properties = workbook.elements(namespace, "calcPr").firstOrNull()
                 ?: workbook.createElementNS(namespace, "calcPr").also { workbook.documentElement.appendChild(it) }
@@ -108,6 +110,12 @@ internal class OfficeEditSession private constructor(
                 val names = zip.entries().asSequence().map { it.name }.toList()
                 require(names.size <= 10_000 && names.distinct().size == names.size) { "This Office package is unsupported." }
                 require(names.none { it.startsWith("_xmlsignatures/") }) { "Digitally signed Office files can be read. Editing would invalidate their document signature." }
+                val mainPart = zip.officeMainPart(when (format) {
+                    DocumentFormat.WORD -> "word/document.xml"
+                    DocumentFormat.POWERPOINT -> "ppt/presentation.xml"
+                    DocumentFormat.EXCEL -> "xl/workbook.xml"
+                    else -> error("Choose an Office document.")
+                })
                 var remaining = 32 * 1024 * 1024
                 val documents = mutableMapOf<String, Document>()
                 fun xml(path: String): Document {
@@ -139,8 +147,8 @@ internal class OfficeEditSession private constructor(
                     }
                 }
                 fun relationships(path: String): Map<String, String> {
-                    val dir = path.substringBeforeLast('/')
-                    return xml("$dir/_rels/${path.substringAfterLast('/')}.rels").elements("*", "Relationship")
+                    val dir = path.substringBeforeLast('/', "")
+                    return xml((if (dir.isEmpty()) "" else "$dir/") + "_rels/${path.substringAfterLast('/')}.rels").elements("*", "Relationship")
                         .filterNot { it.getAttribute("TargetMode").equals("External", true) }
                         .associate { it.getAttribute("Id") to resolvePath(dir, it.getAttribute("Target")) }
                 }
@@ -164,11 +172,11 @@ internal class OfficeEditSession private constructor(
                 }
                 when (format) {
                     DocumentFormat.WORD -> {
-                        val namespace = xml("word/document.xml").elements("*", "p").firstOrNull()?.namespaceURI ?: WORD_NS
-                        add("word/document.xml", namespace, "p", "Paragraph") { paragraphText(it, namespace) }
+                        val namespace = xml(mainPart).elements("*", "p").firstOrNull()?.namespaceURI ?: WORD_NS
+                        add(mainPart, namespace, "p", "Paragraph") { paragraphText(it, namespace) }
                     }
                     DocumentFormat.POWERPOINT -> {
-                        val path = "ppt/presentation.xml"
+                        val path = mainPart
                         val links = relationships(path)
                         xml(path).elements("*", "sldId").forEachIndexed { index, slide ->
                             val part = requireNotNull(links[slide.relationshipId()])
@@ -177,7 +185,7 @@ internal class OfficeEditSession private constructor(
                         }
                     }
                     DocumentFormat.EXCEL -> {
-                        val path = "xl/workbook.xml"
+                        val path = mainPart
                         val links = relationships(path)
                         val namespace = xml(path).documentElement.namespaceURI ?: SHEET_NS
                         val strings = if (zip.getEntry("xl/sharedStrings.xml") != null) {
@@ -201,7 +209,7 @@ internal class OfficeEditSession private constructor(
                     }
                     else -> error("This format is not an Office document.")
                 }
-                OfficeEditSession(source, fields, documents, targets)
+                OfficeEditSession(source, mainPart, fields, documents, targets)
             }
     }
 }

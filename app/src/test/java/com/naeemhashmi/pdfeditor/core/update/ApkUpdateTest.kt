@@ -20,6 +20,17 @@ class ApkUpdateTest {
         assertThrows(IllegalArgumentException::class.java) { verifyDownloadChecksum(file, sha) }
     }
 
+    @Test fun downloadProgressShowsRemainingBytesAndEstimatedTime() {
+        val progress = DownloadProgress(2_000_000, 10_000_000, 2000)
+        assertEquals(20, progress.percent)
+        assertEquals(8_000_000L, progress.remainingBytes)
+        assertEquals(8L, progress.etaSeconds)
+        assertEquals("2.0 MB", updateMegabytes(progress.downloadedBytes))
+        assertNull(DownloadProgress(100, null, 2000).etaSeconds)
+        assertNull(DownloadProgress(100, 1000, 500).etaSeconds)
+        assertEquals(0L, DownloadProgress(1100, 1000, 2000).remainingBytes)
+    }
+
     private fun manifest(version: Int = 12, tag: String = "v0.12.0", hash: String = "a".repeat(64)) =
         """{"versionCode":$version,"versionName":"0.12.0","tag":"$tag","sha256":"$hash"}"""
 

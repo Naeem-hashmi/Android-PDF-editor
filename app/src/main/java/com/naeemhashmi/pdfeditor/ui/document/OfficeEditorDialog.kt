@@ -49,6 +49,11 @@ import androidx.compose.ui.window.DialogProperties
 import com.naeemhashmi.pdfeditor.core.document.DocumentFormat
 import com.naeemhashmi.pdfeditor.core.document.DocumentLimitException
 import com.naeemhashmi.pdfeditor.core.document.OfficeEditSession
+import android.content.Intent
+import android.content.pm.PackageManager
+import android.os.Process
+import com.naeemhashmi.pdfeditor.PdfEditorApp
+import kotlinx.coroutines.NonCancellable
 import java.io.File
 import java.io.IOException
 import kotlinx.coroutines.CancellationException
@@ -62,6 +67,7 @@ import kotlinx.coroutines.withContext
 internal fun OfficeEditorDialog(
     file: DocumentFile,
     format: DocumentFormat,
+    selectedSlide: Int? = null,
     onClose: () -> Unit,
     onSaved: (DocumentFile) -> Unit,
 ) {
@@ -73,6 +79,8 @@ internal fun OfficeEditorDialog(
     var message by remember { mutableStateOf<String?>(null) }
     var saving by remember { mutableStateOf(false) }
     var discard by remember { mutableStateOf(false) }
+    var unitEditId by remember { mutableStateOf<String?>(null) }
+    var unitDraft by remember { mutableStateOf("") }
     val close = { if (!saving) { if (changes.isEmpty()) onClose() else discard = true } }
     DisposableEffect(temporary) { onDispose { temporary.delete() } }
 
@@ -134,6 +142,7 @@ internal fun OfficeEditorDialog(
                                 output.delete()
                             }
                         }
+                        android.widget.Toast.makeText(context, "Document copy saved.", android.widget.Toast.LENGTH_LONG).show()
                         onSaved(pickedDocument(context, uri))
                     } catch (cancelled: CancellationException) {
                         throw cancelled
@@ -147,6 +156,44 @@ internal fun OfficeEditorDialog(
         }
     }
 
+    val canSaveCurrent = remember(file) {
+        file.uri.scheme == "content" && context.checkUriPermission(
+            file.uri, Process.myPid(), Process.myUid(), Intent.FLAG_GRANT_WRITE_URI_PERMISSION,
+        ) == PackageManager.PERMISSION_GRANTED
+    }
+    fun saveCurrent() {
+        val current = session ?: return
+        val snapshot = changes.toMap()
+        saving = true
+        scope.launch {
+            var backupName: String? = null
+            try {
+                withContext(Dispatchers.IO) {
+                    val job = currentCoroutineContext()
+                    val output = File.createTempFile("office-current-", ".zip", context.cacheDir)
+                    try {
+                        current.saveCopy(snapshot, output) { job.ensureActive() }
+                        com.naeemhashmi.pdfeditor.core.document.overwriteWithBackup(
+                            temporary, output,
+                            backup = {
+                                backupName = (context.applicationContext as PdfEditorApp).outputStore
+                                    .publish(temporary, "Backups", file.name, format.mime).name
+                            },
+                            openOutput = { context.contentResolver.openOutputStream(file.uri, "wt") ?: throw IOException() },
+                        )
+                    } finally { output.delete() }
+                }
+                android.widget.Toast.makeText(context, "Document saved. Original backup kept in Pagewell/Backups.", android.widget.Toast.LENGTH_LONG).show()
+                onSaved(file)
+            } catch (cancelled: CancellationException) {
+                throw cancelled
+            } catch (_: Exception) {
+                message = if (backupName == null) "Couldn't save. Your original file and edits are unchanged. Try Save a copy."
+                    else "Couldn't finish saving. The original is backed up in Documents/Pagewell/Backups/$backupName. Your edits are still here."
+            } finally { saving = false }
+        }
+    }
+
     val loadedSession = session
     val visibleMessage = message
     Dialog(onDismissRequest = close, properties = DialogProperties(usePlatformDefaultWidth = false)) {
@@ -155,6 +202,7 @@ internal fun OfficeEditorDialog(
                 Row(Modifier.fillMaxWidth(), verticalAlignment = androidx.compose.ui.Alignment.CenterVertically) {
                     IconButton(onClick = close, enabled = !saving) { Icon(Icons.Outlined.Close, "Close Office editor") }
                     Text("Edit ${format.label}", Modifier.weight(1f), style = MaterialTheme.typography.titleLarge)
+                    if (canSaveCurrent) TextButton(onClick = ::saveCurrent, enabled = loadedSession != null && !saving && changes.isNotEmpty()) { Text("Save") }
                     IconButton(onClick = { save.launch(file.name) }, enabled = loadedSession != null && !saving && changes.isNotEmpty()) {
                         Icon(Icons.Outlined.Save, "Save a copy")
                     }
@@ -174,7 +222,7 @@ internal fun OfficeEditorDialog(
                     verticalArrangement = Arrangement.spacedBy(12.dp),
                 ) {
                     if (loaded.fields.isEmpty()) item { Text("This document has no editable text.") }
-                    items(loaded.fields, key = { it.id }) { field ->
+                    items(loaded.fields.filter { selectedSlide == null || it.label.startsWith("Slide ${selectedSlide + 1},") }, key = { it.id }) { field ->
                         OutlinedTextField(
                             value = changes[field.id] ?: field.text,
                             onValueChange = { text ->
@@ -188,6 +236,9 @@ internal fun OfficeEditorDialog(
                             supportingText = if (!field.editable) { { Text("Read only") } } else null,
                             modifier = Modifier.fillMaxWidth(),
                         )
+                        if (field.editable) TextButton(onClick = {
+                            unitDraft = changes[field.id] ?: field.text; unitEditId = field.id
+                        }, enabled = !saving) { Text("Edit ${field.label.lowercase()} by units") }
                     }
                 }
             }
@@ -199,4 +250,23 @@ internal fun OfficeEditorDialog(
             dismissButton = { TextButton(onClick = { discard = false }) { Text("Keep editing") } },
         )
     }
+    unitEditId?.let { id ->
+        Dialog(onDismissRequest = { unitEditId = null }, properties = DialogProperties(usePlatformDefaultWidth = false)) {
+            Surface(Modifier.fillMaxSize()) {
+                Column(Modifier.fillMaxSize().windowInsetsPadding(WindowInsets.safeDrawing).imePadding()) {
+                    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
+                        TextButton(onClick = { unitEditId = null }) { Text("Cancel") }
+                        TextButton(onClick = {
+                            val original = session?.fields?.firstOrNull { it.id == id }?.text
+                            if (unitDraft.length > 64_000) message = "Each text field supports up to 64,000 characters."
+                            else { if (unitDraft == original) changes.remove(id) else changes[id] = unitDraft; unitEditId = null }
+                        }) { Text("Apply edits") }
+                    }
+                    AccessibleSourceEditor(unitDraft, { unitDraft = it }, Modifier.fillMaxWidth().weight(1f), label = { Text("Document text") })
+                }
+            }
+        }
+    }
+
+
 }

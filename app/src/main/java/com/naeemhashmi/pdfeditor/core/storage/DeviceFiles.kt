@@ -4,6 +4,7 @@ import android.content.ContentUris
 import android.content.Context
 import android.os.Environment
 import android.provider.MediaStore
+import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 
@@ -20,6 +21,25 @@ object DeviceFiles {
     val hasAllFilesAccess: Boolean
         get() = canRequestAllFilesAccess && runCatching { Environment.isExternalStorageManager() }.getOrDefault(false)
 
+    /** Lists the selected provider folder directly, including files absent from MediaStore. */
+    suspend fun listFolder(context: Context, tree: android.net.Uri, current: android.net.Uri?): List<SavedFile> = withContext(Dispatchers.IO) {
+        val id = current?.let { android.provider.DocumentsContract.getDocumentId(it) }
+            ?: android.provider.DocumentsContract.getTreeDocumentId(tree)
+        val children = android.provider.DocumentsContract.buildChildDocumentsUriUsingTree(tree, id)
+        val columns = arrayOf("document_id", "_display_name", "mime_type", "_size", "last_modified")
+        val result = mutableListOf<SavedFile>()
+        val cursor = context.contentResolver.query(children, columns, null, null, null)
+            ?: throw java.io.IOException("This folder is unavailable")
+        cursor.use {
+            while (it.moveToNext()) {
+                kotlinx.coroutines.currentCoroutineContext().ensureActive()
+                val uri = android.provider.DocumentsContract.buildDocumentUriUsingTree(tree, it.getString(0))
+                result += SavedFile(uri.toString(), it.getString(1).orEmpty(), it.getString(2).orEmpty(), it.getLong(3), "", it.getLong(4))
+            }
+        }
+        result
+    }
+
     private val MIME_TYPES = listOf(
         "application/pdf",
         "application/vnd.openxmlformats-officedocument.wordprocessingml.document",
@@ -35,10 +55,10 @@ object DeviceFiles {
             MediaStore.MediaColumns._ID, MediaStore.MediaColumns.DISPLAY_NAME, MediaStore.MediaColumns.MIME_TYPE,
             MediaStore.MediaColumns.SIZE, MediaStore.MediaColumns.RELATIVE_PATH, MediaStore.MediaColumns.DATE_MODIFIED,
         )
-        val selection = MediaStore.MediaColumns.MIME_TYPE + " IN (" + MIME_TYPES.joinToString(",") { "?" } + ")"
+        val selection = MediaStore.MediaColumns.MIME_TYPE + " IN (" + MIME_TYPES.joinToString(",") { "?" } + ") OR " + MediaStore.MediaColumns.MIME_TYPE + " LIKE 'image/%'"
         val out = mutableListOf<SavedFile>()
         context.contentResolver.query(collection, projection, selection, MIME_TYPES.toTypedArray(), "${MediaStore.MediaColumns.DATE_MODIFIED} DESC")?.use { c ->
-            while (c.moveToNext() && out.size < 5000) {
+            while (c.moveToNext()) {
                 val name = c.getString(1) ?: continue
                 out += SavedFile(
                     ContentUris.withAppendedId(collection, c.getLong(0)).toString(), name,

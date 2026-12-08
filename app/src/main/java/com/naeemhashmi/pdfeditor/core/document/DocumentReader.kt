@@ -39,10 +39,13 @@ internal enum class DocumentFormat(val label: String, val mime: String, vararg v
 
 internal enum class DocumentRole { HEADING, BODY, LINK }
 
+internal data class DocumentCell(val table: Int, val row: Int, val column: Int, val rows: Int, val columns: Int)
+
 internal data class DocumentBlock(
     val text: String,
     val role: DocumentRole = DocumentRole.BODY,
     val link: String? = null,
+    val cell: DocumentCell? = null,
 )
 
 internal class DocumentLimitException : IllegalArgumentException("This document is too large for the built-in reader.")
@@ -51,7 +54,7 @@ internal class DocumentBlocks {
     private val blocks = mutableListOf<DocumentBlock>()
     private var characters = 0
 
-    fun add(text: String, role: DocumentRole = DocumentRole.BODY, link: String? = null) {
+    fun add(text: String, role: DocumentRole = DocumentRole.BODY, link: String? = null, cell: DocumentCell? = null) {
         if (text.isBlank()) return
         characters += text.length
         if (characters > TEXT_LIMIT || blocks.size >= 50_000) throw DocumentLimitException()
@@ -67,7 +70,7 @@ internal class DocumentBlocks {
                     else -> limit
                 }
             }
-            blocks += DocumentBlock(text.substring(start, end), if (start == 0) role else DocumentRole.BODY, link)
+            blocks += DocumentBlock(text.substring(start, end), if (start == 0) role else DocumentRole.BODY, link, cell)
             start = end
         }
     }
@@ -155,6 +158,7 @@ private fun htmlBlocks(body: Element, checkCancelled: () -> Unit): List<Document
     body.select("script,style,noscript,template,iframe,object,svg,[hidden],[aria-hidden=true]").remove()
     val output = DocumentBlocks()
     val pending = StringBuilder()
+    val tables = body.select("table").toList()
     fun flush(role: DocumentRole = DocumentRole.BODY) {
         output.add(pending.toString().trim(), role)
         pending.clear()
@@ -188,8 +192,13 @@ private fun htmlBlocks(body: Element, checkCancelled: () -> Unit): List<Document
             "tr" -> {
                 flush()
                 element.children().forEachIndexed { index, cell ->
-                    if (cell.normalName() in setOf("th", "td") && cell.text().isNotBlank()) {
-                        output.add("Column ${index + 1}: ${cell.text()}")
+                    if (cell.normalName() in setOf("th", "td")) {
+                        val table = element.parents().firstOrNull { it.normalName() == "table" }
+                        val rows = table?.select("tr")?.toList().orEmpty()
+                        output.add("Column ${index + 1}: ${cell.text()}", cell = table?.let {
+                            DocumentCell(tables.indexOf(it), rows.indexOf(element), index, rows.size,
+                                rows.maxOfOrNull { row -> row.children().count { node -> node.normalName() in setOf("th", "td") } } ?: 0)
+                        })
                     }
                 }
             }

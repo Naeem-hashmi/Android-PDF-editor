@@ -28,6 +28,7 @@ internal data class ApkRelease(
     val sha256: String,
     val notes: String = "",
     val apkName: String = "pagewell-universal.apk",
+    val sizeBytes: Long? = null,
 ) {
     init {
         require(versionCode > 0 && versionName.isNotBlank() && versionName.length <= 40)
@@ -56,8 +57,8 @@ internal fun matchingAbiRelease(canonical: ApkRelease, candidate: ApkRelease, ab
 internal suspend fun checkForApkUpdate(installedVersion: Long): ApkRelease? = withContext(Dispatchers.IO) {
     val release = readReleaseManifest("$releaseBase/latest/download/pagewell-update.json", installedVersion)
         ?: return@withContext null
-    val abi = preferredApkAbi(Build.SUPPORTED_ABIS.toList()) ?: return@withContext release
-    try {
+    val abi = preferredApkAbi(Build.SUPPORTED_ABIS.toList())
+    val selected = if (abi == null) release else try {
         val candidate = readReleaseManifest("$releaseBase/download/${release.tag}/pagewell-update-$abi.json", installedVersion)
         candidate?.let { matchingAbiRelease(release, it, abi) } ?: release
     } catch (cancelled: CancellationException) {
@@ -66,7 +67,18 @@ internal suspend fun checkForApkUpdate(installedVersion: Long): ApkRelease? = wi
         // Older releases contain only the universal APK and its original manifest.
         release
     }
+    val size = runCatching { openReleaseFile(selected.apkUrl, method = "HEAD") { _, length -> length.takeIf { it > 0 } } }.getOrNull()
+    selected.copy(sizeBytes = size)
 }
+
+internal data class DownloadProgress(val downloadedBytes: Long, val totalBytes: Long?, val elapsedMillis: Long) {
+    val remainingBytes: Long? get() = totalBytes?.let { (it - downloadedBytes).coerceAtLeast(0) }
+    val percent: Int? get() = totalBytes?.takeIf { it > 0 }?.let { (downloadedBytes * 100 / it).toInt().coerceIn(0, 100) }
+    val etaSeconds: Long? get() = if (elapsedMillis < 1000 || downloadedBytes <= 0) null
+        else remainingBytes?.let { (it.toDouble() / downloadedBytes * elapsedMillis / 1000).toLong() }
+}
+
+internal fun updateMegabytes(bytes: Long): String = String.format(java.util.Locale.US, "%.1f MB", bytes / 1_000_000.0)
 
 private fun readReleaseManifest(address: String, installedVersion: Long): ApkRelease? =
     openReleaseFile(address) { input, _ ->
@@ -85,7 +97,7 @@ private fun readReleaseManifest(address: String, installedVersion: Long): ApkRel
 internal suspend fun downloadVerifiedApk(
     context: Context,
     release: ApkRelease,
-    onProgress: (Int?) -> Unit = {},
+    onProgress: (DownloadProgress) -> Unit = {},
 ): File =
     withContext(Dispatchers.IO) {
         val packages = context.packageManager
@@ -104,7 +116,8 @@ internal suspend fun downloadVerifiedApk(
                 partial.outputStream().buffered().use { output ->
                     val buffer = ByteArray(64 * 1024)
                     var size = 0L
-                    var lastPercent = -1
+                    val started = System.nanoTime()
+                    var lastReport = 0L
                     while (true) {
                         ensureActive()
                         val read = input.read(buffer)
@@ -112,18 +125,15 @@ internal suspend fun downloadVerifiedApk(
                         size += read
                         require(size <= APK_LIMIT) { "The update exceeds the download size limit." }
                         output.write(buffer, 0, read)
-                        if (expectedSize > 0) {
-                            val percent = (size * 100 / expectedSize).toInt().coerceIn(0, 100)
-                            if (percent != lastPercent) {
-                                lastPercent = percent
-                                onProgress(percent)
-                            }
+                        val elapsed = (System.nanoTime() - started) / 1_000_000
+                        if (elapsed - lastReport >= 250 || size == expectedSize) {
+                            lastReport = elapsed
+                            onProgress(DownloadProgress(size, expectedSize.takeIf { it > 0 } ?: release.sizeBytes, elapsed))
                         }
                     }
                     require(expectedSize <= 0 || size == expectedSize) { "The download was incomplete." }
                 }
             }
-            onProgress(null)
             verifyApk(partial, installed, release, packages)
             ensureActive()
             check(partial.renameTo(ready)) { "The verified update could not be saved." }
@@ -176,11 +186,12 @@ private fun verifyApk(file: File, installed: PackageInfo, release: ApkRelease, p
 
 private fun PackageInfo.signers() = signingInfo?.apkContentsSigners?.toSet().orEmpty()
 
-private fun <T> openReleaseFile(address: String, read: (InputStream, Long) -> T): T {
+private fun <T> openReleaseFile(address: String, method: String = "GET", read: (InputStream, Long) -> T): T {
     var url = URL(address)
     repeat(6) {
         require(url.protocol == "https" && url.userInfo == null)
         val connection = (url.openConnection() as HttpsURLConnection).apply {
+            requestMethod = method
             instanceFollowRedirects = false
             connectTimeout = 15_000
             readTimeout = 20_000

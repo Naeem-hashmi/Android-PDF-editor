@@ -75,7 +75,7 @@ import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.platform.LocalView
 import androidx.compose.runtime.snapshotFlow
 import kotlinx.coroutines.flow.distinctUntilChanged
-import android.view.SoundEffectConstants
+import com.naeemhashmi.pdfeditor.ui.common.rememberPageChangeSound
 import androidx.compose.ui.graphics.ColorFilter
 import androidx.compose.ui.graphics.ColorMatrix
 import androidx.compose.runtime.saveable.rememberSaveable
@@ -127,6 +127,7 @@ fun PageViewer(
 ) {
     if (vm.pages.isEmpty()) { onDismiss(); return }
     val announce = rememberAnnouncer()
+    val playPageSound = rememberPageChangeSound()
     val scope = rememberCoroutineScope()
     var showFilters by remember { mutableStateOf(showFiltersAtStart && features.filters) }
     var inverted by rememberSaveable { mutableStateOf(false) }
@@ -140,7 +141,7 @@ fun PageViewer(
             var previous = pager.currentPage
             snapshotFlow { pager.settledPage }.distinctUntilChanged().collect { current ->
                 if (current != previous) {
-                    pageView.playSoundEffect(if (current > previous) SoundEffectConstants.NAVIGATION_RIGHT else SoundEffectConstants.NAVIGATION_LEFT)
+                    playPageSound()
                     announcePage("Page ${current + 1} of ${vm.pages.size}")
                     previous = current
                 }

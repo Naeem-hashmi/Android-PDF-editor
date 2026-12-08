@@ -37,6 +37,14 @@ class LocalCodePreviewTest {
         assertEquals("<h1>Edited</h1>", localPreviewHtml("<h1>Edited</h1>", DocumentFormat.HTML))
     }
 
+    @Test fun markdownWebPreviewRendersHeadingsAndTablesAndEscapesRawHtml() {
+        val preview = localPreviewHtml("# Notes\n\n| Item | Status |\n| --- | --- |\n| OCR | Ready |\n\n<script>unsafe()</script>", DocumentFormat.MARKDOWN)
+        assertTrue(preview.contains("<h1>Notes</h1>"))
+        assertTrue(preview.contains("<table>"))
+        assertTrue(preview.contains("<td>Ready</td>"))
+        assertFalse(preview.contains("<script>unsafe()"))
+    }
+
     @Test fun programKeepsQuotesAndScriptTagsInsideTheUserSourceString() {
         val source = "console.log(\"quoted\");\n'</script>'"
         val script = javaScriptProgram(source)

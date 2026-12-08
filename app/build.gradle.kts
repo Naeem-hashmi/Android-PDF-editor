@@ -31,8 +31,9 @@ android {
         applicationId = "com.naeemhashmi.pdfeditor"
         minSdk = 29
         targetSdk = 36
-        versionCode = 17
-        versionName = "0.16.1"
+        versionCode = 18
+        versionName = "0.17.0"
+        testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
         val notes = rootProject.file("docs/RELEASE_NOTES.md").readText()
             .replace("\\", "\\\\").replace("\"", "\\\"").replace("\r", "").replace("\n", "\\n")
         buildConfigField("String", "WHATS_NEW", "\"${notes}\"")
@@ -141,6 +142,12 @@ dependencies {
     implementation(libs.camera.view)
     debugImplementation(libs.compose.ui.tooling)
     debugImplementation(libs.compose.ui.test.manifest)
+
+    androidTestImplementation(platform(libs.compose.bom))
+    androidTestImplementation(libs.compose.ui.test.junit4)
+    androidTestImplementation(libs.androidx.test.core)
+    androidTestImplementation("androidx.test.ext:junit:1.3.0")
+    androidTestImplementation("androidx.test:runner:1.7.0")
 
     testImplementation(libs.junit)
     testImplementation(libs.robolectric)

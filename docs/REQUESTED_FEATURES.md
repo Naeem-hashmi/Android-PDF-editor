@@ -1,0 +1,30 @@
+# Requested features and validation scope
+
+This file tracks the user's reading, editing, accessibility, update and file-management requests. A compiled build is not a physical-device accessibility certification.
+
+| Request | Implementation / validation |
+|---|---|
+| Offline OCR bundled in smaller APKs | Full English/Urdu models; lossless compression of assets/native libraries; ABI-specific updater selection; `BundledModelTest`, `verify_apk_payload.py` checks the actual APK. |
+| Download size before update; downloaded/remaining MB, percentage, ETA | Size lookup before download with explicit unavailable-size fallback; throttled progress; `ApkUpdateTest`. ETA is an estimate, not a promised finish time. |
+| Safe in-place update | Same package, higher version code, checksum and matching signing certificate checks; installer confirmation remains Android-controlled. Protected release signing remains unchanged. |
+| Continuous versus one-page PDF viewing | Continuous view has no footer; single-page horizontal pager has one Previous / counter and Go to / Next row; `PdfNavigationTest`, `ReaderAccessibilityTest`. |
+| Low-vision PDF/scanned-image reading | Color inversion applies to the rendered page bitmap, including scanned content; `PageContrastTest`. |
+| Page-change cue and announcements | Original soft synthetic cue with Documents setting; explicit page/slide changes use it; continuous scrolling does not. No ElevenLabs tool was available. |
+| Compact headers and navigation | Document find/edit/options in header; section navigation, copy and Save as within header options. Footer only for real pages/slides; safe insets. |
+| Selective copy with clear/search/feedback | Character/word/line/paragraph selection, header Clear, persistent selections during filtering, feedback and announcements; `TextSelectionTest`, `TextActionsTest`. |
+| Granular editing | Normal text field or character/word/line/paragraph targets in source and extracted-text editing; Office text fields can open unit editing; `GranularEditingTest`. Whitespace outside the edited unit is preserved. Large flow documents retain lazy paragraph rendering rather than laying out the entire document in one enormous text node; single-focus flow reading is bounded to 64,000 characters. |
+| Text/Web/Edit document modes | HTML/Markdown text reading and local Web preview; HTML/JSON/CSS/JS/TXT/Markdown source editing; JavaScript execution and CSS sample preview; `DocumentReaderTest`, `LocalCodePreviewTest`. Local Web preview blocks network/file access. |
+| DOCX/PPTX/XLSX editing and saving | Paragraph/slide text/existing cells, same-format Save a copy; Save original when write grant exists, with public recovery backup before truncation; `OfficeEditorTest`, `OfficeEditorUiTest`, `SafeDocumentSaveTest`. Existing formulas remain read only. |
+| Word structured reading | Headings, paragraphs, list markers, image descriptions and table cells. Table collection/cell semantics; `OfficeDocumentReaderTest`, `DocumentViewerAccessibilityTest`. |
+| Office print layout | Generated PDF preview of Word/slides/sheets. Complex fonts, layout and pagination can differ from Microsoft Office; exact Office fidelity is not claimed. |
+| One slide at a time | Actual presentation order, horizontal pager, Previous / slide counter and Go to / Next. Current-slide editor; package main-part and encoded-relationship fixes; Office reader/UI tests. User's specific failing PPTX still needs its original file to reproduce. |
+| Files and sharing | Media-index folders, recents, type/search/sort; direct provider-folder browsing for unindexed files. Multiple sharing uses ACTION_SEND_MULTIPLE plus ClipData/read grants. Tasks without saved output have no Share action; `FileSharingTest`, `DeviceFolderTest`. |
+| Permissions and settings | Storage state refreshes on resume; ordered settings sections with summaries and update/release-note access; `SettingsNavigationTest`, Android compatibility tests. |
+| Accessible menus | Close actions, modal focus boundaries and an actionable outside scrim for action menus; `TextActionsTest`. Android Back dismisses dialogs. |
+| Android 13–16 | Robolectric framework tests for APIs 33–36, plus required GitHub emulator jobs for native PDFium, Tesseract and WebView checks on APIs 33–36. Actual physical-device/TalkBack/installer/camera/provider checks remain required. |
+| Android 17 and later | Add platform/device tests when available. No guarantee for future platform behavior. |
+| Play Store / Play Protect | Standard build excludes GitHub installer permissions; Play Console setup/review and actual security verdict are outside code control. See PLAY_STORE.md and INSTALL_WARNINGS.md. |
+
+## Physical-device release checks
+
+On Android 13–16, verify TalkBack focus order and modal dismissal, large-font controls, bottom gesture/three-button insets, PDF swipe versus zoom, page-cue preference, keyboard editing, cloud/local provider save failure, large mixed-language OCR, multi-file sharing, and update installation preserving settings/documents/history. Check the same cases with an actual signed old/new APK pair. This Cloud instance has no connected Android device or accelerated emulator, so those checks must not be reported as completed here.

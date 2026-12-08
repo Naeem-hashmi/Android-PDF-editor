@@ -19,6 +19,9 @@ import androidx.compose.material.icons.filled.Apps
 import androidx.compose.material.icons.filled.Folder
 import androidx.compose.material.icons.filled.Settings
 import androidx.compose.material.icons.filled.TaskAlt
+import androidx.compose.material.icons.outlined.Edit
+import androidx.compose.material.icons.outlined.Description
+import androidx.compose.material.icons.outlined.Build
 import androidx.compose.material.icons.outlined.Apps
 import androidx.compose.material.icons.outlined.DocumentScanner
 import androidx.compose.material.icons.outlined.Folder
@@ -121,8 +124,8 @@ object Routes {
     fun task(id: String) = "task/$id"
     fun reader(id: String) = "reader/$id"
     fun viewer(uri: Uri, name: String) = "viewer?uri=${Uri.encode(uri.toString())}&name=${Uri.encode(name)}"
-    fun document(uri: Uri, name: String, mime: String) =
-        "document?uri=${Uri.encode(uri.toString())}&name=${Uri.encode(name)}&mime=${Uri.encode(mime)}"
+    fun document(uri: Uri, name: String, mime: String, edit: Boolean = false) =
+        "document?uri=${Uri.encode(uri.toString())}&name=${Uri.encode(name)}&mime=${Uri.encode(mime)}&edit=$edit"
     val tabs = setOf(TOOLS, FILES, TASKS, SETTINGS)
 }
 
@@ -228,6 +231,7 @@ fun AppNavigation(app: AppViewModel, nav: NavHostController = rememberNavControl
                     onOpen = { nav.navigate(Routes.task(it)) },
                     onOpenPdf = { nav.navigate(Routes.viewer(Uri.parse(it.uri), it.name)) },
                     onArrangePages = { openTool(Tool.ORGANIZE, listOf(Uri.parse(it.uri))) },
+                    onOpenDocument = { openDocument(DocumentFile(Uri.parse(it.uri), it.name, it.mimeType)) },
                 )
             }
             composable(Routes.SETTINGS) { SettingsScreen(app, onPrivacy = { nav.navigate(Routes.PRIVACY) }, onLicenses = { nav.navigate(Routes.LICENSES) }) }
@@ -247,17 +251,18 @@ fun AppNavigation(app: AppViewModel, nav: NavHostController = rememberNavControl
                 TaskDetailScreen(
                     app, id, onBack = { nav.popBackStack() },
                     onOpenPdf = { nav.navigate(Routes.viewer(Uri.parse(it.uri), it.name)) },
-                    onRead = { nav.navigate(Routes.reader(it)) },
+                    onRead = { nav.navigate(Routes.reader(it)) }, onOpenDocument = { openDocument(DocumentFile(Uri.parse(it.uri), it.name, it.mimeType)) },
                     onAddPages = { saved, action -> app.pendingAddPages = action; openTool(Tool.ORGANIZE, listOf(Uri.parse(saved.uri))) },
                 )
             }
             composable("reader/{id}") { entry -> ReaderScreen(app, entry.arguments?.getString("id") ?: return@composable) { nav.popBackStack() } }
             composable(
-                "document?uri={uri}&name={name}&mime={mime}",
+                "document?uri={uri}&name={name}&mime={mime}&edit={edit}",
                 arguments = listOf(
                     navArgument("uri") { type = NavType.StringType },
                     navArgument("name") { type = NavType.StringType },
                     navArgument("mime") { type = NavType.StringType },
+                    navArgument("edit") { type = NavType.BoolType; defaultValue = false },
                 ),
             ) { entry ->
                 val arguments = entry.arguments ?: return@composable
@@ -265,7 +270,7 @@ fun AppNavigation(app: AppViewModel, nav: NavHostController = rememberNavControl
                 val name = arguments.getString("name") ?: return@composable
                 val mime = arguments.getString("mime") ?: return@composable
                 val format = DocumentFormat.detect(name, mime) ?: return@composable
-                DocumentViewerScreen(DocumentFile(uri, name, mime), format, onBack = { nav.popBackStack() }, onOpenAnother = {
+                DocumentViewerScreen(DocumentFile(uri, name, mime), format, initialEdit = arguments.getBoolean("edit"), onBack = { nav.popBackStack() }, onOpenAnother = {
                     app.recentFiles.add(it.uri, it.name, it.mime, 0)
                     openDocument(it)
                 })
@@ -347,7 +352,17 @@ fun AppNavigation(app: AppViewModel, nav: NavHostController = rememberNavControl
                 confirmButton = {
                     Column(horizontalAlignment = Alignment.End) {
                         if (readable.isNotEmpty()) {
-                            TextButton(onClick = ::readIncoming) { Text(if (readable.size > 1) "Choose document to read" else "Read / preview") }
+                            TextButton(onClick = ::readIncoming) { Icon(Icons.Outlined.Description, null); Text(if (readable.size > 1) "Choose document to read" else "Read / preview") }
+                        }
+                        readable.singleOrNull()?.let { document ->
+                            val format = DocumentFormat.detect(document.name, document.mime)
+                            if (format != null) TextButton(onClick = {
+                                app.dismissIncoming()
+                                nav.navigate(Routes.document(document.uri, document.name, document.mime, edit = true))
+                            }) { Icon(Icons.Outlined.Edit, null); Text("Edit document") }
+                            else if (files.kind == FileKind.PDF) TextButton(onClick = {
+                                app.dismissIncoming(); openTool(Tool.EDIT_PDF, listOf(document.uri))
+                            }) { Icon(Icons.Outlined.Edit, null); Text("Edit PDF") }
                         }
                         when (files.kind) {
                             FileKind.PDF -> Unit
@@ -356,11 +371,10 @@ fun AppNavigation(app: AppViewModel, nav: NavHostController = rememberNavControl
                                 val ext = name.substringAfterLast('.', "").lowercase()
                                 val tool = when { ext.startsWith("ppt") -> Tool.PPT_TO_PDF; ext.startsWith("xls") -> Tool.EXCEL_TO_PDF; else -> Tool.WORD_TO_PDF }
                                 TextButton(onClick = { app.dismissIncoming(); openTool(tool, listOf(first)) }) { Text("Convert to PDF") }
-                                TextButton(onClick = { app.dismissIncoming(); openExternally(context, first, OutputStore.guessMime(name)) }) { Text("Open with another app") }
                             }
                             FileKind.OTHER -> Unit
                         }
-                        if (files.kind != FileKind.OTHER && files.kind != FileKind.OFFICE) TextButton(onClick = { pickTool = true }) { Text("Use a tool…") }
+                        if (files.kind != FileKind.OTHER && files.kind != FileKind.OFFICE) TextButton(onClick = { pickTool = true }) { Icon(Icons.Outlined.Build, null); Text("Use a tool…") }
                     }
                 },
                 dismissButton = { TextButton(onClick = { app.dismissIncoming() }) { Text("Cancel") } },

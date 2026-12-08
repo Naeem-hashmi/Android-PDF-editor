@@ -101,8 +101,20 @@ class NativeDocumentSmokeTest {
             assertEquals(menuBounds.center.y,closeBounds.center.y,8f)
             capture("09-reader-menu")
             val automation = InstrumentationRegistry.getInstrumentation().uiAutomation
-            compose.waitUntil(5000) { automation.rootInActiveWindow?.findAccessibilityNodeInfosByText("Edit file")?.isNotEmpty() == true }
-            assertTrue("Background content must not enter the active menu window",automation.rootInActiveWindow.findAccessibilityNodeInfosByText("Sample heading").isEmpty())
+            // Compose exposes virtual accessibility nodes; its provider does not implement
+            // findAccessibilityNodeInfosByText. Traverse the actual active-window tree.
+            fun activeText(): List<String> {
+                val result = mutableListOf<String>()
+                fun visit(node: android.view.accessibility.AccessibilityNodeInfo) {
+                    node.text?.toString()?.let(result::add)
+                    node.contentDescription?.toString()?.let(result::add)
+                    repeat(node.childCount) { index -> node.getChild(index)?.let(::visit) }
+                }
+                automation.rootInActiveWindow?.let(::visit)
+                return result
+            }
+            compose.waitUntil(5000) { "Edit file" in activeText() }
+            assertFalse("Background content must not enter the active menu window: ${activeText()}","Sample heading" in activeText())
             compose.onNodeWithText("Reading options").performClick()
             compose.onNodeWithContentDescription("Smaller text").assertExists()
             compose.onNodeWithContentDescription("Larger text").assertExists()

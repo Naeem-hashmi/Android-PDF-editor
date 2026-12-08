@@ -23,7 +23,7 @@ Commit e7a337b passed the exact-commit full unit/Robolectric suite: 218 cases, 2
 
 ## Native and release gates
 
-The first native run exposed a test-harness issue: restoring all-files access to default inside the folder test killed the instrumented process. The test now leaves revocation to Gradle's final uninstall; the folder and recent entry are still cleaned up. A fresh complete matrix is required.
+The first native run exposed a test-harness issue: restoring all-files access to default inside the folder test killed the instrumented process. The test now leaves revocation to Gradle's final uninstall; the folder and recent entry are still cleaned up. The second run completed all eight tests and exposed overlong Files tab labels (corrected to Saved/Recent/On phone/Folder, with regression coverage) and an unsupported text-search API in the accessibility test. The accessibility check now walks the actual active-window virtual-node tree, preserving its background-focus exclusion assertion. A fresh complete matrix is required.
 
 Required emulator matrix: Android 13–17 phones and an Android 17 dark-mode tablet at 130% font scale. Native tests include real PDF rendering, bundled OCR, Keystore, WebView, actual JPEG image batching (injected provider, no real network/key), recent generic-MIME folder navigation under all-files permission, and accessible reader/settings/menu flows. Sixteen captures per device cover menu/reading/editing states, retry, page filters, tasks and files. Native visual evidence and independent bounded review must be checked before release.
 

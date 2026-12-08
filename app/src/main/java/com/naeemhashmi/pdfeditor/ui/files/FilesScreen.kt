@@ -321,7 +321,7 @@ internal fun FilesScreen(app: AppViewModel, onOpenDocument: (DocumentFile) -> Un
             contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = padding.calculateTopPadding(), bottom = padding.calculateBottomPadding() + 16.dp),
             verticalArrangement = Arrangement.spacedBy(8.dp),
         ) {
-            item { com.naeemhashmi.pdfeditor.ui.components.CompactTabs(Source.entries,source,{ source = it; folder = null; folderParents = emptyList(); if (it == Source.FOLDER && treeRoot == null) openFolder.launch(null) }) { it.title } }
+            item { com.naeemhashmi.pdfeditor.ui.components.CompactTabs(Source.entries,source,{ source = it; folder = null; folderParents = emptyList(); if (it == Source.FOLDER && treeRoot == null) openFolder.launch(null) }) { it.label } }
             item {
                 // One line saying what is shown; the choices themselves live in the filter menu.
                 Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {

@@ -27,6 +27,14 @@ import org.robolectric.RobolectricTestRunner
 class CompactWorkflowTest {
     @get:Rule val compose = createAndroidComposeRule<ComponentActivity>()
     @get:Rule val folder = TemporaryFolder()
+    @Test fun fileSourcesUseCompactLabelsAndSelectableTabs() {
+        val app = ApplicationProvider.getApplicationContext<PdfEditorApp>()
+        compose.setContent { com.naeemhashmi.pdfeditor.ui.files.FilesScreen(AppViewModel(app),{}, { _,_ -> }) }
+        compose.onNodeWithText("Saved").assertIsSelected()
+        compose.onNodeWithText("Recent").performClick().assertIsSelected()
+        compose.onNodeWithText("Indexed documents on phone").assertDoesNotExist()
+        compose.onNodeWithText("On phone").assertExists()
+    }
     @Test fun compactDownloadNumbersRetainFullAccessibleDetails() {
         val value = DownloadProgress(2_000_000,10_000_000,20_000)
         assertEquals("2.0 / 10.0 MB",value.compactAmount())

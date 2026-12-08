@@ -34,3 +34,11 @@ No real provider API key was supplied. Automated tests verify request/response b
 Physical TalkBack, OEM installers/cameras/storage providers and authenticated account behavior still need device/account checks. Native automated semantics and screenshots do not replace physical TalkBack testing. Office print layout remains approximate, and unsupported/encrypted/damaged document features are not universally supported.
 
 The supplied Play Protect screenshot says App scan recommended / has not seen this app before. It is not an observed harmful-app detection. The app cannot suppress Google reputation/scan prompts; use Scan app and reviewed distribution, without disabling device protection. Periodic update checks are not instant push notifications, and Android retains control of installation confirmation.
+
+## Final external confirmation
+
+Run 48080112855 on application/test commit ab0f4d9 completed successfully. Downloaded reports confirm 205 unit/Robolectric cases (201 passed, four intentional benchmark skips, zero failures/errors) and 36 native cases across all six required devices (all passed). Every native artifact contains eight real PNG captures, 48 in total. Earlier fully green run 48076866101 also passed the same suite and matrix.
+
+The independent ShapeUI reviewer inspected the phone and dark/130%-font tablet captures, then completed one bounded confirmation. A title concern from the initial combined-image view was resolved through individual-file inspection, matching-file checksum, pixel/crop inspection and confirmation captures. Android 14 and 16 visibly show the ellipsized editor title and all four actions; the tablet shows its complete title. No material clipping/overlap or unreadable enabled control required a production change. The capture fixture mirrors MainActivity's edge-to-edge setup on the UI thread, asserts visible/nonzero title bounds and waits for a committed frame before recording.
+
+The intermediate confirmation run exposed an off-main-thread call in the new test fixture and one corrupt Google emulator-image download; neither was an application test failure. The corrected full fresh run above passed Android 15 as well. Native captures verify static rendering and automated semantics; physical TalkBack/IME and live-account checks remain outside this certification.

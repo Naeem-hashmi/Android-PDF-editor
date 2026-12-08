@@ -38,3 +38,7 @@ https://ai.google.dev/gemini-api/docs/batch-api
 https://openrouter.ai/docs/api-reference/models/get-models
 https://openrouter.ai/docs/api-reference/api-keys/get-current-key
 https://platform.openai.com/docs/api-reference/models/list
+
+## Final status
+
+The batch is committed and pushed as v0.18.0. Final verification run 48025646969 passed all five native API jobs (33, 34, 35, 36, 37.0) and the 191-case host suite; 25 native cases passed and four host benchmark cases were intentionally skipped. Test-only Espresso 3.7.0 and callback-wait fixes resolved the Android 17 harness/async-test failures. Release run 48021412614 is waiting for the owner’s required signing approval. Do not approve on the owner’s behalf. See VALIDATION_0_18_0.md for results and AI_OCR.md for setup and practical limits.

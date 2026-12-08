@@ -42,3 +42,9 @@ The same follow-up exposed a selective-copy test that asserted a callback immedi
 Reference: https://developer.android.com/jetpack/androidx/releases/test#espresso-3.7.0
 
 Local verification after pinning Espresso 3.7.0 passed the selective-copy/reader tests and assembled the instrumentation APK. The Android 13–17 matrix is rerun on the follow-up; production app sources and release runtime dependencies are unchanged.
+
+## Final GitHub results
+
+[Final verification run](https://github.com/Naeem-hashmi/Android-PDF-editor/actions/runs/48025646969) completed successfully. Downloaded XML reports confirm 191 unit/Robolectric cases, zero failures/errors, four intentionally skipped benchmarks, and 25 native cases across Android 13–17 with zero failures/errors/skips. The API 37.0 job uses Google's 16 KB system image. Debug lint/build also passed.
+
+[Release workflow](https://github.com/Naeem-hashmi/Android-PDF-editor/actions/runs/48021412614) completed verification and unsigned APK preparation and is waiting for the existing required reviewer on pagewell-release. No signing approval was performed by the agent. Approval triggers signing/publication automatically. Follow-up changes concern the test harness, CI matrix and documentation only; production app sources and release runtime dependencies are unchanged from the v0.18.0 tag.

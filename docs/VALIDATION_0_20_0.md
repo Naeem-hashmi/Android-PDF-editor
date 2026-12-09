@@ -17,15 +17,23 @@ R8/resource-shrunk release assembly passed. All four APKs passed `verify_apk_pay
 - app-universal-release-unsigned.apk: 50.19 MB
 - app-x86_64-release-unsigned.apk: 27.31 MB
 
-## GitHub baseline
+## Final GitHub verification
 
-Commit e7a337b passed the exact-commit full unit/Robolectric suite: 218 cases, 214 passed, four intentional benchmark skips, zero failures/errors. Debug APK assembly and lint passed. The first native run passed PDFium navigation, real bundled English OCR/Urdu initialization, actual JPEG 10/10/5 batching and Android Keystore before the permission-cleanup issue below interrupted instrumentation.
+Run [48150420075](https://github.com/Naeem-hashmi/Android-PDF-editor/actions/runs/48150420075) succeeded for commit `1a43b55`:
 
-## Native and release gates
+- Full unit/Robolectric suite: 220 cases, 216 passed, four intentional benchmark skips, zero failures/errors.
+- Debug APK assembly and lint passed. Local final lint reports zero errors, 83 warnings and ten hints.
+- Android 13–17 phones and an Android 17 dark-mode tablet at 130% font scale: eight native tests on each device, 48 passes, zero failures/errors/skips.
+- Seventeen captures per device: 102 native PNGs collected. Native checks exercise actual PDF rendering, bundled OCR, Keystore, WebView, JPEG 10/10/5 batching with injected provider transport, generic-MIME recent-folder routing, and actual active accessibility-window exclusion for action menus and expanded settings selectors.
+- Final selector correction passed eleven focused local tests, instrumentation assembly, lint and an updater-enabled R8 release build. All four release payloads passed OCR checksum/compression and ARM64 alignment verification.
 
-The first native run exposed a test-harness issue: restoring all-files access to default inside the folder test killed the instrumented process. The test now leaves revocation to Gradle's final uninstall; the folder and recent entry are still cleaned up. The second run completed all eight tests and exposed overlong Files tab labels (corrected to Saved/Recent/On phone/Folder, with regression coverage) and an unsupported text-search API in the accessibility test. The accessibility check now walks the actual active-window virtual-node tree, preserving its background-focus exclusion assertion. A fresh complete matrix is required.
+## Review and release gates
 
-Required emulator matrix: Android 13–17 phones and an Android 17 dark-mode tablet at 130% font scale. Native tests include real PDF rendering, bundled OCR, Keystore, WebView, actual JPEG image batching (injected provider, no real network/key), recent generic-MIME folder navigation under all-files permission, and accessible reader/settings/menu flows. Seventeen captures per device cover menu/reading/editing states, retry, page filters, tasks and files. At commit 3c3aed0, all six devices passed all eight native tests (48 passes, zero failures), with 96 valid captures collected. The full unit suite passed 219 cases (215 passes, four intentional benchmark skips), while lint caught the new test fixture constructing its ViewModel inside composition; the fixture was moved outside composition. Independent review of the 32 phone/tablet captures found one remaining behavior gap: expanded settings selectors needed the same accessible outside-close target as action menus. That correction passed 11 focused tests and instrumentation assembly locally; the final matrix now also requires an expanded-selector accessibility assertion and a seventeenth capture per device. Final lint/release checks and corrected native/visual evidence remain pending.
+The initial native test cleanup revoked all-files permission during instrumentation, which Android handles by killing that process. Cleanup now relies on Gradle's final uninstall. Later checks corrected overlong source-tab labels, replaced unsupported accessibility text-search with traversal of actual virtual nodes, and moved a test ViewModel fixture outside composition to satisfy lint. The final complete run above passed after these corrections.
+
+Independent review of 32 phone/tablet captures found one remaining selector behavior gap: expanded settings selectors lacked the accessible outside-close target provided by action menus. The Material field/anchor and native radio choice rows now use the same compact focusable popup, with an X at the trailing arrow, a Close row and actionable outside dismissal. Native tests confirm exclusion of underlying settings and successful accessible outside dismissal. The fresh bounded verdict is **ship**: the selector finding was scored **resolved** after inspection of the corrected light-phone and dark/130%-font tablet captures and native accessibility assertions. This verdict covers that correction; it does not claim physical TalkBack verification. Design documentation and sidecar have been rechecked against the corrected source.
+
+Release tag `v0.20.0` is prepared from the verified production source plus this validation record. Its workflow repeats verification, builds unsigned release inputs, then waits for protected human signing approval before publishing APKs and ABI-specific in-app update manifests.
 
 Local Gradle uses the pinned OCR source substitution because of the historical Cloud JitPack proxy denial; GitHub uses the original pinned AAR. Release checks include R8/resource shrinking, complete English/Urdu model checksums, compressed native/models, ARM64 16 KB ELF alignment and actual APK size.
 

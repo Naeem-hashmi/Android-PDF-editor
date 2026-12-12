@@ -82,7 +82,7 @@ Do not add “all formats,” “100% accurate,” “fully accessible,” a gua
 | App category | Productivity |
 | Contact email | `naeemuldeen99@gmail.com` |
 | Developer display name | `Naeem Hashmi` — set in the developer-account profile where required |
-| Website | OWNER: use the verified public policy/site URL once hosting is active. Do not paste an unverified future URL. |
+| Website | `https://github.com/Naeem-hashmi/Android-PDF-editor` — public app repository. |
 | Phone | OWNER: your real number if required by your account/region. No number has been supplied. |
 | Tags | Choose only tags actually offered by Console and relevant to document/PDF productivity. Do not invent unavailable tags. |
 
@@ -299,7 +299,37 @@ Optional external integration: User-provided AI OCR API key
 
 ## 16. Hosting status and public URLs
 
-Prepared static pages can be published from this repository’s `docs` folder through GitHub Pages. Live URLs will be recorded here only after the hosting endpoint has been verified. If enabling Pages is blocked by integration permissions, the complete Markdown policy and terms will still be available as publicly readable GitHub document pages, and exact owner setup steps will be supplied. Do not use an unverified Pages URL in Console.
+The following publicly readable GitHub document pages were verified anonymously with HTTP200 and readable developer/contact text on12 December2026. They persist beyond the Cloud session.
+
+**Privacy policy URL — COPY into Console:**
+
+```text
+https://github.com/Naeem-hashmi/Android-PDF-editor/blob/ccr-2611473b-xmdb4p/docs/PRIVACY_POLICY.md
+```
+
+**Terms URL:**
+
+```text
+https://github.com/Naeem-hashmi/Android-PDF-editor/blob/ccr-2611473b-xmdb4p/docs/TERMS_OF_USE.md
+```
+
+**Online submission pack:**
+
+```text
+https://github.com/Naeem-hashmi/Android-PDF-editor/blob/ccr-2611473b-xmdb4p/docs/PLAY_CONSOLE_SUBMISSION.md
+```
+
+These are hosted Markdown document pages with GitHub navigation, not a claim that GitHub Pages is active or that Google has approved the policy. The separate styled HTML pages have been tested but cannot be activated through the current integration: `POST /repos/Naeem-hashmi/Android-PDF-editor/pages` returns **403 Resource not accessible by integration**. No extra password is required for the existing public document URLs.
+
+For the cleaner standalone website, the repository owner can do this one-time setup:
+
+1. Repository **Settings → Pages**.
+2. **Build and deployment → Source → Deploy from a branch**.
+3. Branch: **ccr-2611473b-xmdb4p**. Folder: **/docs**. Save.
+4. Wait for the Pages deployment to finish; open the URL that GitHub displays.
+5. Verify its `/privacy/` and `/terms/` pages without signing in, then replace the Console policy URL if desired. Do not paste a predicted URL before it works.
+
+Keep the repository/branch and policy paths available; changing or deleting them can break the Console URL.
 
 ## 17. Official references checked on 12 December 2026
 

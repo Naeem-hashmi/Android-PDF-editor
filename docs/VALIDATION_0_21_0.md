@@ -55,3 +55,18 @@ The initial full visual review used all six device contact sheets and full-size 
 
 Native checks include actual bundled OCR/model loading, PDFium rendering, Android Keystore, offline local HTML/styles/images and JavaScript isolation; actual tab swipes, per-source folder navigation and active-window accessibility node confinement; normal 10/10/5-page JPEG batches and a rejected group recovered individually before returning to 10/5. The provider transport remains a controlled fixture, not live Gemini recognition.
 
+## Tagged release run
+
+[Release run 48945007317](https://github.com/Naeem-hashmi/Android-PDF-editor/actions/runs/48945007317) targets immutable tag `v0.21.0` at `7a526561cef97d10d5777f6808a7554f45dd7549`; production source is identical to the passing final refinement commit (only validation/plan documentation differs). Its first attempt passed central verification and five native jobs. API 33 timed out waiting for the active accessibility menu at instrumentation line 127; capture 09 visibly showed Android’s **System UI isn’t responding** dialog over Pagewell, explaining why the active window was the system dialog. The failed job alone was rerun on a fresh emulator with unchanged code and assertions. The rerun passed all 8 cases with zero failures/errors/skips and 22 captures. Root inspected the replacement menu capture without the system dialog. The passing rerun artifact is ID `16604029496` (created 07:20:51 UTC); the initial failed artifact is ID `16604533445` (07:11:28 UTC). Both share the same artifact name, so select by attempt/creation time rather than assuming the first name match is current. All tag verification/native requirements and unsigned release preparation passed. The tag unit report contains 236 cases, zero failures/errors and five intentional skips. The workflow is now waiting solely for the owner review required by the existing `pagewell-release` environment; signing and publication have not run. No v0.21.0 public release or in-app update manifest is published yet.
+
+
+The prepared GitHub artifacts were downloaded and independently checked: version **0.21.0 / code 22**, updater installation permission present, all four native/OCR payload checks passed, ARM64 16 KB alignment checked, and both bundled model SHA-256 hashes match source. These unsigned artifacts are review inputs, not phone-installable downloads.
+
+| Prepared GitHub APK | Bytes | Decimal MB |
+| --- | ---: | ---: |
+| arm64-v8a | 27,076,864 | 27.08 |
+| armeabi-v7a | 25,873,444 | 25.87 |
+| x86_64 | 27,412,892 | 27.41 |
+| universal | 50,296,502 | 50.30 |
+
+The owner can open the release run, choose **Review deployments → pagewell-release → Approve and deploy**. The existing protected job then signs using the saved key, verifies the expected signer certificate, generates ABI-specific update manifests and publishes the GitHub release automatically. Physical in-place installation and live Gemini recognition remain unverified; no Gemini key is bound to this Cloud instance. Existing OCR tasks retain their original configuration: enable **Recover failed batches** and use **Resume using current AI settings** to opt an older task into recovery.

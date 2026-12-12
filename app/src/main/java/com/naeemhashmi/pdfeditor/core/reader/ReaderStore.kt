@@ -57,6 +57,14 @@ class ReaderStore(taskDir: File) {
         } finally { temporary.delete() }
     }
 
+    /** Replace an automatically extracted footer with recognition, while retaining user edits. */
+    fun discardUneditedDigital(index: Int) {
+        if (page(index)?.source == TextSource.DIGITAL && edited(index) == null) {
+            val result = File(dir,"$index.json")
+            check(!result.exists() || result.delete()) { "Couldn't refresh the digital page result." }
+        }
+    }
+
     fun readyPages(): Int = dir.listFiles().orEmpty().count { it.name.matches(Regex("[0-9]+\\.json")) }
 
     fun page(index: Int): ExtractedPage? =

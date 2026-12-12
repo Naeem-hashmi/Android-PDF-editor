@@ -67,6 +67,7 @@ class PdfConverter(private val context: Context, private val accurateOcr: Boolea
         mode: OcrMode,
         language: OcrLanguage,
         progress: StepProgress,
+        cachedPage: (Int) -> ExtractedPage? = { null },
         onPage: suspend (ExtractedPage, total: Int) -> Unit = { _, _ -> },
     ): ExtractedDocument {
         val pages = mutableListOf<ExtractedPage>()
@@ -76,7 +77,12 @@ class PdfConverter(private val context: Context, private val accurateOcr: Boolea
                 val total = doc.numberOfPages
                 for (i in 0 until total) {
                     currentCoroutineContext().ensureActive()
-                    val page = if (needsOcr(extractor, i, mode)) {
+                    val saved = cachedPage(i)
+                    val page = if (saved != null) {
+                        require(saved.index == i) { "Saved page number does not match the document." }
+                        progress(i,total,"Keeping saved page ${i + 1} of $total")
+                        saved
+                    } else if (needsOcr(extractor, i, mode)) {
                         progress(i, total, "Scanned page ${i + 1} of $total: recognising text")
                         val blocks = ocrBlocks(ocr.read(i))
                         ExtractedPage(i, blocks, if (blocks.isEmpty()) TextSource.EMPTY else TextSource.OCR)

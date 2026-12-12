@@ -1,5 +1,6 @@
 package com.naeemhashmi.pdfeditor.ui.files
 
+import androidx.compose.foundation.layout.fillMaxSize
 import android.content.Intent
 import android.net.Uri
 import android.provider.Settings
@@ -329,15 +330,15 @@ internal fun FilesScreen(app: AppViewModel, onOpenDocument: (DocumentFile) -> Un
                     else add(ItemAction("Remove from recent", Icons.Outlined.History) { chosen.forEach { app.recentFiles.remove(it.uri) }; selected.clear() })
                     chosen.singleOrNull()?.let { one -> addAll(actionsFor(one).filter { it.label != "Share" && !it.destructive && it.label != "Remove from recent" }) }
                 },
-            ) else SearchHeader("Files", query, { query = it }, "Search files by name") {
-                IconButton(onClick = { openFolder.launch(null) }) { Icon(Icons.Outlined.Folder, "Browse a folder") }
+            ) else SearchHeader("Files", query, { query = it }, "Search files by name", searchActions = { FilterMenuButton(groups,active = filtersActive || source != Source.APP) }) {
                 IconButton(onClick = { openAny.launch(arrayOf("*/*")) }) { Icon(Icons.Outlined.FolderOpen, "Open a file from anywhere") }
+                com.naeemhashmi.pdfeditor.ui.components.SettingsHeaderAction()
                 FilterMenuButton(groups, active = filtersActive || source != Source.APP)
             }
         },
     ) { padding ->
         LazyColumn(
-            modifier = Modifier.testTag("files_content").swipeTabs(Source.entries,source,::selectSource),
+            modifier = Modifier.fillMaxSize().testTag("files_content").swipeTabs(Source.entries,source,::selectSource),
             contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = padding.calculateTopPadding(), bottom = padding.calculateBottomPadding() + 16.dp),
             verticalArrangement = Arrangement.spacedBy(8.dp),
         ) {
@@ -369,8 +370,9 @@ internal fun FilesScreen(app: AppViewModel, onOpenDocument: (DocumentFile) -> Un
             if (source in setOf(Source.DEVICE, Source.FOLDER) && folder != null) item {
                 TextButton(onClick = ::upFolder) { Text("Up one folder") }
             }
-            if (source == Source.FOLDER && treeRoot == null) item {
-                PrimaryButton("Choose a folder", { openFolder.launch(null) })
+            if (source == Source.FOLDER) item {
+                if (treeRoot == null) PrimaryButton("Choose a folder", { openFolder.launch(null) })
+                else TextButton(onClick = { openFolder.launch(null) }) { Icon(Icons.Outlined.FolderOpen,null);Text("Change folder") }
             }
             items(files.filter { com.naeemhashmi.pdfeditor.core.storage.isDirectoryMime(it.mimeType) && (query.isBlank() || it.name.contains(query, true)) }.sortedBy { it.name.lowercase() }, key = { "directory:${it.uri}" }) { directory ->
                 ListItem(headlineContent = { Text(directory.name) }, leadingContent = { Icon(Icons.Outlined.Folder, null) }, modifier = Modifier.clickable(role = Role.Button, onClickLabel = "Open folder") {

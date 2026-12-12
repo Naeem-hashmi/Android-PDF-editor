@@ -48,6 +48,7 @@ import com.naeemhashmi.pdfeditor.ui.common.rememberPageChangeSound
 import com.naeemhashmi.pdfeditor.ui.components.rememberAnnouncer
 import com.naeemhashmi.pdfeditor.ui.reader.ReaderPageNavigation
 import androidx.compose.material.icons.outlined.DocumentScanner
+import androidx.compose.material.icons.outlined.NoteAdd
 import androidx.compose.material.icons.outlined.Build
 import androidx.compose.material.icons.outlined.Edit
 import androidx.compose.material.icons.Icons
@@ -211,6 +212,7 @@ class ViewerViewModel(application: Application) : AndroidViewModel(application) 
 fun ViewerScreen(
     uri: Uri, displayName: String, onBack: () -> Unit, onUseTool: (Tool, File) -> Unit, onReadText: (File, String) -> Unit,
     onAddPages: (AddPagesAction, File) -> Unit,
+    onRecognizeWithMethod: ((File,String,com.naeemhashmi.pdfeditor.core.ai.AiOcrConfig?) -> Unit)? = null,
 ) {
     val vm: ViewerViewModel = viewModel()
     vm.open(uri, displayName)
@@ -223,6 +225,11 @@ fun ViewerScreen(
     val pdfSettings = remember { (context.applicationContext as com.naeemhashmi.pdfeditor.PdfEditorApp).settings }
     var singlePage by rememberSaveable(uri.toString()) { mutableStateOf(pdfSettings.pdfSinglePage.value) }
     val pager = rememberPagerState { vm.sizes.size }
+    var selectedRecognition by remember(uri.toString()) { mutableStateOf(com.naeemhashmi.pdfeditor.core.ai.AiPreferences(context).activeConfig()) }
+    var recognitionMenu by remember { mutableStateOf(false) }
+    var note by remember { mutableStateOf<com.naeemhashmi.pdfeditor.core.notes.DocumentNote?>(null) }
+    note?.let { com.naeemhashmi.pdfeditor.ui.notes.NoteEditorDialog(it,onClose = { note = null }) }
+    if (recognitionMenu) com.naeemhashmi.pdfeditor.ui.settings.RecognitionMethodMenu(selectedRecognition,{ selectedRecognition = it },{ recognitionMenu = false })
     var menu by remember { mutableStateOf(false) }
     var showSearch by remember { mutableStateOf(false) }
     var goTo by remember { mutableStateOf(false) }
@@ -260,15 +267,16 @@ fun ViewerScreen(
         actions = {
             if (renderer != null) {
                 IconButton(onClick = { vm.workingFile?.let { onUseTool(Tool.ORGANIZE,it) } }) { Icon(Icons.Outlined.Edit,"Edit file") }
-                IconButton(onClick = { vm.workingFile?.let { onReadText(it,vm.name) } }) { Icon(Icons.Outlined.DocumentScanner,"Recognize text (OCR)") }
-                IconButton(onClick = { tools = true }) { Icon(Icons.Outlined.Build,"Use a tool…") }
-                IconButton(
-                    onClick = { nightReading = !nightReading; pdfSettings.setPdfInverted(nightReading) },
-                    modifier = Modifier.semantics { stateDescription = if (nightReading) "On" else "Off" },
-                ) { Icon(Icons.Outlined.Contrast, "Invert page colors") }
+                IconButton(onClick = { vm.workingFile?.let { file -> if (onRecognizeWithMethod != null) onRecognizeWithMethod(file,vm.name,selectedRecognition) else onReadText(file,vm.name) } }) { Icon(Icons.Outlined.DocumentScanner,"Recognize text (OCR)") }
+                IconButton(onClick = { note = com.naeemhashmi.pdfeditor.core.notes.DocumentNote(title = "",body = "",origin = com.naeemhashmi.pdfeditor.core.notes.NoteOrigin(vm.name,uri.toString(),page = if (singlePage) pager.currentPage else listState.firstVisibleItemIndex)) }) { Icon(Icons.Outlined.NoteAdd,"Create note") }
                 Box {
                     IconButton(onClick = { menu = true }) { Icon(Icons.Outlined.MoreVert, "More options") }
                     if (menu) ActionDialog("PDF options", onClose = { menu = false }) {
+                        com.naeemhashmi.pdfeditor.ui.common.MenuAction("Read text and audio",{ menu = false;vm.workingFile?.let { file -> if (onRecognizeWithMethod != null) onRecognizeWithMethod(file,vm.name,selectedRecognition) else onReadText(file,vm.name) } })
+                        com.naeemhashmi.pdfeditor.ui.common.MenuAction("Recognition method",{ menu = false;recognitionMenu = true })
+                        Text("Current: ${com.naeemhashmi.pdfeditor.ui.settings.recognitionLabel(selectedRecognition)}",style = MaterialTheme.typography.bodySmall)
+                        com.naeemhashmi.pdfeditor.ui.common.MenuAction("Use a tool…",{ menu = false;tools = true })
+                        com.naeemhashmi.pdfeditor.ui.common.MenuSwitch("Invert page colors",nightReading,{ nightReading = !nightReading;pdfSettings.setPdfInverted(nightReading) })
                         com.naeemhashmi.pdfeditor.ui.common.MenuAction("Search in document",{ menu = false; showSearch = true })
                         com.naeemhashmi.pdfeditor.ui.common.MenuSwitch("One page at a time",singlePage,{
                             singlePage = !singlePage; pdfSettings.setPdfSinglePage(singlePage)

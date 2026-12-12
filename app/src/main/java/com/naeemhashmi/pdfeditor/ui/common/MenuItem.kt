@@ -12,6 +12,13 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.semantics.*
 
 internal fun menuIcon(label: String): ImageVector = when {
+    label.contains("export as audio",true) -> Icons.Outlined.AudioFile
+    label.contains("read aloud",true) || label.contains("text and audio",true) -> Icons.Outlined.Headphones
+    label.contains("speech engine",true) || label.contains("speech settings",true) -> Icons.Outlined.RecordVoiceOver
+    label.contains("voice",true) -> Icons.Outlined.GraphicEq
+    label.contains("speech speed",true) -> Icons.Outlined.Speed
+    label.contains("note",true) -> Icons.Outlined.StickyNote2
+    label.contains("usage",true) -> Icons.Outlined.DataUsage
     label.contains("diagnostic",true) || label.contains("logs",true) -> Icons.Outlined.BugReport
     label.contains("API key",true) -> Icons.Outlined.Key
     label.contains("provider",true) -> Icons.Outlined.Cloud
@@ -60,7 +67,7 @@ internal fun MenuAction(label: String,onClick: () -> Unit,modifier: Modifier = M
 
 @Composable
 internal fun MenuSwitch(label: String,checked: Boolean,onClick: () -> Unit) {
-    DropdownMenuItem(text = { Text(label) },onClick = onClick,leadingIcon = { Icon(if (label.contains("Read",true)) Icons.AutoMirrored.Outlined.MenuBook else Icons.Outlined.ViewCarousel,null) },
+    DropdownMenuItem(text = { Text(label) },onClick = onClick,leadingIcon = { Icon(if (label.contains("Invert",true)) Icons.Outlined.Contrast else if (label.contains("Read",true)) Icons.AutoMirrored.Outlined.MenuBook else Icons.Outlined.ViewCarousel,null) },
         trailingIcon = { Switch(checked,null) },modifier = Modifier.fillMaxWidth().semantics {
             role = androidx.compose.ui.semantics.Role.Switch
             toggleableState = if (checked) androidx.compose.ui.state.ToggleableState.On else androidx.compose.ui.state.ToggleableState.Off

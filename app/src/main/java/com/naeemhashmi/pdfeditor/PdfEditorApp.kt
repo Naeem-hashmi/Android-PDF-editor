@@ -26,6 +26,9 @@ class PdfEditorApp : Application() {
     lateinit var tasks: TaskManager
         private set
 
+    lateinit var notes: com.naeemhashmi.pdfeditor.core.notes.NotesRepository
+        private set
+
     val appScope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
 
     override fun onCreate() {
@@ -36,6 +39,8 @@ class PdfEditorApp : Application() {
         outputStore = OutputStore(this, getString(R.string.app_name))
         settings = AppSettings(this)
         recentFiles = RecentFiles(this)
+        notes = com.naeemhashmi.pdfeditor.core.notes.NotesRepository(java.io.File(filesDir,"notes"))
+        appScope.launch { notes.reload() }
         tasks = TaskManager(this, TaskRepository(this))
         TaskNotifications.createChannels(this)
         fileStore.cleanUpOldFiles()

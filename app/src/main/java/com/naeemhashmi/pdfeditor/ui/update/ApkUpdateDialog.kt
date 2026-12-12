@@ -128,7 +128,9 @@ internal fun ApkUpdateDialog(checkRequest: Int = 0, onCheckResult: (String) -> U
             if (checkRequest > 0) onCheckResult("Couldn't check for updates. Check your connection and try again.")
         }
     }
-    LaunchedEffect(work, release) {
+    val lifecycle = androidx.lifecycle.compose.LocalLifecycleOwner.current.lifecycle
+    val handoff = remember { com.naeemhashmi.pdfeditor.core.update.InstallHandoff(context) }
+    LaunchedEffect(work, release,resumes) {
         val current = activeWork ?: work.firstOrNull { "pagewell-update-${release?.versionCode}" in it.tags } ?: return@LaunchedEffect
         val data = current.progress
         if (!current.state.isFinished && data.getLong("bytes",-1) >= 0) progressState.value = DownloadProgress(
@@ -136,6 +138,11 @@ internal fun ApkUpdateDialog(checkRequest: Int = 0, onCheckResult: (String) -> U
         if (current.state == androidx.work.WorkInfo.State.SUCCEEDED && current.outputData.getLong("version",0) == release?.versionCode) {
             val path = current.outputData.getString("path")
             apk = path?.let(::File)?.takeIf { it.isFile }
+            val verified = apk
+            if (verified != null && lifecycle.currentState.isAtLeast(androidx.lifecycle.Lifecycle.State.RESUMED)) {
+                try { if (handoff.claim(current.id.toString())) openInstaller(verified) }
+                catch (_: Exception) { error = "The update is ready. Tap Install update to open Android’s installer." }
+            }
         }
         if (current.state == androidx.work.WorkInfo.State.FAILED) error = current.outputData.getString("error") ?: "Update download failed. Try again."
     }
@@ -168,7 +175,7 @@ internal fun ApkUpdateDialog(checkRequest: Int = 0, onCheckResult: (String) -> U
                     }
                 } else if (available.notes.isNotBlank()) {
                     Text("What's new", Modifier.semantics { heading() })
-                    Text(available.notes)
+                    ReleaseNotesList(available.notes)
                 }
             }
         },

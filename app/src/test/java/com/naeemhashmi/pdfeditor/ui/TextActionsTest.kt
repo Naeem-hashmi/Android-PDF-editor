@@ -3,6 +3,7 @@ package com.naeemhashmi.pdfeditor.ui
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithText
+import androidx.compose.ui.test.performScrollTo
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performTextInput
 import androidx.compose.ui.test.performTextReplacement
@@ -109,7 +110,10 @@ class TextActionsTest {
             compose.onNodeWithContentDescription("Document options").performClick()
             compose.onNodeWithText("Edit file").performClick()
             compose.onNodeWithText("Markdown source").performTextReplacement("# Updated")
-            compose.onNodeWithContentDescription("Save as").assertExists()
+            compose.onNodeWithContentDescription("Save as").assertDoesNotExist()
+            compose.onNodeWithContentDescription("Document options").performClick()
+            compose.onNodeWithText("Save as").performScrollTo().assertExists()
+            compose.onNodeWithContentDescription("Close menu").performClick()
             compose.onNodeWithContentDescription("Text view").performClick()
             compose.waitUntil(10000) {
                 compose.onAllNodes(androidx.compose.ui.test.hasText("Updated")).fetchSemanticsNodes().isNotEmpty()

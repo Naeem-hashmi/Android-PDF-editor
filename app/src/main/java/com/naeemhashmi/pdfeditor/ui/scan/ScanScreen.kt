@@ -139,6 +139,7 @@ fun ScanReviewScreen(app: AppViewModel, onBack: () -> Unit, onStarted: (String) 
         message = vm.message, onMessageShown = { vm.message = null },
         confirmDiscard = vm.pages.isNotEmpty(),
         actions = {
+            com.naeemhashmi.pdfeditor.ui.components.SettingsHeaderAction()
             Box {
                 IconButton(onClick = { menuOpen = true }) { Icon(Icons.Outlined.Add, "Add pages") }
                 if (menuOpen) com.naeemhashmi.pdfeditor.ui.common.ActionDialog("Menu", onClose = { menuOpen = false }) {

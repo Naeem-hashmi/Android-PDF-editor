@@ -76,6 +76,7 @@ internal fun HomeScreen(recentTasks: List<TaskRecord>, onOpenTool: (Tool) -> Uni
     Scaffold(
         topBar = {
             SearchHeader("Pagewell", query, { query = it }, "Search tools") {
+                com.naeemhashmi.pdfeditor.ui.components.SettingsHeaderAction()
                 IconButton(onClick = { picker.launch(arrayOf("*/*")) }) { Icon(Icons.Outlined.FolderOpen, "Open file") }
             }
         },

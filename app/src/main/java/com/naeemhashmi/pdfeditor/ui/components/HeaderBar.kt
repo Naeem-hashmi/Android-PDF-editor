@@ -1,5 +1,7 @@
 package com.naeemhashmi.pdfeditor.ui.components
 
+import androidx.compose.foundation.layout.heightIn
+
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.RowScope
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -35,6 +37,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.role
@@ -53,32 +56,35 @@ fun SearchHeader(
     query: String,
     onQueryChange: (String) -> Unit,
     searchLabel: String,
+    searchActions: @Composable RowScope.() -> Unit = {},
     actions: @Composable RowScope.() -> Unit = {},
 ) {
     var searching by rememberSaveable { mutableStateOf(query.isNotEmpty()) }
     val focus = remember { FocusRequester() }
+    val focusManager = androidx.compose.ui.platform.LocalFocusManager.current
     TopAppBar(
         title = {
             if (searching) {
-                TextField(
-                    query, onQueryChange,
-                    placeholder = { Text(searchLabel) },
-                    singleLine = true,
-                    colors = TextFieldDefaults.colors(focusedContainerColor = Color.Transparent, unfocusedContainerColor = Color.Transparent),
-                    modifier = Modifier.fillMaxWidth().focusRequester(focus),
-                )
+                androidx.compose.foundation.text.BasicTextField(query,onQueryChange,singleLine = true,
+                    textStyle = MaterialTheme.typography.titleMedium.copy(color = MaterialTheme.colorScheme.onSurface),
+                    cursorBrush = androidx.compose.ui.graphics.SolidColor(MaterialTheme.colorScheme.primary),
+                    modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp).focusRequester(focus).semantics { contentDescription = searchLabel },
+                    decorationBox = { field -> androidx.compose.foundation.layout.Box(contentAlignment = androidx.compose.ui.Alignment.CenterStart) {
+                        if (query.isEmpty()) Text(searchLabel,style = MaterialTheme.typography.titleMedium,color = MaterialTheme.colorScheme.onSurfaceVariant)
+                        field()
+                    } })
                 LaunchedEffect(Unit) { focus.requestFocus() }
             } else {
                 Text(title, modifier = Modifier.semantics { heading() })
             }
         },
         navigationIcon = {
-            if (searching) IconButton(onClick = { searching = false; onQueryChange("") }) { Icon(Icons.AutoMirrored.Filled.ArrowBack, "Close search") }
+            if (searching) IconButton(onClick = { searching = false;focusManager.clearFocus(); onQueryChange("") }) { Icon(Icons.AutoMirrored.Filled.ArrowBack, "Close search") }
         },
         actions = {
             if (!searching) IconButton(onClick = { searching = true }) { Icon(Icons.Outlined.Search, searchLabel) }
             else if (query.isNotEmpty()) IconButton(onClick = { onQueryChange("") }) { Icon(Icons.Outlined.Close, "Clear search") }
-            actions()
+            if (searching) searchActions() else actions()
         },
     )
 }

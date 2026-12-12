@@ -1,5 +1,7 @@
 package com.naeemhashmi.pdfeditor.ui.document
 
+import androidx.compose.material.icons.outlined.MoreVert
+
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.layout.Column
@@ -218,6 +220,10 @@ internal fun OfficeEditorDialog(
         }
     }
 
+    var more by remember { mutableStateOf(false) }
+    if (more) com.naeemhashmi.pdfeditor.ui.common.ActionDialog("Editing options",{ more = false }) {
+        com.naeemhashmi.pdfeditor.ui.common.MenuAction("Save as",{ more = false;save.launch(file.name) },enabled = session != null && !saving && changes.isNotEmpty())
+    }
     val loadedSession = session
     val visibleMessage = message
     Dialog(onDismissRequest = close, properties = DialogProperties(usePlatformDefaultWidth = false)) {
@@ -229,8 +235,8 @@ internal fun OfficeEditorDialog(
                     IconButton(onClick = ::preview,enabled = loadedSession != null && !saving) { Icon(Icons.Outlined.Visibility,"Preview edits") }
                     EditorModePicker(editorMode)
                     IconButton(onClick = ::saveCurrent, enabled = canSaveCurrent && loadedSession != null && !saving && changes.isNotEmpty()) { Icon(Icons.Outlined.Save,"Save document") }
-                    IconButton(onClick = { save.launch(file.name) }, enabled = loadedSession != null && !saving && changes.isNotEmpty()) {
-                        Icon(Icons.Outlined.SaveAlt, "Save as")
+                    IconButton(onClick = { more = true }, enabled = !saving) {
+                        Icon(Icons.Outlined.MoreVert, "Editing options")
                     }
                 }
                 if (format != DocumentFormat.EXCEL) Text(

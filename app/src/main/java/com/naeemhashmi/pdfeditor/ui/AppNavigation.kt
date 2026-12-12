@@ -28,6 +28,7 @@ import androidx.compose.material.icons.outlined.Apps
 import androidx.compose.material.icons.outlined.DocumentScanner
 import androidx.compose.material.icons.outlined.Folder
 import androidx.compose.material.icons.outlined.Settings
+import androidx.compose.material.icons.outlined.StickyNote2
 import androidx.compose.material.icons.outlined.TaskAlt
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Badge
@@ -122,17 +123,19 @@ object Routes {
     const val TOOLS = "tab/tools"
     const val FILES = "tab/files"
     const val TASKS = "tab/tasks"
-    const val SETTINGS = "tab/settings"
+    const val SETTINGS = "settings"
+    const val NOTES = "tab/notes"
+    fun settings(section: String? = null) = "settings" + (section?.let { "?section=${Uri.encode(it)}" } ?: "")
     const val SCAN = "scan"
     const val PRIVACY = "privacy"
     const val LICENSES = "licenses"
     fun tool(tool: Tool) = "tool/${tool.name}"
     fun task(id: String) = "task/$id"
-    fun reader(id: String) = "reader/$id"
+    fun reader(id: String, page: Int = 0) = "reader/$id?page=$page"
     fun viewer(uri: Uri, name: String) = "viewer?uri=${Uri.encode(uri.toString())}&name=${Uri.encode(name)}"
     fun document(uri: Uri, name: String, mime: String, edit: Boolean = false) =
         "document?uri=${Uri.encode(uri.toString())}&name=${Uri.encode(name)}&mime=${Uri.encode(mime)}&edit=$edit"
-    val tabs = setOf(TOOLS, FILES, TASKS, SETTINGS)
+    val tabs = setOf(TOOLS, FILES, TASKS, NOTES)
 }
 
 private data class Tab(val route: String?, val label: String, val icon: ImageVector, val selectedIcon: ImageVector)
@@ -177,9 +180,9 @@ fun AppNavigation(app: AppViewModel, nav: NavHostController = rememberNavControl
             openDocument(DocumentFile(Uri.parse(output.uri),output.name,output.mimeType))
         } else nav.navigate(Routes.task(id)) { launchSingleTop = true }
     }
-    fun readText(file: File, name: String) {
+    fun readText(file: File, name: String, ai: com.naeemhashmi.pdfeditor.core.ai.AiOcrConfig? = com.naeemhashmi.pdfeditor.core.ai.AiPreferences(context).activeConfig()) {
         app.start(onStarted = { id -> nav.navigate(Routes.reader(id)) }) { stage ->
-            ExtractTextSpec(Tool.PDF_TO_TEXT.name, "Read $name", stage.stage(file, name), OcrMode.AUTO.name, app.settings.ocrLanguage.value.name, TextFormat.READER.name, FileStore.baseName(name))
+            ExtractTextSpec(Tool.PDF_TO_TEXT.name, "Read $name", stage.stage(file, name), OcrMode.AUTO.name, app.settings.ocrLanguage.value.name, TextFormat.READER.name, FileStore.baseName(name), ai = ai,useDefaultAi = false)
         }
     }
 
@@ -192,11 +195,12 @@ fun AppNavigation(app: AppViewModel, nav: NavHostController = rememberNavControl
         Tab(Routes.FILES, "Files", Icons.Outlined.Folder, Icons.Filled.Folder),
         Tab(null, "Scan", Icons.Outlined.DocumentScanner, Icons.Outlined.DocumentScanner),
         Tab(Routes.TASKS, "Tasks", Icons.Outlined.TaskAlt, Icons.Filled.TaskAlt),
-        Tab(Routes.SETTINGS, "Settings", Icons.Outlined.Settings, Icons.Filled.Settings),
+        Tab(Routes.NOTES, "Notes", androidx.compose.material.icons.Icons.Outlined.StickyNote2, androidx.compose.material.icons.Icons.Outlined.StickyNote2),
     )
 
     // The outer scaffold only reserves room for the bottom bar. Inner screens handle the status
     // bar themselves, so no insets may be consumed here (that pushed headers under the status bar).
+    androidx.compose.runtime.CompositionLocalProvider(com.naeemhashmi.pdfeditor.ui.components.LocalOpenSettings provides { section -> nav.navigate(Routes.settings(section)) { launchSingleTop = true } }) {
     Scaffold(
         contentWindowInsets = WindowInsets(0, 0, 0, 0),
         bottomBar = {
@@ -268,7 +272,18 @@ fun AppNavigation(app: AppViewModel, nav: NavHostController = rememberNavControl
                     onOpenDocument = { openDocument(DocumentFile(Uri.parse(it.uri), it.name, it.mimeType)) },
                 )
             }
-            composable(Routes.SETTINGS) { SettingsScreen(app, onPrivacy = { nav.navigate(Routes.PRIVACY) }, onLicenses = { nav.navigate(Routes.LICENSES) }) }
+            composable("settings?section={section}",arguments = listOf(navArgument("section") { type = NavType.StringType;nullable = true;defaultValue = null })) { entry ->
+                SettingsScreen(app,onPrivacy = { nav.navigate(Routes.PRIVACY) },onLicenses = { nav.navigate(Routes.LICENSES) },initialSection = entry.arguments?.getString("section"),onBack = { nav.popBackStack() })
+            }
+            composable(Routes.NOTES) {
+                com.naeemhashmi.pdfeditor.ui.notes.NotesScreen(onBack = { goTab(Routes.TOOLS) },onSettings = { nav.navigate(Routes.SETTINGS) },onOpenOrigin = { origin ->
+                    when {
+                        origin.taskId != null && app.tasks.repo.get(origin.taskId) != null -> nav.navigate(Routes.reader(origin.taskId,origin.page ?: 0))
+                        origin.uri != null -> openDocument(DocumentFile(Uri.parse(origin.uri),origin.title,OutputStore.guessMime(origin.title)))
+                        else -> android.widget.Toast.makeText(context,"The source document is no longer available.",android.widget.Toast.LENGTH_LONG).show()
+                    }
+                })
+            }
             composable(Routes.PRIVACY) { PrivacyScreen { nav.popBackStack() } }
             composable(Routes.LICENSES) { LicensesScreen { nav.popBackStack() } }
             composable(Routes.SCAN) { ScanReviewScreen(app, onBack = { nav.popBackStack() }, onStarted = ::showTask) }
@@ -289,7 +304,7 @@ fun AppNavigation(app: AppViewModel, nav: NavHostController = rememberNavControl
                     onAddPages = { saved, action -> app.pendingAddPages = action; openTool(Tool.ORGANIZE, listOf(Uri.parse(saved.uri))) },
                 )
             }
-            composable("reader/{id}") { entry -> ReaderScreen(app, entry.arguments?.getString("id") ?: return@composable) { nav.popBackStack() } }
+            composable("reader/{id}?page={page}",arguments = listOf(navArgument("page") { type = NavType.IntType;defaultValue = 0 })) { entry -> ReaderScreen(app, entry.arguments?.getString("id") ?: return@composable,initialPage = entry.arguments?.getInt("page") ?: 0) { nav.popBackStack() } }
             composable(
                 "document?uri={uri}&name={name}&mime={mime}&edit={edit}",
                 arguments = listOf(
@@ -319,10 +334,13 @@ fun AppNavigation(app: AppViewModel, nav: NavHostController = rememberNavControl
                     onBack = { nav.popBackStack() },
                     onUseTool = { tool, file -> openTool(tool, listOf(Uri.fromFile(file))) },
                     onReadText = { file, name -> readText(file, name) },
+                    onRecognizeWithMethod = { file,name,ai -> readText(file,name,ai) },
                     onAddPages = { action, file -> app.pendingAddPages = action; openTool(Tool.ORGANIZE, listOf(Uri.fromFile(file))) },
                 )
             }
         }
+    }
+
     }
 
     }

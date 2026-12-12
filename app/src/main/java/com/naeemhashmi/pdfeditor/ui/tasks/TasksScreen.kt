@@ -193,6 +193,7 @@ fun TasksScreen(
         if (task.status.isActive) add(ItemAction("Cancel task", Icons.Outlined.Cancel) { app.tasks.cancel(task.id) })
         if (task.status == TaskStatus.FAILED || task.status == TaskStatus.CANCELLED) add(ItemAction("Try again", Icons.Outlined.Refresh) { app.tasks.retry(task.id) })
         if (task.outputs.isNotEmpty()) add(ItemAction("Delete file from phone", Icons.Outlined.Delete, destructive = true) { deleting = listOf(task) })
+        if (!task.status.isActive && task.outputs.isEmpty()) add(ItemAction("Delete task data",Icons.Outlined.Delete,destructive = true) { deleting = listOf(task) })
         if (!task.status.isActive) add(ItemAction("Remove from list (keep file)", Icons.Outlined.PlaylistRemove) { app.tasks.delete(task.id) })
     }
 
@@ -210,10 +211,10 @@ fun TasksScreen(
                     chosen.filter { !it.status.isActive }.forEach { app.tasks.delete(it.id) }; selected.clear()
                 })
             },
-        ) else SearchHeader("Tasks", query, { query = it }, "Search tasks and files") { FilterMenuButton(groups, filtersActive) }
+        ) else SearchHeader("Tasks", query, { query = it }, "Search tasks and files",searchActions = { FilterMenuButton(groups,filtersActive) }) { com.naeemhashmi.pdfeditor.ui.components.SettingsHeaderAction();FilterMenuButton(groups, filtersActive) }
     }) { padding ->
         LazyColumn(
-            modifier = Modifier.testTag("tasks_content").swipeTabs(TaskFilter.entries,filter,{ selected.clear();filter = it }),
+            modifier = Modifier.fillMaxSize().testTag("tasks_content").swipeTabs(TaskFilter.entries,filter,{ selected.clear();filter = it }),
             contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = padding.calculateTopPadding(), bottom = padding.calculateBottomPadding() + 16.dp),
             verticalArrangement = Arrangement.spacedBy(10.dp),
         ) {
@@ -245,8 +246,8 @@ fun TasksScreen(
         val files = list.flatMap { it.outputs }
         AlertDialog(
             onDismissRequest = { deleting = null },
-            title = { Text(if (files.size == 1) "Delete ${files[0].name}?" else "Delete ${files.size} files?") },
-            text = { Text("The saved file${if (files.size == 1) " is" else "s are"} removed from your phone and the task${if (list.size == 1) " is" else "s are"} removed from this list. This cannot be undone.") },
+            title = { Text(if (files.isEmpty()) "Delete task data?" else if (files.size == 1) "Delete ${files[0].name}?" else "Delete ${files.size} files?") },
+            text = { Text(if (files.isEmpty()) "Deletes the recognition results, corrections and private input copy. Your original document and notes are kept." else "The saved file${if (files.size == 1) " is" else "s are"} removed from your phone and the task${if (list.size == 1) " is" else "s are"} removed from this list. This cannot be undone.") },
             confirmButton = {
                 TextButton(onClick = {
                     scope.launch {
@@ -260,7 +261,7 @@ fun TasksScreen(
                             }
                         }
                         selected.clear(); deleting = null
-                        snackbar.showSnackbar(if (failed == 0) "Files deleted." else "$failed files couldn't be deleted. Their tasks remain in the list; check write access and try again.")
+                        snackbar.showSnackbar(if (failed == 0) if (files.isEmpty()) "Task data deleted." else "Files deleted." else "$failed files couldn't be deleted. Their tasks remain in the list; check write access and try again.")
                     }
                 }) { Text("Delete", color = MaterialTheme.colorScheme.error) }
             },

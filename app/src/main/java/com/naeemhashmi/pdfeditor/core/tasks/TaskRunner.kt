@@ -284,8 +284,10 @@ class TaskRunner(private val context: Context, private val outputs: OutputStore)
         ) else PdfConverter(context, accurateOcr).extract(
             File(spec.input), OcrMode.valueOf(spec.ocrMode), OcrLanguage.valueOf(spec.language),
             progress = { d, t, m -> step(d, t, m) },
-            onPage = { page, total -> reader.save(page, total) },
+            cachedPage = { reader.page(it) },
+            onPage = { page, total -> if (reader.page(page.index) == null) reader.save(page, total) else reader.setTotal(total) },
         )
+        val resultDocument = reader.document()
         val notes = buildString {
             append("Converted ${doc.pages.size} page${if (doc.pages.size == 1) "" else "s"}.")
             if (spec.ai != null) append(" AI transcription: check the saved text against the original pages.")
@@ -295,9 +297,9 @@ class TaskRunner(private val context: Context, private val outputs: OutputStore)
         if (format == TextFormat.READER) return RunResult(notes, emptyList())
         val out = File(work, "${spec.baseName}.${format.extension}")
         when (format) {
-            TextFormat.DOCX -> DocxWriter.write(doc, out)
-            TextFormat.MD -> TextWriter.write(doc, out, markdown = true)
-            else -> TextWriter.write(doc, out)
+            TextFormat.DOCX -> DocxWriter.write(resultDocument, out)
+            TextFormat.MD -> TextWriter.write(resultDocument, out, markdown = true)
+            else -> TextWriter.write(resultDocument, out)
         }
         return RunResult(notes, listOf(publish(out, out.name, format.mimeType)))
     }

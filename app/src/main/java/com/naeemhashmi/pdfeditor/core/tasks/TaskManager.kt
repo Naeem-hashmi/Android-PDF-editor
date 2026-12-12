@@ -53,7 +53,7 @@ class TaskManager(private val context: Context, val repo: TaskRepository) {
             file.copyTo(target, overwrite = true)
             target.absolutePath
         }
-        val spec = if (original is ExtractTextSpec && original.ai == null && original.ocrMode != "NEVER")
+        val spec = if (original is ExtractTextSpec && original.ai == null && original.useDefaultAi && original.ocrMode != "NEVER")
             original.copy(ai = com.naeemhashmi.pdfeditor.core.ai.AiPreferences(context).activeConfig()) else original
         if (secret != null) TaskSecrets.put(id, secret)
         repo.add(TaskRecord(id, spec))
@@ -88,6 +88,14 @@ class TaskManager(private val context: Context, val repo: TaskRepository) {
         check(!task.status.isActive) { "Pause the task before changing its AI settings." }
         val spec = task.spec as? ExtractTextSpec ?: error("This is not a text extraction task.")
         repo.updateNow(id) { it.copy(spec = spec.copy(ai = config)) }
+        retry(id)
+    }
+
+    fun resumeWithRecognition(id: String, config: com.naeemhashmi.pdfeditor.core.ai.AiOcrConfig?) {
+        val task = repo.get(id) ?: return
+        check(!task.status.isActive) { "Pause recognition before changing its method." }
+        val spec = task.spec as? ExtractTextSpec ?: error("This task does not recognize text.")
+        repo.updateNow(id) { it.copy(spec = spec.copy(ai = config, useDefaultAi = false, ocrMode = "ALWAYS")) }
         retry(id)
     }
 

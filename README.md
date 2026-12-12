@@ -8,7 +8,7 @@ Offline document tools run **on the phone**. Optional AI OCR sends selected page
 
 ## App structure
 
-**Bottom navigation:** Tools · Files · **Scan** (centre button) · Tasks · Settings
+**Bottom navigation:** Tools · Files · **Scan** (centre button) · Tasks · Notes. Settings is in primary-screen headers; tablets use the same destinations in a navigation rail.
 
 * **Tools**: 31 tools in six groups, three per row, with search inside the header, plus the tasks currently running. Every tool header has a **?** button with friendly step-by-step help.
 * **Files** and **Tasks**: search lives in the header (a search icon that opens a field). Every filter and sort choice is in one filter menu in the header, so the list starts at the top of the screen.
@@ -39,6 +39,8 @@ Offline document tools run **on the phone**. Optional AI OCR sends selected page
   * Filter tasks by status or tool, and search them.
   * Retry failed tasks, cancel running ones.
   * Each finished task offers Open / Share for its files.
+* **Notes**: create notes while reading, search saved note text, and reopen the linked source document or recognized PDF page. Notes are stored privately on the device.
+* **Read aloud**: a compact sentence player uses installed Android speech engines and their available voices, with speed, seek and optional next-page playback. Export available text as WAV through Android’s save picker. Network voices follow the selected engine’s privacy policy.
 * **Settings**:
   * theme and wallpaper colours;
   * default OCR language and Accurate mode;
@@ -64,9 +66,9 @@ Results are saved automatically to **`Documents/Pagewell/<tool folder>`**, for e
 **PDF viewer**:
 * continuous page-by-page scrolling, two-finger zoom, go to page and text search;
 * rename, share, and open with another app;
-* **Read text**, and **Use a tool…** for every PDF tool.
+* **Recognize text** with per-document offline/AI method selection; tools, inversion, search, sharing and navigation options in More.
 
-**Open with / Share to**: PDFs offer *Read / preview* or *Use a tool*; photos offer *Images to PDF* or scan clean-up; Word/PowerPoint/Excel files offer *Convert to PDF*.
+**Open with / Share to**: choosing Pagewell for a supported document opens it directly. Reading, editing, sharing and format-specific tools are available from its header and More menu.
 
 **Leaving with unsaved work** (back button, gesture or arrow) asks *Discard your changes?* first.
 

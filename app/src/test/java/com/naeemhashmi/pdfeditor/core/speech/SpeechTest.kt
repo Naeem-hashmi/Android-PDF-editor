@@ -1,0 +1,152 @@
+package com.naeemhashmi.pdfeditor.core.speech
+
+import android.content.Context
+import android.media.AudioManager
+import android.os.Looper
+import androidx.test.core.app.ApplicationProvider
+import java.io.File
+import java.io.RandomAccessFile
+import java.util.Locale
+import kotlinx.coroutines.*
+import kotlinx.coroutines.test.*
+import org.junit.*
+import org.junit.Assert.*
+import org.junit.rules.TemporaryFolder
+import org.junit.runner.RunWith
+import org.robolectric.RobolectricTestRunner
+import org.robolectric.Shadows.shadowOf
+
+@OptIn(ExperimentalCoroutinesApi::class)
+@RunWith(RobolectricTestRunner::class)
+class SpeechTest {
+    @get:Rule val folder = TemporaryFolder()
+    private val context get() = ApplicationProvider.getApplicationContext<Context>()
+    @Before fun setup() {
+        context.getSharedPreferences("document-speech",Context.MODE_PRIVATE).edit().clear().commit()
+        shadowOf(context.getSystemService(Context.AUDIO_SERVICE) as AudioManager).setNextFocusRequestResponse(AudioManager.AUDIOFOCUS_REQUEST_GRANTED)
+        Dispatchers.setMain(UnconfinedTestDispatcher())
+    }
+    @After fun clean() { Dispatchers.resetMain() }
+    @Test fun unicodeSentencesAndChunksRetainCharactersWithinEngineLimit() {
+        val text = ("English 📖 اردو اَلفاظ ").repeat(1000)
+        val chunks = speechChunks(text,63)
+        assertEquals(text,chunks.joinToString(""))
+        assertTrue(chunks.all { it.length <= 63 && !Character.isLowSurrogate(it.first()) && !Character.isHighSurrogate(it.last()) })
+        assertEquals(2,speechSentences("پہلا جملہ۔ اگلا جملہ؟",Locale.forLanguageTag("ur-PK")).size)
+        assertTrue(speechSentences(" \n ",Locale.US).isEmpty())
+    }
+    @Test fun playbackPauseResumeAndSentenceSeekIgnoreLateCallbacks() {
+        lateinit var engine: FakeSpeech
+        val controller = SpeechController(context) { _,callback -> FakeSpeech(callback).also { engine = it } }
+        shadowOf(Looper.getMainLooper()).idle()
+        controller.load("one","First sentence. Second sentence.")
+        controller.play();val first = engine.spoken.last()
+        engine.callbacks.range(first.second,6)
+        controller.pause();engine.callbacks.done(first.second)
+        assertEquals(0,controller.state.value.sentence)
+        controller.play();assertEquals("sentence.",engine.spoken.last().first)
+        engine.callbacks.done(engine.spoken.last().second)
+        assertEquals(1,controller.state.value.sentence)
+        controller.seek(0);assertEquals("First sentence.",engine.spoken.last().first)
+        controller.close();assertTrue(engine.closed)
+    }
+    @Test fun longSentenceAdvancesOnlyAfterAllEngineChunksAndStopsOnError() {
+        lateinit var engine: FakeSpeech
+        val controller = SpeechController(context) { _,callback -> FakeSpeech(callback).also { engine = it } }
+        shadowOf(Looper.getMainLooper()).idle()
+        controller.load("long","x".repeat(500));controller.play()
+        while (controller.state.value.playing) engine.callbacks.done(engine.spoken.last().second)
+        assertEquals("x".repeat(500),engine.spoken.joinToString("") { it.first })
+        assertTrue(engine.spoken.all { it.first.length <= 64 })
+        assertTrue(controller.state.value.finished)
+        controller.seek(0);controller.play();engine.callbacks.error(engine.spoken.last().second,"Voice unavailable")
+        assertFalse(controller.state.value.playing);assertEquals("Voice unavailable",controller.state.value.error)
+        controller.close()
+    }
+    @Test fun automaticPageAdvanceHasExplicitEndAndNotReadyStates() {
+        lateinit var engine: FakeSpeech
+        val controller = SpeechController(context) { _,callback -> FakeSpeech(callback).also { engine = it } }
+        shadowOf(Looper.getMainLooper()).idle();controller.autoPage(true)
+        controller.load("p1","One.") { controller.load("p2","Two.");PageAdvance.MOVED }
+        controller.play();engine.callbacks.done(engine.spoken.last().second)
+        assertEquals("Two.",engine.spoken.last().first)
+        engine.callbacks.done(engine.spoken.last().second)
+        assertTrue(controller.state.value.finished)
+        controller.load("pending","Ready text.") { PageAdvance.NOT_READY }
+        controller.play();engine.callbacks.done(engine.spoken.last().second)
+        assertTrue(controller.state.value.error!!.contains("not ready"))
+        controller.close()
+    }
+    @Test fun voiceAndRateSettingsPersistAndAnEngineChangeClosesItsConnection() {
+        val engines = mutableListOf<FakeSpeech>()
+        val controller = SpeechController(context) { _,callback -> FakeSpeech(callback).also(engines::add) }
+        shadowOf(Looper.getMainLooper()).idle();controller.selectVoice("ur");controller.rate(1.5f)
+        assertEquals("ur-PK",controller.state.value.options.language)
+        assertEquals(1.5f,SpeechPreferences(context).read().rate)
+        controller.selectEngine("another");assertTrue(engines.first().closed)
+        shadowOf(Looper.getMainLooper()).idle();controller.close();assertTrue(engines.last().closed)
+    }
+    @Test fun initializationExceptionsTimeoutAndMissingVoicesAreActionable() {
+        val broken = SpeechController(context) { _,_ -> error("Vendor failure") }
+        broken.load("document","Readable text")
+        assertFalse(broken.state.value.ready)
+        assertTrue(broken.state.value.error!!.contains("could not start"));broken.close()
+        val silent = SpeechController(context) { _,callback -> object : SpeechBackend {
+            override val inputLimit = 64
+            override fun configure(voice: SpeechVoiceInfo?,rate: Float) = true
+            override fun speak(text: String,id: String) = true
+            override fun synthesize(text: String,id: String,file: File) = true
+            override fun stop() {}
+            override fun close() {}
+        } }
+        shadowOf(Looper.getMainLooper()).idleFor(java.time.Duration.ofSeconds(31))
+        assertFalse(silent.state.value.ready)
+        assertTrue(silent.state.value.error!!.contains("did not start"));silent.close()
+        val empty = SpeechController(context) { _,callback -> FakeSpeech(callback).also { callback.ready("empty",emptyList(),emptyList(),null) } }
+        shadowOf(Looper.getMainLooper()).idle()
+        assertFalse(empty.state.value.ready)
+        assertTrue(empty.state.value.error!!.contains("no available voice"));empty.close()
+    }
+    @Test fun wavMergeWritesOneHeaderAndRejectsMismatchedOrTruncatedAudio() {
+        val first = folder.newFile("one.wav");val second = folder.newFile("two.wav")
+        writeWave(first,byteArrayOf(1,0,2,0));writeWave(second,byteArrayOf(3,0,4,0))
+        val out = File(folder.root,"joined.wav");WavAudio.merge(listOf(first,second),out)
+        val bytes = out.readBytes();assertEquals(52,bytes.size);assertEquals("RIFF",String(bytes,0,4));assertArrayEquals(byteArrayOf(1,0,2,0,3,0,4,0),bytes.copyOfRange(44,52))
+        writeWave(second,byteArrayOf(1,0),22050)
+        try { WavAudio.merge(listOf(first,second),File(folder.root,"invalid.wav"));fail() } catch (_: IllegalArgumentException) {}
+        assertFalse(File(folder.root,"invalid.wav").exists())
+        second.writeBytes(second.readBytes().copyOf(20))
+        try { WavAudio.merge(listOf(second),out);fail() } catch (_: IllegalArgumentException) {}
+        assertArrayEquals(bytes,out.readBytes())
+    }
+    @Test fun exportUsesEveryBoundedChunkAndCleansUpItsEngine() = runTest {
+        lateinit var engine: FakeSpeech
+        val out = File(folder.root,"speech.wav")
+        exportSpeech(context,"a".repeat(500),SpeechOptions(),out,onProgress = { _,_ -> }) { _,callback -> FakeSpeech(callback).also { engine = it } }
+        assertTrue(engine.closed);assertTrue(engine.synthesized.all { it.length <= 64 });assertEquals(500,engine.synthesized.sumOf { it.length })
+        assertEquals(44+engine.synthesized.size*4,out.length().toInt())
+    }
+    @Test fun cancellationClosesSynthesisAndRemovesIntermediateAudio() = runTest {
+        lateinit var engine: FakeSpeech
+        val job = launch { exportSpeech(context,"Cancel this export",SpeechOptions(),File(folder.root,"cancel.wav"),onProgress = { _,_ -> }) { _,callback -> FakeSpeech(callback,completeFiles = false).also { engine = it } } }
+        runCurrent();job.cancelAndJoin();assertTrue(engine.closed)
+        assertFalse(context.cacheDir.listFiles().orEmpty().any { it.name.startsWith("speech-export-") })
+    }
+}
+
+private class FakeSpeech(val callbacks: SpeechCallbacks,val completeFiles: Boolean = true) : SpeechBackend {
+    val spoken = mutableListOf<Pair<String,String>>();val synthesized = mutableListOf<String>();var closed = false
+    init { callbacks.ready("test",listOf(SpeechEngineInfo("test","Test engine")),listOf(SpeechVoiceInfo("en","en-US","English",false),SpeechVoiceInfo("ur","ur-PK","Urdu",false)),"en") }
+    override val inputLimit = 64
+    override fun configure(voice: SpeechVoiceInfo?,rate: Float) = true
+    override fun speak(text: String,id: String): Boolean { spoken += text to id;return true }
+    override fun synthesize(text: String,id: String,file: File): Boolean { synthesized += text;if (completeFiles) { writeWave(file,byteArrayOf(1,0,2,0));callbacks.done(id) };return true }
+    override fun stop() {}
+    override fun close() { closed = true }
+}
+private fun writeWave(file: File,pcm: ByteArray,sampleRate: Int = 16000) {
+    RandomAccessFile(file,"rw").use { out ->
+        fun int(value: Int) { out.writeInt(Integer.reverseBytes(value)) };fun short(value: Int) { out.writeShort(java.lang.Short.reverseBytes(value.toShort()).toInt()) }
+        out.writeBytes("RIFF");int(36+pcm.size);out.writeBytes("WAVEfmt ");int(16);short(1);short(1);int(sampleRate);int(sampleRate*2);short(2);short(16);out.writeBytes("data");int(pcm.size);out.write(pcm)
+    }
+}

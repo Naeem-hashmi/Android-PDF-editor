@@ -1,5 +1,7 @@
 package com.naeemhashmi.pdfeditor.ui.settings
 
+import kotlinx.coroutines.launch
+
 import android.Manifest
 import android.content.Intent
 import android.content.pm.PackageManager
@@ -9,6 +11,7 @@ import android.provider.Settings
 import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.clickable
 import androidx.compose.ui.semantics.Role
+import androidx.compose.material.icons.outlined.Refresh
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material3.Icon
@@ -63,11 +66,14 @@ import com.naeemhashmi.pdfeditor.ui.tools.LabeledSwitch
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-internal fun SettingsScreen(app: AppViewModel, onPrivacy: () -> Unit, onLicenses: () -> Unit, aiClient: com.naeemhashmi.pdfeditor.core.ai.AiOcrClient? = null) {
-    var sections by rememberSaveable { mutableStateOf(listOf<String>()) }
+internal fun SettingsScreen(app: AppViewModel, onPrivacy: () -> Unit, onLicenses: () -> Unit, aiClient: com.naeemhashmi.pdfeditor.core.ai.AiOcrClient? = null,initialSection: String? = null,onBack: () -> Unit = {}) {
+    var sections by rememberSaveable { mutableStateOf(when(initialSection) { "AI model setup" -> listOf("Text recognition (OCR)","AI OCR","AI model setup"); "AI OCR" -> listOf("Text recognition (OCR)","AI OCR");null -> emptyList();else -> listOf(initialSection) }) }
     val section = sections.lastOrNull()
+    val settingsScope = androidx.compose.runtime.rememberCoroutineScope()
+    var childTitle by remember { mutableStateOf<String?>(null) }
+    var childRefresh by remember { mutableStateOf<(() -> Unit)?>(null) }
     var childBack by remember { mutableStateOf<(() -> Boolean)?>(null) }
-    fun openSection(value: String) { childBack = null; sections = sections + value }
+    fun openSection(value: String) { childTitle = null;childRefresh = null;childBack = null; sections = sections + value }
     fun backSection() { if (childBack?.invoke() != true) { childBack = null; sections = sections.dropLast(1) } }
     var updateRequest by remember { mutableIntStateOf(0) }
     var updateStatus by remember { mutableStateOf<String?>(null) }
@@ -77,7 +83,7 @@ internal fun SettingsScreen(app: AppViewModel, onPrivacy: () -> Unit, onLicenses
     BackHandler(enabled = section != null) { backSection() }
     if (updateRequest > 0) ApkUpdateDialog(checkRequest = updateRequest, onCheckResult = { updateStatus = it })
     if (showNotes) com.naeemhashmi.pdfeditor.ui.common.ActionDialog("What's new in ${BuildConfig.VERSION_NAME}", onClose = { showNotes = false }) {
-        Text(BuildConfig.WHATS_NEW)
+        com.naeemhashmi.pdfeditor.ui.update.ReleaseNotesList(BuildConfig.WHATS_NEW)
     }
     val context = LocalContext.current
     val pageSounds by app.settings.pageSounds.collectAsStateWithLifecycle()
@@ -104,8 +110,10 @@ internal fun SettingsScreen(app: AppViewModel, onPrivacy: () -> Unit, onLicenses
 
     Scaffold(topBar = {
         TopAppBar(
-            title = { Text(if (childBack != null) "Available models" else section ?: "Settings", Modifier.semantics { heading() }) },
+            title = { Text(childTitle ?: section ?: "Settings", Modifier.semantics { heading() }) },
+            actions = { childRefresh?.let { refresh -> IconButton(onClick = refresh) { Icon(androidx.compose.material.icons.Icons.Outlined.Refresh,"Refresh models") } } },
             navigationIcon = {
+                if (section == null) IconButton(onClick = onBack) { Icon(Icons.AutoMirrored.Filled.ArrowBack,"Back") }
                 if (section != null) IconButton(onClick = { backSection() }) { Icon(Icons.AutoMirrored.Filled.ArrowBack, if (childBack != null) "Back to model setup" else "Back to ${sections.dropLast(1).lastOrNull() ?: "settings"}") }
             },
         )
@@ -115,19 +123,14 @@ internal fun SettingsScreen(app: AppViewModel, onPrivacy: () -> Unit, onLicenses
                 listOf(
                     "General" to "Theme and appearance",
                     "Documents" to "Reading, viewing and page navigation",
+                    "Read aloud" to "Speech engine, language, speed and autoplay",
                     "Text recognition (OCR)" to "Default engine, AI models and recognition quality",
                     "Scanning" to "Camera and automatic capture",
                     "Storage" to "File access, saved files and task history",
                     "Notifications" to "Background task alerts",
                     "Updates and about" to "Check for updates, release notes and app information",
                 ).forEach { (name, description) ->
-                    ListItem(
-                        leadingContent = { Icon(com.naeemhashmi.pdfeditor.ui.common.menuIcon(name),null,tint = MaterialTheme.colorScheme.onSurface) },
-                        trailingContent = { Icon(androidx.compose.material.icons.Icons.AutoMirrored.Filled.ArrowBack,null,modifier = Modifier.graphicsLayer(rotationZ = 180f)) },
-                        headlineContent = { Text(name) },
-                        supportingContent = { Text(description) },
-                        modifier = Modifier.clickable(role = Role.Button) { openSection(name) },
-                    )
+                    com.naeemhashmi.pdfeditor.ui.components.SettingActionRow(name,description) { openSection(name) }
                 }
             }
             if (section == "General") {
@@ -153,7 +156,7 @@ internal fun SettingsScreen(app: AppViewModel, onPrivacy: () -> Unit, onLicenses
 
             }
             if (section == "AI OCR") AiOcrOverview({ openSection("AI model setup") },{ openSection("OCR diagnostics") })
-            if (section == "AI model setup") AiOcrSettings(client = aiClient ?: remember { com.naeemhashmi.pdfeditor.core.ai.AiOcrClient() },onChildBackChanged = { childBack = it })
+            if (section == "AI model setup") AiOcrSettings(client = aiClient ?: remember { com.naeemhashmi.pdfeditor.core.ai.AiOcrClient() },onChildBackChanged = { childBack = it },onChildPageChanged = { title,refresh -> childTitle = title;childRefresh = refresh })
             if (section == "OCR diagnostics") OcrDiagnosticsSettings()
             if (section == "Scanning") {
                 LabeledSwitch(
@@ -170,11 +173,12 @@ internal fun SettingsScreen(app: AppViewModel, onPrivacy: () -> Unit, onLicenses
                 val preferences = remember { com.naeemhashmi.pdfeditor.core.ai.AiPreferences(context) }
                 var aiConfig by remember { mutableStateOf(preferences.activeConfig()) }
                 com.naeemhashmi.pdfeditor.ui.components.SettingSelect("Recognition engine",if (aiConfig == null) "Offline OCR" else "AI OCR",listOf("Offline OCR","AI OCR"),{ choice ->
-                    if (choice == "Offline OCR") { preferences.disable(); aiConfig = null } else openSection("AI OCR")
+                    if (choice == "Offline OCR") { preferences.disable(); aiConfig = null } else { val saved = preferences.savedConfig();if (saved != null) { settingsScope.launch { val usable = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) { com.naeemhashmi.pdfeditor.core.ai.RecognitionModels.usable(context,saved) };if (usable) { preferences.save(saved,true);aiConfig = saved } else openSection("AI model setup") } } else openSection("AI model setup") }
                 }) { it }
                 com.naeemhashmi.pdfeditor.ui.components.SettingActionRow("AI provider and model",aiConfig?.let { "${it.provider.label} · ${it.model}" } ?: "Optional cloud recognition") { openSection("AI OCR") }
                 com.naeemhashmi.pdfeditor.ui.components.SettingActionRow("Offline OCR (Tesseract)","Language and recognition quality") { openSection("Offline OCR") }
             }
+            if (section == "Read aloud") { com.naeemhashmi.pdfeditor.ui.speech.SpeechSettingsContent(com.naeemhashmi.pdfeditor.ui.speech.rememberSpeechController("settings")) }
             if (section == "Offline OCR") {
                 com.naeemhashmi.pdfeditor.ui.components.SettingSelect("Default document language",language,OcrLanguage.entries,app.settings::setOcrLanguage) { it.label }
                 LabeledSwitch("Accurate mode",accurate,app.settings::setAccurateOcr,"Higher resolution for small text and Urdu")
@@ -251,7 +255,7 @@ private const val PRIVACY = """Pagewell – Privacy Policy
 
 Last updated: December 2026
 
-Summary: Offline document tools process files on your device. Optional AI OCR sends selected page images and an OCR prompt to the provider you configure. Optional online HTML previews contact the resources in the page. Pagewell has no advertising or analytics.
+Summary: Offline document tools process files on your device. Read aloud uses your selected installed Android speech engine; network voices follow that engine’s connection and privacy settings. Notes are stored in app-private storage. Optional AI OCR sends selected page images and an OCR prompt to the provider you configure. Optional online HTML previews contact the resources in the page. Pagewell has no advertising or analytics.
 
 1. Data we collect
 Pagewell has no user accounts, analytics, advertising or own data-collection server. Optional provider transfers are described below. Internet access supports optional AI OCR and online HTML previews. Direct APK builds with updates enabled contact the release server to check for and download app updates.

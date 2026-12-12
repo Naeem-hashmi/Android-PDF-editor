@@ -1,5 +1,9 @@
 package com.naeemhashmi.pdfeditor.ui.reader
 
+import androidx.compose.ui.platform.testTag
+
+import com.naeemhashmi.pdfeditor.ui.components.horizontalNavigation
+
 import androidx.compose.foundation.gestures.detectHorizontalDragGestures
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.LocalView
@@ -23,6 +27,7 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.text.selection.SelectionContainer
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.outlined.ErrorOutline
+import androidx.compose.material.icons.outlined.NoteAdd
 import androidx.compose.material.icons.outlined.Edit
 import androidx.compose.material.icons.outlined.Visibility
 import androidx.compose.material.icons.Icons
@@ -131,7 +136,10 @@ private fun annotated(blocks: List<TextBlock>, highlight: Color): AnnotatedStrin
  * background. Each page can be corrected, copied or shared; the whole text can be saved.
  */
 @Composable
-fun ReaderScreen(app: AppViewModel, taskId: String, onBack: () -> Unit) {
+fun ReaderScreen(app: AppViewModel, taskId: String, initialPage: Int = 0, onBack: () -> Unit) {
+    val speech = com.naeemhashmi.pdfeditor.ui.speech.rememberSpeechController(taskId)
+    val speechState by speech.state.collectAsStateWithLifecycle()
+    var audioExport by remember { mutableStateOf(false) }
     val context = LocalContext.current
     val view = LocalView.current
     val announce = rememberAnnouncer()
@@ -140,10 +148,12 @@ fun ReaderScreen(app: AppViewModel, taskId: String, onBack: () -> Unit) {
     val tasks by app.taskList.collectAsStateWithLifecycle()
     val readingMode by app.settings.readingMode.collectAsStateWithLifecycle()
     val task = tasks.firstOrNull { it.id == taskId }
+    var note by remember { mutableStateOf<com.naeemhashmi.pdfeditor.core.notes.DocumentNote?>(null) }
+    note?.let { com.naeemhashmi.pdfeditor.ui.notes.NoteEditorDialog(it,onClose = { note = null }) }
     val store = remember(taskId) { ReaderStore(app.tasks.repo.dir(taskId)) }
     var ready by remember { mutableIntStateOf(store.readyPages()) }
     var total by remember { mutableIntStateOf(store.totalPages) }
-    var index by rememberSaveable { mutableIntStateOf(0) }
+    var index by rememberSaveable(taskId) { mutableIntStateOf(initialPage.coerceAtLeast(0)) }
     var editing by rememberSaveable { mutableStateOf(app.settings.openingMode.value == com.naeemhashmi.pdfeditor.core.storage.DocumentOpeningMode.EDIT) }
     val editorMode = remember { com.naeemhashmi.pdfeditor.ui.document.EditorModeState(app.settings.editingUnit.value) }
     var fontSize by rememberSaveable { mutableFloatStateOf(18f) }
@@ -166,7 +176,7 @@ fun ReaderScreen(app: AppViewModel, taskId: String, onBack: () -> Unit) {
         ready = store.readyPages(); total = store.totalPages.coerceAtLeast(ready)
     }
 
-    val page = remember(index, ready) { store.page(index) }
+    val page = remember(index, ready,task?.message,task?.finishedMillis) { store.page(index) }
     var draft by rememberSaveable(taskId, index, page != null) { mutableStateOf(store.edited(index) ?: page?.text.orEmpty()) }
 
     fun commitEdit() {
@@ -194,6 +204,24 @@ fun ReaderScreen(app: AppViewModel, taskId: String, onBack: () -> Unit) {
             announce("Page ${index + 1} of $total")
         }
     }
+
+    LaunchedEffect(taskId,index,page,editing,draft) {
+        if (editing) speech.pause()
+        else speech.load("$taskId:$index",pageText(),if (index < total-1) ({
+            var target = index+1
+            var outcome = com.naeemhashmi.pdfeditor.core.speech.PageAdvance.FINISHED
+            while (target < total) {
+                val next = store.page(target)
+                if (next == null) { outcome = com.naeemhashmi.pdfeditor.core.speech.PageAdvance.NOT_READY;break }
+                if ((store.edited(target) ?: next.text).isNotBlank()) { go(target);outcome = com.naeemhashmi.pdfeditor.core.speech.PageAdvance.MOVED;break }
+                target++
+            }
+            outcome
+        }) else null)
+    }
+    if (audioExport) com.naeemhashmi.pdfeditor.ui.speech.SpeechExportDialog(task?.spec?.title ?: "Document",pageText(),
+        wholeDocument = { store.document().pages.joinToString("\n\n") { it.text } },wholeReady = total > 0 && ready >= total && !running,paged = true,
+        options = speechState.options,onClose = { audioExport = false })
 
     fun save(format: TextFormat) {
         commitEdit()
@@ -270,9 +298,16 @@ fun ReaderScreen(app: AppViewModel, taskId: String, onBack: () -> Unit) {
         if ((task?.spec as? com.naeemhashmi.pdfeditor.core.tasks.ExtractTextSpec)?.ai != null) app.tasks.retryAiPage(taskId,index)
         else app.tasks.retry(taskId)
     }
+    var recognitionMenu by remember { mutableStateOf(false) }
+    if (recognitionMenu) com.naeemhashmi.pdfeditor.ui.settings.RecognitionMethodMenu((task?.spec as? com.naeemhashmi.pdfeditor.core.tasks.ExtractTextSpec)?.ai,onClose = { recognitionMenu = false },onSelect = { config ->
+        try { app.tasks.resumeWithRecognition(taskId,config) } catch (failure: Exception) { message = failure.message ?: "Couldn’t change recognition method." }
+    })
     var pageResults by remember { mutableStateOf(false) }
     if (pageResults && task != null) com.naeemhashmi.pdfeditor.ui.tasks.AiPageResults(app,task,anchorToTrigger = false) { pageResults = false }
     if (moreMenu) ActionDialog("Reader options", onClose = { moreMenu = false }) {
+        com.naeemhashmi.pdfeditor.ui.common.MenuAction("Export as audio",{ commitEdit();speech.pause();moreMenu = false;audioExport = true },enabled = page != null)
+        com.naeemhashmi.pdfeditor.ui.common.MenuAction("Recognition method",{ moreMenu = false;recognitionMenu = true },enabled = !running)
+        if (running) Text("Pause recognition to change its method.",style = MaterialTheme.typography.bodySmall)
         com.naeemhashmi.pdfeditor.ui.common.MenuAction(label = if (editing) "Text view" else "Edit file", onClick = { moreMenu = false; if (editing) { commitEdit(); editing = false } else { draft = pageText(); editing = true } })
         if (!editing) com.naeemhashmi.pdfeditor.ui.common.MenuAction(label = "Reading options", onClick = { moreMenu = false; viewMenu = true })
         com.naeemhashmi.pdfeditor.ui.common.MenuAction(label = "Select and copy text", onClick = { moreMenu = false; commitEdit(); showCopy = true }, enabled = ready > 0)
@@ -293,12 +328,12 @@ fun ReaderScreen(app: AppViewModel, taskId: String, onBack: () -> Unit) {
         message = message,
         onMessageShown = { message = null },
         actions = {
+            if (!editing) IconButton(onClick = { note = com.naeemhashmi.pdfeditor.core.notes.DocumentNote(title = "",body = "",origin = com.naeemhashmi.pdfeditor.core.notes.NoteOrigin(task?.spec?.title.orEmpty(),taskId = taskId,page = index)) }) { Icon(androidx.compose.material.icons.Icons.Outlined.NoteAdd,"Create note") }
             if (!editing) IconButton(onClick = { draft = pageText(); editing = true },enabled = page != null) { Icon(Icons.Outlined.Edit,"Edit file") }
             if (editing) {
                 IconButton(onClick = { commitEdit(); editing = false }) { Icon(Icons.Outlined.Visibility,"Text view") }
                 com.naeemhashmi.pdfeditor.ui.document.EditorModePicker(editorMode)
                 IconButton(onClick = { try { commitEdit(); message = "Changes saved"; announce("Changes saved") } catch (_: Exception) { message = "Couldn't save changes. Check device storage and try again." } }, enabled = page != null) { Icon(Icons.Outlined.Save,"Save changes") }
-                IconButton(onClick = { commitEdit(); saveMenu = true }, enabled = ready > 0) { Icon(Icons.Outlined.SaveAlt,"Save as") }
             }
             if (!editing) IconButton(onClick = { commitEdit(); showFind = true }, enabled = ready > 0) {
                 Icon(Icons.Outlined.Search, "Find in text")
@@ -306,9 +341,11 @@ fun ReaderScreen(app: AppViewModel, taskId: String, onBack: () -> Unit) {
             IconButton(onClick = { moreMenu = true }) { Icon(Icons.Outlined.MoreVert, "Reader options") }
         },
         bottomBar = {
+            Column(Modifier.windowInsetsPadding(WindowInsets.safeDrawing.only(WindowInsetsSides.Horizontal + WindowInsetsSides.Bottom)).imePadding()) {
             ReaderPageNavigation(
                 index,
                 total,
+                insets = WindowInsets(0),
                 mode = readingMode.takeUnless { editing },
                 onToggle = {
                     app.settings.setReadingMode(
@@ -317,24 +354,14 @@ fun ReaderScreen(app: AppViewModel, taskId: String, onBack: () -> Unit) {
                 },
                 onPage = ::go,
             )
+            if (!editing) com.naeemhashmi.pdfeditor.ui.speech.SpeechPlayer(speech)
+            }
         },
     ) { padding ->
         Column(
-            Modifier.fillMaxSize().padding(padding).padding(horizontal = 16.dp)
-                .pointerInput(index, total, editing) {
-                    if (!editing) {
-                        var distance = 0f
-                        detectHorizontalDragGestures(
-                            onDragStart = { distance = 0f },
-                            onHorizontalDrag = { change, amount -> distance += amount; change.consume() },
-                            onDragEnd = {
-                                val threshold = 64.dp.toPx()
-                                if (distance < -threshold) go(index + 1)
-                                if (distance > threshold) go(index - 1)
-                            },
-                        )
-                    }
-                },
+            Modifier.fillMaxSize().testTag("reader_content").padding(padding).padding(horizontal = 16.dp)
+                .horizontalNavigation(index,!editing && index > 0,!editing && index < total-1,
+                    onPrevious = { go(index-1) },onNext = { go(index+1) })
         ) {
             if (running) {
                 val p = task?.progress

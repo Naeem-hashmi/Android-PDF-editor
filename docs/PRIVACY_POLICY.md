@@ -18,6 +18,10 @@ When you choose a file, Android gives Pagewell access to that file only. The app
 ## 4. Text recognition (OCR)
 Text recognition uses Google ML Kit's on-device model and Tesseract, both running entirely on your phone. Google Play services and ML Kit follow Google’s policies. Optional AI OCR sends page images, the OCR prompt and authentication credentials to the configured provider: [Google Gemini](https://policies.google.com/privacy), [OpenRouter](https://openrouter.ai/privacy) or [OpenAI](https://openai.com/policies/privacy-policy/). Provider retention and billing rules apply. Keys are encrypted with Android Keystore in backup-excluded app storage; remove them in AI OCR settings. Validated text and progress are saved locally. Pausing stops further requests; an interrupted request may already be charged. Online HTML resources remain disabled until explicitly enabled. Direct APK builds with GitHub updates enabled contact GitHub to check for and download app updates. Offline document tools process your files on your phone.
 
+## Read aloud and notes
+
+Notes and their document/page links are stored in app-private local files and can be deleted from Notes. Read aloud and audio export send the selected text to the Android speech engine chosen on your device. On-device voices process locally; network voices may send text to that engine’s provider under its policies. Pagewell does not operate a speech server. Audio is exported only to the file destination you choose; cancelled export intermediates are removed.
+
 ## 5. Passwords
 Passwords you enter to protect or unlock PDFs are kept in memory only while the task runs and are never written to storage.
 

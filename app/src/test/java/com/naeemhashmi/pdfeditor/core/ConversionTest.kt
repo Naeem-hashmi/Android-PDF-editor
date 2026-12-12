@@ -59,6 +59,15 @@ class ConversionTest {
         }
     }
 
+    @Test fun offlineResumeKeepsCachedRecognitionInsteadOfRunningOcrAgain() = kotlinx.coroutines.test.runTest {
+        val pdf = TestPdfs.structuredPdf(tmp.newFile("resume.pdf"))
+        val saved = ExtractedPage(0,listOf(TextBlock.Paragraph("Verified AI text")),TextSource.AI)
+        val converter = com.naeemhashmi.pdfeditor.core.convert.PdfConverter(ApplicationProvider.getApplicationContext())
+        val result = converter.extract(pdf,com.naeemhashmi.pdfeditor.core.ocr.OcrMode.ALWAYS,com.naeemhashmi.pdfeditor.core.ocr.OcrLanguage.ENGLISH,
+            progress = { _,_,_ -> },cachedPage = { saved })
+        assertEquals(saved,result.pages.single())
+    }
+
     @Test fun pagesWithoutStoredTextAreDetectedAsScans() {
         val scan = TestPdfs.imagePdf(tmp.newFile("scan.pdf"), size = 400)
         val digital = TestPdfs.textPdf(tmp.newFile("digital.pdf"), 1, "Some real text on the page")

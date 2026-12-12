@@ -17,6 +17,12 @@ import org.robolectric.RobolectricTestRunner
 
 @RunWith(RobolectricTestRunner::class)
 class TaskSharingTest {
+    @org.junit.Before fun initializeWorkManager() {
+        val context = ApplicationProvider.getApplicationContext<PdfEditorApp>()
+        androidx.work.testing.WorkManagerTestInitHelper.initializeTestWorkManager(context,
+            androidx.work.Configuration.Builder().setMinimumLoggingLevel(android.util.Log.ERROR).build())
+    }
+
     @get:Rule val compose = createComposeRule()
 
     @Test fun tasksWithoutSavedOutputsDoNotOfferShareActions() {
@@ -32,4 +38,32 @@ class TaskSharingTest {
         compose.onNodeWithContentDescription("Share files").assertDoesNotExist()
         compose.onNodeWithContentDescription("Remove from list (keep files)").assertExists()
     }
+    @OptIn(androidx.compose.ui.test.ExperimentalTestApi::class)
+    @Test fun recognitionDataDeletionRequiresConfirmationAndKeepsTheOriginalAndNotes() {
+        val application = ApplicationProvider.getApplicationContext<PdfEditorApp>()
+        val model = AppViewModel(application)
+        val id = "delete-recognition"
+        val original = java.io.File(application.cacheDir,"original.pdf").apply { writeText("Original") }
+        val taskDir = application.tasks.repo.dir(id).apply { mkdirs() }
+        java.io.File(taskDir,"private-input.pdf").writeText("Private copy")
+        application.tasks.repo.add(TaskRecord(id,com.naeemhashmi.pdfeditor.core.tasks.ExtractTextSpec("PDF_TO_TEXT","Recognized PDF","","AUTO","ENGLISH","READER","sample"),TaskStatus.FAILED))
+        val note = com.naeemhashmi.pdfeditor.core.notes.DocumentNote(title = "Keep note",body = "Keep this correction note",origin = com.naeemhashmi.pdfeditor.core.notes.NoteOrigin(taskId = id))
+        application.notes.save(note)
+        try {
+            compose.setContent { TasksScreen(model,{}) }
+            val row = compose.onNodeWithText("Recognized PDF")
+            compose.waitUntil(5000) { compose.onAllNodesWithText("Recognized PDF").fetchSemanticsNodes().isNotEmpty() }
+            row.performCustomAccessibilityActionWithLabel("Delete task data")
+            compose.onNodeWithText("Delete task data?").assertExists()
+            compose.onNodeWithText("Cancel").performClick()
+            org.junit.Assert.assertNotNull(application.tasks.repo.get(id))
+            row.performCustomAccessibilityActionWithLabel("Delete task data")
+            compose.onNodeWithText("Delete").performClick()
+            compose.waitUntil(5000) { application.tasks.repo.get(id) == null }
+            org.junit.Assert.assertFalse(taskDir.exists())
+            org.junit.Assert.assertEquals("Original",original.readText())
+            org.junit.Assert.assertEquals(note.body,application.notes.read(note.id).body)
+        } finally { application.tasks.repo.remove(id);application.notes.delete(note.id);original.delete() }
+    }
+
 }

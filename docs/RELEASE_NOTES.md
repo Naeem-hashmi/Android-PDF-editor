@@ -1,7 +1,7 @@
-• Direct Edit action in document/PDF headers. Editing menus offer Text view instead of another Edit action; Office edits can be previewed from a temporary copy while the original and draft are retained.
-• Separate AI overview, model discovery and model test/apply screens, with Back returning one level and a visible Applied confirmation at the action. Selected-size sample batch tests, provider-reported output budgets and current compatible candidates; known retired/non-OCR models are filtered.
-• Request-local attachment IDs prevent document-page offsets and gaps from confusing response mapping. Optional failed-batch recovery retries only that group individually, preserves recovery progress across pause/resume, then returns to the selected batch size. Key, quota, connection and server errors pause without individual fan-out. Extra recovery requests may be charged.
-• Opt-in local OCR diagnostics with Copy/Clear. Keys and request images are omitted; sensitive provider response text requires a separate opt-in. Logs are bounded and excluded from backup.
-• Swipe between Tasks/Files tabs, with screen-reader next/previous-tab actions. Folder entry stays in its source tab, and each tab restores its own directory stack.
-• Darker cards and tool surfaces, brighter readable text/icons, differentiated action icons and narrower accessible menus.
-• A new ivory/cyan document-cursor launcher mark on midnight indigo. Bundled English/Urdu OCR, protected signing, compact update progress and in-app updates remain included.
+• Read aloud with installed Android speech engines, actual languages and voices, sentence controls, speed and optional next-page playback. Export available text as WAV audio.
+• Create searchable notes while reading; keep document/page links and access notes from the bottom navigation. Settings moves to main-screen headers.
+• Choose OCR method and a tested AI model per document without changing the app default. AI processes scanned pages with digital footers; saved recognition and user edits are retained on resume.
+• Simpler OCR setup: provider, current model discovery, image test and Apply. Batch/image options and provider usage have their own pages; model refresh is in the model-list header.
+• Swipe pages and file/task tabs across the full content area, including blank space. Accessible next/previous controls remain available.
+• Compact header search and aligned settings rows. Save as and PDF tools move to More; task-data deletion is separate from removing history.
+• What's new appears as readable points. Verified update downloads open Android’s installer automatically once; Android still asks you to confirm installation.

@@ -1,0 +1,9 @@
+<manifest xmlns:android="http://schemas.android.com/apk/res/android">
+    <application>
+        <!-- Test-only real TTS Binder service. Never packaged in the application APK. -->
+        <service android:name="com.naeemhashmi.pdfeditor.TestSpeechService" android:exported="true" android:label="Pagewell instrumentation speech">
+            <intent-filter><action android:name="android.intent.action.TTS_SERVICE" /></intent-filter>
+            <meta-data android:name="android.speech.tts" android:resource="@xml/test_speech_engine" />
+        </service>
+    </application>
+</manifest>

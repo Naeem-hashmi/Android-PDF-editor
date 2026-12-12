@@ -30,7 +30,9 @@ class SourceSaveAsTest {
         compose.onNodeWithContentDescription("Document options").performClick()
         compose.onNodeWithText("Edit file").performClick()
         compose.onNodeWithText("Text source").performTextReplacement("Changed copy")
-        compose.onNodeWithContentDescription("Save as").performClick()
+        compose.onNodeWithContentDescription("Save as").assertDoesNotExist()
+        compose.onNodeWithContentDescription("Document options").performClick()
+        compose.onNodeWithText("Save as").performScrollTo().performClick()
         val shadow = Shadows.shadowOf(compose.activity)
         val request = shadow.nextStartedActivityForResult
         compose.runOnIdle { shadow.receiveResult(request.intent,Activity.RESULT_OK,Intent().setData(Uri.fromFile(copy))) }

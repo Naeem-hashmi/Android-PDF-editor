@@ -38,7 +38,7 @@ class PdfNavigationTest {
         compose.setContent { ViewerScreen(Uri.fromFile(file), file.name, {}, { _, _ -> }, { _, _ -> }, { _, _ -> }) }
         compose.waitUntil(10000) { compose.onAllNodesWithContentDescription("More options").fetchSemanticsNodes().isNotEmpty() }
         compose.onNodeWithContentDescription("More options").performClick()
-        compose.onNodeWithText("One page at a time").performClick()
+        compose.onNodeWithText("One page at a time").performScrollTo().performClick()
         compose.onNodeWithContentDescription("Close menu").performClick()
         // The native fixture paints the bottom of each page blue. It must stay visible in Fit mode.
         compose.waitUntil(5000) {
@@ -67,7 +67,7 @@ class PdfNavigationTest {
         compose.onNodeWithText("Next").assertDoesNotExist()
         compose.onNodeWithText("Previous").assertDoesNotExist()
         compose.onNodeWithContentDescription("More options").performClick()
-        compose.onNodeWithText("One page at a time").performClick()
+        compose.onNodeWithText("One page at a time").performScrollTo().performClick()
         compose.onNodeWithContentDescription("Close menu").performClick()
         compose.onAllNodesWithText("1 / 2").assertCountEquals(1)
         compose.onNodeWithText("Previous").assertIsNotEnabled()
@@ -75,7 +75,7 @@ class PdfNavigationTest {
         compose.onNodeWithText("2 / 2").assertExists()
         compose.onNodeWithText("Next").assertIsNotEnabled()
         compose.onNodeWithContentDescription("More options").performClick()
-        compose.onNodeWithText("One page at a time").performClick()
+        compose.onNodeWithText("One page at a time").performScrollTo().performClick()
         compose.onNodeWithContentDescription("Close menu").performClick()
         compose.onNodeWithText("Next").assertDoesNotExist()
         compose.onNodeWithText("Previous").assertDoesNotExist()

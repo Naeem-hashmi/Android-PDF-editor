@@ -20,7 +20,8 @@ class AdaptiveNavigationTest {
         compose.setContent { AppNavigation(model) }
         compose.onNodeWithTag("primary_navigation_rail").assertExists()
         compose.onNodeWithTag("primary_navigation_bar").assertDoesNotExist()
-        compose.onNodeWithText("Settings").performClick()
+        compose.onNodeWithText("Notes").assertExists()
+        compose.onNodeWithContentDescription("Settings").performClick()
         compose.onNodeWithText("Documents").assertExists()
         compose.onNodeWithText("Text recognition (OCR)").assertExists()
     }

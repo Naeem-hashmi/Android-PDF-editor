@@ -70,3 +70,7 @@ The prepared GitHub artifacts were downloaded and independently checked: version
 | universal | 50,296,502 | 50.30 |
 
 The owner can open the release run, choose **Review deployments → pagewell-release → Approve and deploy**. The existing protected job then signs using the saved key, verifies the expected signer certificate, generates ABI-specific update manifests and publishes the GitHub release automatically. Physical in-place installation and live Gemini recognition remain unverified; no Gemini key is bound to this Cloud instance. Existing OCR tasks retain their original configuration: enable **Recover failed batches** and use **Resume using current AI settings** to opt an older task into recovery.
+
+### Publication observed after approval
+
+On 2026-12-12 at 12:29:32 UTC, the protected release job completed successfully and [v0.21.0](https://github.com/Naeem-hashmi/Android-PDF-editor/releases/tag/v0.21.0) became a public, non-draft release. All four signed APKs and the ABI-specific/universal update manifests are attached. This supersedes the waiting-for-approval status recorded above. The agent did not submit the protected-environment approval.

@@ -61,10 +61,17 @@ internal fun FontStepper(value: Float,onChange: (Float) -> Unit) {
 internal fun SettingActionRow(label: String,summary: String? = null,expanded: Boolean? = null,recordOrigin: Boolean = false,enabled: Boolean = true,onClick: () -> Unit) {
     var bounds by remember { mutableStateOf<androidx.compose.ui.geometry.Rect?>(null) }
     val origin = com.naeemhashmi.pdfeditor.ui.common.LocalMenuOrigin.current
-    ListItem(headlineContent = { Text(label) },supportingContent = summary?.let { { Text(it,style = MaterialTheme.typography.bodySmall) } },
-        leadingContent = { Icon(com.naeemhashmi.pdfeditor.ui.common.menuIcon(label),null,tint = MaterialTheme.colorScheme.onSurface) },
-        trailingContent = { Icon(if (expanded == true) Icons.Outlined.ExpandLess else if (expanded == false) Icons.Outlined.ExpandMore else Icons.Outlined.ChevronRight,null) },
-        modifier = Modifier.fillMaxWidth().onGloballyPositioned { bounds = it.boundsInWindow() }.semantics { expanded?.let { stateDescription = if (it) "Expanded" else "Collapsed" } }.clickable(enabled = enabled,role = Role.Button) { if (recordOrigin) origin?.value = bounds; onClick() })
+    Row(Modifier.fillMaxWidth().heightIn(min = 80.dp).onGloballyPositioned { bounds = it.boundsInWindow() }
+        .semantics { expanded?.let { stateDescription = if (it) "Expanded" else "Collapsed" } }
+        .clickable(enabled = enabled,role = Role.Button) { if (recordOrigin) origin?.value = bounds;onClick() }
+        .padding(horizontal = 16.dp,vertical = 12.dp),verticalAlignment = Alignment.CenterVertically,horizontalArrangement = Arrangement.spacedBy(16.dp)) {
+        Icon(com.naeemhashmi.pdfeditor.ui.common.menuIcon(label),null,tint = MaterialTheme.colorScheme.onSurface,modifier = Modifier.size(24.dp))
+        Column(Modifier.weight(1f),verticalArrangement = Arrangement.spacedBy(2.dp)) {
+            Text(label,style = MaterialTheme.typography.bodyLarge)
+            summary?.let { Text(it,style = MaterialTheme.typography.bodySmall,color = MaterialTheme.colorScheme.onSurfaceVariant,maxLines = 1,overflow = TextOverflow.Ellipsis) }
+        }
+        Icon(if (expanded == true) Icons.Outlined.ExpandLess else if (expanded == false) Icons.Outlined.ExpandMore else Icons.Outlined.ChevronRight,null)
+    }
 }
 
 @Composable

@@ -19,18 +19,7 @@ import kotlinx.coroutines.withContext
 internal fun AiOcrOverview(onSetup: () -> Unit,onDiagnostics: () -> Unit) {
     val context = LocalContext.current
     val prefs = remember { AiPreferences(context) }
-    var active by remember { mutableStateOf(prefs.activeConfig()) }
-    var usable by remember { mutableStateOf(false) }
     val saved = remember { prefs.savedConfig() }
-    LaunchedEffect(saved) {
-        usable = withContext(Dispatchers.IO) { saved?.let { config ->
-            runCatching { ProviderKeyVault(context).read(config.provider)?.let { OcrModelVerification(context).testedAt(config.provider,config.model,it,config.pagesPerRequest) != null } == true }.getOrDefault(false)
-        } ?: false }
-    }
-    com.naeemhashmi.pdfeditor.ui.tools.LabeledSwitch("Use AI for PDF text extraction",active != null,{ value ->
-        if (value && usable && saved != null) prefs.save(saved,true) else prefs.disable()
-        active = prefs.activeConfig()
-    },if (usable) "Use the tested model for new recognition tasks" else "Set up and test a model first",enabled = usable || active != null)
     SettingActionRow("Model setup and testing",saved?.let { "${it.provider.label} · ${it.model}" } ?: "Provider, API key, model and batch test",onClick = onSetup)
     SettingActionRow("OCR diagnostics","Local troubleshooting logs",onClick = onDiagnostics)
 }

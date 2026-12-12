@@ -39,3 +39,7 @@ Reading headers now keep Find and More; editing mode, Save and Save as appear on
 ## 0.20.0 compact workflows
 
 See COMPACT_UX_PLAN.md and VALIDATION_0_20_0.md. This batch replaces centered action menus with compact focusable popups and origin-positioned X/outside-close controls; adds semantic icons, full-width selectors, separate offline OCR settings, near-black surfaces and a new generated launcher mark. Tasks/files/page-result filters are directly reachable. OCR requests retain configured batch count and checkpointed resume without silent single-page fallback. Word print geometry and flow spacing, direct HTML web preview, accessible zoom without toolbar clutter, and compact visual update progress are covered. Exact Office fidelity and physical-device/account checks remain explicitly limited.
+
+## Reader workspace 0.22
+
+Latest requested work is tracked in [the implementation plan](READER_WORKSPACE_0_22_PLAN.md) and [validation record](VALIDATION_0_22_0.md). It adds per-document OCR selection, recognition of digital-footer scans, structured model setup, full-area gestures, local notes, Android TTS reading/audio export, compact headers and automatic verified-installer handoff. This record does not declare the release complete: use the validation status for actual test/release results. Live Gemini, physical TalkBack, third-party voice quality and exact Office print fidelity remain separate checks.

@@ -1,5 +1,8 @@
 package com.naeemhashmi.pdfeditor.ui.tools
 
+import androidx.compose.runtime.remember
+import androidx.compose.material.icons.outlined.MoreVert
+
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -61,7 +64,15 @@ fun ExtractTextScreen(host: ToolHost, vm: ToolViewModel, tool: Tool) {
     val savedLanguage by host.app.settings.ocrLanguage.collectAsState()
     var mode by rememberSaveable { mutableStateOf(OcrMode.AUTO) }
     var language by rememberSaveable { mutableStateOf(savedLanguage) }
-    val ai = com.naeemhashmi.pdfeditor.core.ai.AiPreferences(androidx.compose.ui.platform.LocalContext.current).activeConfig()
+    val recognitionContext = androidx.compose.ui.platform.LocalContext.current
+    var ai by remember { mutableStateOf(com.naeemhashmi.pdfeditor.core.ai.AiPreferences(recognitionContext).activeConfig()) }
+    var recognitionOptions by remember { mutableStateOf(false) }
+    var chooseRecognition by remember { mutableStateOf(false) }
+    if (chooseRecognition) com.naeemhashmi.pdfeditor.ui.settings.RecognitionMethodMenu(ai,{ ai = it },{ chooseRecognition = false })
+    if (recognitionOptions) com.naeemhashmi.pdfeditor.ui.common.ActionDialog("Recognition options",{ recognitionOptions = false }) {
+        com.naeemhashmi.pdfeditor.ui.common.MenuAction("Recognition method",{ recognitionOptions = false;chooseRecognition = true })
+        androidx.compose.material3.Text("Current: ${com.naeemhashmi.pdfeditor.ui.settings.recognitionLabel(ai)}")
+    }
     var exports by rememberSaveable { mutableStateOf(false) }
     var searchable by rememberSaveable { mutableStateOf(false) }
     androidx.compose.runtime.LaunchedEffect(ai) { if (ai != null) searchable = false }
@@ -70,6 +81,7 @@ fun ExtractTextScreen(host: ToolHost, vm: ToolViewModel, tool: Tool) {
 
     SinglePdfTool(
         tool, vm, host,
+        headerActions = { com.naeemhashmi.pdfeditor.ui.common.MenuIconButton(onClick = { recognitionOptions = true }) { androidx.compose.material3.Icon(androidx.compose.material.icons.Icons.Outlined.MoreVert,"Recognition options") } },
         actionLabel = if (searchable && ai == null) "Make searchable PDF" else when (format) { TextFormat.READER -> "Start reading"; TextFormat.DOCX -> "Convert to Word"; else -> "Extract text" },
         onAction = {
             val p = vm.pdf ?: return@SinglePdfTool
@@ -79,7 +91,7 @@ fun ExtractTextScreen(host: ToolHost, vm: ToolViewModel, tool: Tool) {
                 if (searchable && ai == null) OcrPdfSpec(Tool.OCR_PDF.name, "OCR ${p.picked.displayName}", stage.stage(p.picked.file,p.picked.displayName), savedLanguage.name,OcrMode.AUTO.name,"${base}_searchable.pdf")
                 else ExtractTextSpec(
                     tool.name, "${if (chosen.third == TextFormat.READER) "Read" else "Text from"} ${p.picked.displayName}",
-                    stage.stage(p.picked.file, p.picked.displayName), chosen.first.name, chosen.second.name, chosen.third.name, base,
+                    stage.stage(p.picked.file, p.picked.displayName), chosen.first.name, chosen.second.name, chosen.third.name, base,ai = ai,useDefaultAi = false,
                 )
             }
         },
@@ -97,7 +109,7 @@ fun ExtractTextScreen(host: ToolHost, vm: ToolViewModel, tool: Tool) {
             }
         }
         androidx.compose.material3.Text(ai?.let { "${it.provider.label} OCR · automatic language" } ?: "Offline OCR · ${savedLanguage.label}", style = androidx.compose.material3.MaterialTheme.typography.bodySmall)
-        androidx.compose.material3.Text("Uses your saved OCR settings. Existing PDF text is kept; scanned pages are recognized.",style = androidx.compose.material3.MaterialTheme.typography.bodySmall)
+        androidx.compose.material3.Text("AI reads every page image, including pages with digital footers. Offline OCR uses your saved language.",style = androidx.compose.material3.MaterialTheme.typography.bodySmall)
     }
 }
 

@@ -33,8 +33,8 @@ internal class CloudOcrRunner(private val context: Context, private val client: 
         val completed = mutableSetOf<Int>()
         for (page in digital.pages) {
             job.ensureActive()
+            store.discardUneditedDigital(page.index)
             if (store.page(page.index) != null) completed += page.index
-            else if (mode == OcrMode.AUTO && page.blocks.isNotEmpty()) { store.save(page, total); completed += page.index }
         }
         val retryFile = File(directory,"ai-retry-pages.json")
         val requested = if (retryFile.exists()) {

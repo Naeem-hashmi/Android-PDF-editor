@@ -35,6 +35,21 @@ class ContinuousBatchTest {
         val value = JSONObject().put("pages",JSONArray().apply { pages.forEach { put(JSONObject().put("number",it).put("text","Recognized page $it")) } })
         return JSONObject().put("choices",JSONArray().put(JSONObject().put("finish_reason","stop").put("message",JSONObject().put("content",value.toString())))).toString()
     }
+    @Test fun aiAutoRecognizesImagesEvenWhenDigitalFooterTextExistsAndKeepsEdits() = runBlocking {
+        val input = TestPdfs.textPdf(folder.newFile("digital-footer.pdf"),25)
+        val dir = folder.newFolder()
+        val store = ReaderStore(dir)
+        store.save(com.naeemhashmi.pdfeditor.core.text.ExtractedPage(0,listOf(com.naeemhashmi.pdfeditor.core.text.TextBlock.Paragraph("Footer")),com.naeemhashmi.pdfeditor.core.text.TextSource.DIGITAL),25)
+        store.saveEdit(0,"My corrected page")
+        store.save(com.naeemhashmi.pdfeditor.core.text.ExtractedPage(1,listOf(com.naeemhashmi.pdfeditor.core.text.TextBlock.Paragraph("Footer only")),com.naeemhashmi.pdfeditor.core.text.TextSource.DIGITAL),25)
+        val calls = mutableListOf<Int>()
+        val runner = CloudOcrRunner(context,AiOcrClient { _,_,_,body -> val ids = requested(body!!);calls += ids.size;response(ids) }) { "test-key" }
+        val result = runner.extract(input,dir,config,OcrMode.AUTO) { _,_,_ -> }
+        assertEquals(listOf(10,10,4),calls)
+        assertEquals("My corrected page",result.pages.first().text)
+        assertEquals(com.naeemhashmi.pdfeditor.core.text.TextSource.AI,store.page(1)!!.source)
+        assertFalse(store.page(1)!!.text.contains("Footer only"))
+    }
     @Test fun everyRequestUsesTheSelectedBatchSizeIncludingAfterResume() = runBlocking {
         val input = TestPdfs.textPdf(folder.newFile("batch.pdf"),25)
         val dir = folder.newFolder()

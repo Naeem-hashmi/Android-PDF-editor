@@ -37,6 +37,7 @@ import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.lazy.rememberLazyListState
+import androidx.compose.material.icons.outlined.NoteAdd
 import androidx.compose.material.icons.outlined.Visibility
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.outlined.MoreVert
@@ -151,8 +152,14 @@ internal fun DocumentViewerScreen(
     var documentFontSize by rememberSaveable(file.uri.toString()) { androidx.compose.runtime.mutableFloatStateOf(18f) }
     var showPrintPreview by remember(file) { mutableStateOf(false) }
     var showCodePreview by remember(file) { mutableStateOf(false) }
+    val speech = com.naeemhashmi.pdfeditor.ui.speech.rememberSpeechController(file.uri.toString())
+    val speechState by speech.state.collectAsStateWithLifecycle()
+    var audioExport by remember { mutableStateOf(false) }
+    var requestedSlide by remember(file) { mutableStateOf<Int?>(null) }
     var activeSlide by remember(file) { mutableIntStateOf(0) }
     var showOfficeEditor by remember(file) { mutableStateOf(false) }
+    var note by remember { mutableStateOf<com.naeemhashmi.pdfeditor.core.notes.DocumentNote?>(null) }
+    note?.let { com.naeemhashmi.pdfeditor.ui.notes.NoteEditorDialog(it,onClose = { note = null }) }
     var more by remember(file) { mutableStateOf(false) }
     var showCopy by remember(file) { mutableStateOf(false) }
     var saving by remember(file) { mutableStateOf(false) }
@@ -304,7 +311,24 @@ internal fun DocumentViewerScreen(
         com.naeemhashmi.pdfeditor.ui.components.FontStepper(documentFontSize) { documentFontSize = it }
     }
 
+    val speechBlocks = content.orEmpty()
+    val speechSlides = remember(speechBlocks,format) { if (format == DocumentFormat.POWERPOINT) speechBlocks.indices.filter { speechBlocks[it].role == DocumentRole.HEADING && speechBlocks[it].text.matches(Regex("Slide [0-9]+ of [0-9]+.*")) }.ifEmpty { listOf(0) } else listOf(0) }
+    val currentSpeechText = remember(speechBlocks,activeSlide,format) {
+        val selected = activeSlide.coerceIn(0,speechSlides.lastIndex)
+        val from = if (format == DocumentFormat.POWERPOINT) speechSlides[selected] else 0
+        val end = if (format == DocumentFormat.POWERPOINT) speechSlides.getOrNull(selected+1) ?: speechBlocks.size else speechBlocks.size
+        speechBlocks.subList(from.coerceAtMost(speechBlocks.size),end).joinToString("\n\n") { it.text }
+    }
+    LaunchedEffect(currentSpeechText,activeSlide,editing) {
+        if (editing) speech.pause()
+        else speech.load("${file.uri}:$activeSlide",currentSpeechText,if (format == DocumentFormat.POWERPOINT && activeSlide < speechSlides.lastIndex) ({ requestedSlide = activeSlide+1;com.naeemhashmi.pdfeditor.core.speech.PageAdvance.MOVED }) else null)
+    }
+    if (audioExport) com.naeemhashmi.pdfeditor.ui.speech.SpeechExportDialog(file.name,currentSpeechText,
+        wholeDocument = { speechBlocks.joinToString("\n\n") { it.text } },wholeReady = content != null,paged = format == DocumentFormat.POWERPOINT,
+        options = speechState.options,onClose = { audioExport = false })
+
     if (more) com.naeemhashmi.pdfeditor.ui.common.ActionDialog("Document options", onClose = { more = false }) {
+        com.naeemhashmi.pdfeditor.ui.common.MenuAction("Export as audio",{ speech.pause();more = false;audioExport = true },enabled = content != null)
         if (!editing) com.naeemhashmi.pdfeditor.ui.common.MenuAction(label = "Edit file", onClick = { more = false; if (format.isOffice) showOfficeEditor = true else editing = true }, enabled = if (format.isOffice) content != null else editable)
         if (editing) com.naeemhashmi.pdfeditor.ui.common.MenuAction(label = "Text view", onClick = { more = false; editing = false })
         if (!editing) com.naeemhashmi.pdfeditor.ui.common.MenuAction(label = "Reading options", onClick = { more = false; showViewModes = true })
@@ -327,13 +351,14 @@ internal fun DocumentViewerScreen(
         message = message,
         onMessageShown = { message = null },
         confirmDiscard = hasChanges,
+        bottomBar = { if (!editing) Column(Modifier.windowInsetsPadding(WindowInsets.safeDrawing.only(WindowInsetsSides.Horizontal + WindowInsetsSides.Bottom))) { com.naeemhashmi.pdfeditor.ui.speech.SpeechPlayer(speech) } },
         actions = {
+            if (!editing) IconButton(onClick = { note = com.naeemhashmi.pdfeditor.core.notes.DocumentNote(title = "",body = "",origin = com.naeemhashmi.pdfeditor.core.notes.NoteOrigin(file.name,file.uri.toString(),page = activeSlide.takeIf { format == DocumentFormat.POWERPOINT })) }) { Icon(Icons.Outlined.NoteAdd,"Create note") }
             if (!editing) IconButton(onClick = { if (format.isOffice) showOfficeEditor = true else editing = true },enabled = if (format.isOffice) documentReady else editable) { Icon(Icons.Outlined.Edit,"Edit file") }
             if (editing) IconButton(onClick = { editing = false }) { Icon(Icons.Outlined.Visibility,"Text view") }
             if (editing) EditorModePicker(editorMode)
             if (!editing) IconButton(onClick = { findRequest++ }, enabled = hasReadableText) { Icon(Icons.Outlined.Search, "Find in text") }
             if (editing) IconButton(onClick = ::saveCurrentSource, enabled = canSaveCurrent && !saving && hasChanges) { Icon(Icons.Outlined.Save, "Save document") }
-            if (editing) IconButton(onClick = { savePicker.launch(file.name) }, enabled = !saving) { Icon(Icons.Outlined.SaveAlt, "Save as") }
             IconButton(onClick = { more = true }) { Icon(Icons.Outlined.MoreVert, "Document options") }
         },
     ) { padding ->
@@ -359,7 +384,7 @@ internal fun DocumentViewerScreen(
                 com.naeemhashmi.pdfeditor.ui.components.LoadingState("Opening ${format.label} document…")
             }
             blocks.isEmpty() -> Text("This document has no readable text.", modifier.padding(16.dp))
-            else -> DocumentContent(blocks, modifier, onLinkError = { message = "Couldn't open this link." }, showControls = false, findRequest = findRequest, sectionsRequest = sectionsRequest, fontSize = documentFontSize, format = format, onSlideChanged = { activeSlide = it })
+            else -> DocumentContent(blocks, modifier, onLinkError = { message = "Couldn't open this link." }, showControls = false, findRequest = findRequest, sectionsRequest = sectionsRequest, fontSize = documentFontSize, format = format, slideRequest = requestedSlide,onSlideChanged = { activeSlide = it })
         }
     }
 }
@@ -374,6 +399,7 @@ internal fun DocumentContent(
     sectionsRequest: Int = 0,
     format: DocumentFormat = DocumentFormat.TEXT,
     onSlideChanged: (Int) -> Unit = {},
+    slideRequest: Int? = null,
     fontSize: Float = 18f,
 ) {
     val bodyStyle = MaterialTheme.typography.bodyLarge.copy(fontSize = fontSize.sp,lineHeight = (fontSize * 1.5f).sp)
@@ -392,6 +418,7 @@ internal fun DocumentContent(
         }.ifEmpty { listOf(0) } else listOf(0)
     }
     val slides = rememberPagerState { slideStarts.size }
+    LaunchedEffect(slideRequest) { slideRequest?.takeIf { it in slideStarts.indices }?.let { slides.animateScrollToPage(it) } }
     val announce = rememberAnnouncer()
     val playPageSound = rememberPageChangeSound()
     val scope = rememberCoroutineScope()

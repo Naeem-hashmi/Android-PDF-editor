@@ -33,8 +33,8 @@ class AiOcrSettingsTest {
         compose.setContent { Column(Modifier.verticalScroll(rememberScrollState())) { AiOcrSettings(client,vault) } }
         compose.onNodeWithText("Real returned model",substring=true).assertDoesNotExist()
         assertEquals(0,calls)
-        compose.waitUntil(5000) { compose.onAllNodesWithText("Refresh models").fetchSemanticsNodes().any { !it.config.contains(androidx.compose.ui.semantics.SemanticsProperties.Disabled) } }
-        compose.onNodeWithText("Refresh models").performClick()
+        compose.waitUntil(5000) { compose.onAllNodesWithText("OCR model").fetchSemanticsNodes().any { !it.config.contains(androidx.compose.ui.semantics.SemanticsProperties.Disabled) } }
+        compose.onNodeWithText("OCR model").performClick()
         compose.waitUntil(5000) { compose.onAllNodesWithText("Real returned model",substring=true).fetchSemanticsNodes().isNotEmpty() }
         assertEquals(1,calls)
         compose.onNodeWithText("Real returned model",substring=true).assertExists()
@@ -49,8 +49,9 @@ class AiOcrSettingsTest {
         compose.onNodeWithText("Applied").assertIsDisplayed().assertIsNotEnabled()
         compose.onNodeWithContentDescription("Apply tested OCR model").assert(
             SemanticsMatcher.expectValue(androidx.compose.ui.semantics.SemanticsProperties.StateDescription,"Active for new tasks"))
-        compose.onNodeWithText("Advanced settings").performScrollTo().performClick()
+        compose.onNodeWithText("Batch and images").performScrollTo().performClick()
         compose.onNodeWithText("Recover failed batches").performScrollTo().performClick()
+        compose.onNodeWithText("Back to model setup").performClick()
         compose.onNodeWithContentDescription("Apply tested OCR model").performScrollTo().assertIsEnabled()
         compose.onNodeWithText("Applied").assertDoesNotExist()
         vault.remove(AiProvider.GEMINI)
@@ -63,7 +64,7 @@ class AiOcrSettingsTest {
         val preferences = AiPreferences(compose.activity)
         preferences.save(AiOcrConfig(AiProvider.GEMINI,"models/original"),true)
         compose.setContent { Column(Modifier.verticalScroll(rememberScrollState())) { AiOcrSettings(AiOcrClient { _,_,_,_ -> "{}" },vault) } }
-        compose.onNodeWithText("Gemini").performClick()
+        compose.onNodeWithText("Provider").performClick()
         compose.onNodeWithText("OpenAI").performClick()
         compose.waitUntil(5000) { preferences.activeConfig() == null }
         compose.onNodeWithContentDescription("Apply tested OCR model").performScrollTo().assertIsNotEnabled()
@@ -81,16 +82,17 @@ class AiOcrSettingsTest {
             else { started.set(true);gate.await() }
         }
         compose.setContent { Column(Modifier.verticalScroll(rememberScrollState())) { AiOcrSettings(client,vault) } }
-        compose.waitUntil(5000) { compose.onAllNodesWithText("Refresh models").fetchSemanticsNodes().any { !it.config.contains(androidx.compose.ui.semantics.SemanticsProperties.Disabled) } }
-        compose.onNodeWithText("Refresh models").performClick()
+        compose.waitUntil(5000) { compose.onAllNodesWithText("OCR model").fetchSemanticsNodes().any { !it.config.contains(androidx.compose.ui.semantics.SemanticsProperties.Disabled) } }
+        compose.onNodeWithText("OCR model").performClick()
         compose.waitUntil(5000) { compose.onAllNodesWithText("Model A").fetchSemanticsNodes().isNotEmpty() }
         compose.onNodeWithText("Model A").performClick()
         compose.onNodeWithText("Continue to model test").performScrollTo().performClick()
-        compose.onNodeWithText("Advanced settings").performScrollTo().performClick()
         compose.onNodeWithText("Test OCR").performScrollTo().performClick()
         compose.waitUntil(5000) { started.get() }
-        compose.onNodeWithText("Pages per request").performScrollTo().assertIsNotEnabled()
-        compose.onNodeWithText("Browse available models").performScrollTo().assertIsNotEnabled()
+        compose.onNodeWithText("Batch and images").performScrollTo().performClick()
+        compose.onNodeWithText("Pages per request").assertIsNotEnabled()
+        compose.onNodeWithText("Back to model setup").performClick()
+        compose.onNodeWithText("OCR model").performScrollTo().assertIsNotEnabled()
         compose.onNodeWithContentDescription("Apply tested OCR model").performScrollTo().assertIsNotEnabled()
         gate.complete("""{"candidates":[{"finishReason":"STOP","content":{"parts":[{"text":"{\"pages\":[{\"number\":1,\"text\":\"PAGEWELL 123\"}]}"}]}}]}""")
         compose.waitUntil(10000) { compose.onAllNodesWithText("OCR test passed",substring=true).fetchSemanticsNodes().isNotEmpty() }
@@ -109,10 +111,38 @@ class AiOcrSettingsTest {
         val client = AiOcrClient { _,_,_,_ -> """{"models":[{"name":"models/current","displayName":"Current candidate","supportedGenerationMethods":["generateContent"]}]}""" }
         try {
             compose.setContent { Column(Modifier.verticalScroll(rememberScrollState())) { AiOcrSettings(client,vault) } }
-            compose.waitUntil(5000) { compose.onAllNodesWithText("Refresh models").fetchSemanticsNodes().any { !it.config.contains(androidx.compose.ui.semantics.SemanticsProperties.Disabled) } }
-            compose.onNodeWithText("Refresh models").performClick()
+            compose.waitUntil(5000) { compose.onAllNodesWithText("OCR model").fetchSemanticsNodes().any { !it.config.contains(androidx.compose.ui.semantics.SemanticsProperties.Disabled) } }
+            compose.onNodeWithText("OCR model").performClick()
             compose.waitUntil(5000) { compose.onAllNodesWithText("Current candidate").fetchSemanticsNodes().isNotEmpty() }
             assertNull(prefs.activeConfig())
+        } finally { vault.remove(AiProvider.GEMINI);prefs.disable() }
+    }
+
+    @Test fun documentModelSelectionKeepsTheGlobalDefault() {
+        val key = KeyGenerator.getInstance("AES").apply { init(256) }.generateKey()
+        val vault = ProviderKeyVault(compose.activity) { key }
+        val prefs = AiPreferences(compose.activity)
+        val original = AiOcrConfig(AiProvider.GEMINI,"models/original")
+        prefs.save(original,true);vault.save(AiProvider.GEMINI,"test-key")
+        var selected: AiOcrConfig? = null
+        val client = AiOcrClient { _,_,_,body ->
+            if (body == null) """{"models":[{"name":"models/new","displayName":"Document model","supportedGenerationMethods":["generateContent"]}]}"""
+            else """{"candidates":[{"finishReason":"STOP","content":{"parts":[{"text":"{\"pages\":[{\"number\":1,\"text\":\"PAGEWELL 123\"}]}"}]}}]}"""
+        }
+        try {
+            compose.setContent { Column(Modifier.verticalScroll(rememberScrollState())) { AiOcrSettings(client,vault,onUseConfig = { selected = it },initialConfig = original) } }
+            compose.waitUntil(5000) { compose.onAllNodesWithText("OCR model").fetchSemanticsNodes().any { !it.config.contains(androidx.compose.ui.semantics.SemanticsProperties.Disabled) } }
+            compose.onNodeWithText("OCR model").performClick()
+            compose.waitUntil(5000) { compose.onAllNodesWithText("Document model").fetchSemanticsNodes().isNotEmpty() }
+            compose.onNodeWithText("Document model").performClick()
+            assertEquals(original,prefs.activeConfig())
+            compose.onNodeWithText("Continue to model test").performScrollTo().performClick()
+            compose.onNodeWithText("Test OCR").performScrollTo().performClick()
+            compose.waitUntil(10000) { compose.onAllNodesWithText("OCR test passed",substring=true).fetchSemanticsNodes().isNotEmpty() }
+            compose.onNodeWithContentDescription("Apply tested OCR model").performScrollTo().performClick()
+            compose.waitUntil(5000) { selected != null }
+            assertEquals("models/new",selected!!.model)
+            assertEquals(original,prefs.activeConfig())
         } finally { vault.remove(AiProvider.GEMINI);prefs.disable() }
     }
 

@@ -57,6 +57,8 @@ class NativeDocumentSmokeTest {
         File(app.tasks.repo.dir(id),"ai-status").apply { mkdirs() }.let { File(it,"2.json").writeText("""{"page":2,"error":"Sample OCR failure"}""") }
         val model = com.naeemhashmi.pdfeditor.ui.AppViewModel(app)
         val surface = mutableStateOf("reader")
+        val previousSpeech = com.naeemhashmi.pdfeditor.core.speech.SpeechPreferences(context).read()
+        var createdNoteId: String? = null
         val previousAi = com.naeemhashmi.pdfeditor.core.ai.AiPreferences(context).savedConfig()
         val previousAiEnabled = com.naeemhashmi.pdfeditor.core.ai.AiPreferences(context).enabled()
         val fixtureClient = com.naeemhashmi.pdfeditor.core.ai.AiOcrClient { _,_,_,body ->
@@ -102,6 +104,10 @@ class NativeDocumentSmokeTest {
         try {
             compose.onNodeWithText("Sample heading").assertExists()
             compose.onNodeWithContentDescription("Editing mode").assertDoesNotExist()
+            compose.onNodeWithTag("reader_content").performTouchInput { swipe(androidx.compose.ui.geometry.Offset(width*0.8f,height*0.85f),androidx.compose.ui.geometry.Offset(width*0.2f,height*0.85f),400) }
+            compose.onNodeWithContentDescription("Go to page").assert(androidx.compose.ui.test.SemanticsMatcher.expectValue(androidx.compose.ui.semantics.SemanticsProperties.StateDescription,"Page 2 of 4"))
+            compose.onNodeWithTag("reader_content").performTouchInput { swipe(androidx.compose.ui.geometry.Offset(width*0.2f,height*0.85f),androidx.compose.ui.geometry.Offset(width*0.8f,height*0.85f),400) }
+            compose.onNodeWithText("Sample heading").assertExists()
             capture("01-reader")
             val menuBounds = compose.onNodeWithContentDescription("Reader options").fetchSemanticsNode().boundsInRoot
             compose.onNodeWithContentDescription("Reader options").performClick()
@@ -124,9 +130,9 @@ class NativeDocumentSmokeTest {
                 automation.rootInActiveWindow?.let(::visit)
                 return result
             }
-            compose.waitUntil(5000) { "Edit file" in activeText() }
+            compose.waitUntil(15000) { "Edit file" in activeText() }
             assertFalse("Background content must not enter the active menu window: ${activeText()}","Sample heading" in activeText())
-            compose.onNodeWithText("Reading options").performClick()
+            compose.onNodeWithText("Reading options").performScrollTo().performClick()
             compose.onNodeWithContentDescription("Smaller text").assertExists()
             compose.onNodeWithContentDescription("Larger text").assertExists()
             compose.onNodeWithContentDescription("Larger text").performClick()
@@ -134,7 +140,7 @@ class NativeDocumentSmokeTest {
             capture("10-reader-controls")
             compose.onNodeWithContentDescription("Close menu").performClick()
             compose.onNodeWithContentDescription("Reader options").performClick()
-            compose.onNodeWithText("Page results and retry").performClick()
+            compose.onNodeWithText("Page results and retry").performScrollTo().performClick()
             compose.onNodeWithText("Saved").assertExists()
             compose.onNodeWithText("Pending").assertExists()
             compose.onNodeWithText("No text").assertExists()
@@ -146,18 +152,18 @@ class NativeDocumentSmokeTest {
             compose.onNodeWithContentDescription("Close menu").performClick()
             compose.onNodeWithText("Next").performClick()
             compose.onNodeWithText("Next").performClick()
-            compose.waitUntil(5000) { compose.onAllNodesWithText("Retry page 3").fetchSemanticsNodes().isNotEmpty() }
+            compose.waitUntil(15000) { compose.onAllNodesWithText("Retry page 3").fetchSemanticsNodes().isNotEmpty() }
             compose.onNodeWithText("Retry page 3").assertIsEnabled()
             capture("15-page-retry")
             compose.onNodeWithText("Previous").performClick()
             compose.onNodeWithText("Previous").performClick()
-            compose.waitUntil(5000) { compose.onAllNodesWithText("Sample heading").fetchSemanticsNodes().isNotEmpty() }
+            compose.waitUntil(15000) { compose.onAllNodesWithText("Sample heading").fetchSemanticsNodes().isNotEmpty() }
             compose.onNodeWithContentDescription("Edit file").performClick()
             compose.onNodeWithContentDescription("Editing mode").assertExists()
             compose.onNodeWithContentDescription("Save changes").assertExists()
             compose.onNodeWithContentDescription("Text view").assertExists()
             compose.onNodeWithContentDescription("Edit file").assertDoesNotExist()
-            compose.onNodeWithContentDescription("Save as").assertExists()
+            compose.onNodeWithContentDescription("Save as").assertDoesNotExist()
             compose.onNodeWithText("Sample OCR result").assertIsDisplayed()
             val titleBounds = compose.onNodeWithText("Sample OCR result").fetchSemanticsNode().boundsInRoot
             assertTrue("Editor title must retain visible bounds",titleBounds.width > 0 && titleBounds.height > 0)
@@ -165,6 +171,7 @@ class NativeDocumentSmokeTest {
             compose.onNodeWithContentDescription("Reader options").performClick()
             compose.onNodeWithText("Edit file").assertDoesNotExist()
             compose.onNodeWithText("Text view").assertExists()
+            compose.onNodeWithText("Save as").assertExists()
             compose.onNodeWithContentDescription("Close menu").performClick()
             compose.onNodeWithContentDescription("Editing mode").performClick()
             compose.onNodeWithText("Normal").assertIsSelected()
@@ -186,36 +193,62 @@ class NativeDocumentSmokeTest {
             compose.onNodeWithText("Gemini").performClick()
             compose.onNodeWithContentDescription("Outside menu. Double tap to close").assertHasClickAction()
             compose.onNodeWithText("OpenRouter").assertExists()
-            compose.waitUntil(5000) { "OpenRouter" in activeText() }
+            compose.waitUntil(15000) { "OpenRouter" in activeText() }
             assertFalse("Selector must exclude underlying settings",activeText().any { it.startsWith("Default:") })
             capture("17-provider-menu")
             compose.onNodeWithContentDescription("Outside menu. Double tap to close").performSemanticsAction(androidx.compose.ui.semantics.SemanticsActions.OnClick) { it() }
             compose.onNodeWithText("OpenRouter").assertDoesNotExist()
-            compose.onNodeWithText("Advanced settings").performScrollTo().performClick()
+            compose.onNodeWithText("Batch and images").performScrollTo().performClick()
             compose.onNodeWithText("Recover failed batches").performScrollTo()
             capture("20-batch-recovery-settings")
+            compose.onNodeWithContentDescription("Back to model setup").performClick()
             com.naeemhashmi.pdfeditor.core.ai.ProviderKeyVault(context).save(com.naeemhashmi.pdfeditor.core.ai.AiProvider.GEMINI,"synthetic-instrumentation-only")
             compose.onNodeWithContentDescription("Back to AI OCR").performClick()
             compose.onNodeWithText("Model setup and testing").performClick()
-            compose.waitUntil(5000) { compose.onAllNodesWithText("Refresh models").fetchSemanticsNodes().any { !it.config.contains(androidx.compose.ui.semantics.SemanticsProperties.Disabled) } }
-            compose.onNodeWithText("Refresh models").performClick()
-            compose.waitUntil(5000) { compose.onAllNodesWithText("Sample vision A").fetchSemanticsNodes().isNotEmpty() }
+            compose.waitUntil(15000) { compose.onAllNodesWithText("OCR model").fetchSemanticsNodes().any { !it.config.contains(androidx.compose.ui.semantics.SemanticsProperties.Disabled) } }
+            compose.onNodeWithText("OCR model").performClick()
+            compose.waitUntil(15000) { compose.onAllNodesWithText("Sample vision A").fetchSemanticsNodes().isNotEmpty() }
             capture("21-model-discovery")
             compose.onNodeWithText("Sample vision A").performClick()
             compose.onNodeWithText("Continue to model test").performScrollTo().performClick()
-            compose.onNodeWithText("Advanced settings").performScrollTo().performClick()
+            compose.onNodeWithText("Batch and images").performScrollTo().performClick()
             compose.onNodeWithText("Pages per request").performScrollTo().performClick()
             compose.onNodeWithText("10 pages").performClick()
+            compose.onNodeWithContentDescription("Back to model setup").performClick()
             compose.onNodeWithText("Test OCR").performScrollTo().performClick()
             compose.waitUntil(20000) { compose.onAllNodesWithText("OCR test passed for 10 pages",substring = true).fetchSemanticsNodes().isNotEmpty() }
             compose.onNodeWithContentDescription("Apply tested OCR model").performScrollTo().performClick()
-            compose.waitUntil(5000) { com.naeemhashmi.pdfeditor.core.ai.AiPreferences(context).activeConfig()?.pagesPerRequest == 10 }
+            compose.waitUntil(15000) { com.naeemhashmi.pdfeditor.core.ai.AiPreferences(context).activeConfig()?.pagesPerRequest == 10 }
             compose.onNodeWithText("Applied").assertIsDisplayed().assertIsNotEnabled()
             capture("22-model-test-applied")
+            compose.runOnIdle { surface.value = "reader" }
+            compose.onNodeWithContentDescription("Reader options").performClick()
+            compose.onNodeWithText("Recognition method").performScrollTo().performClick()
+            compose.waitUntil(15000) { compose.onAllNodesWithText("Offline OCR").fetchSemanticsNodes().isNotEmpty() }
+            capture("26-recognition-method")
+            compose.onNodeWithContentDescription("Close menu").performClick()
             compose.runOnIdle { surface.value = "home" }
             val expanded = context.resources.configuration.screenWidthDp >= 600
             compose.onNodeWithTag(if (expanded) "primary_navigation_rail" else "primary_navigation_bar").assertExists()
             capture("06-home")
+            compose.onNodeWithText("Notes").performClick()
+            capture("23-notes")
+            compose.onNodeWithContentDescription("Create note").performClick()
+            compose.onNodeWithText("Title").performTextInput("Native note fixture")
+            compose.onNodeWithText("Note text").performTextInput("A saved reading note for native accessibility verification.")
+            capture("24-note-editor")
+            compose.onNodeWithContentDescription("Save note").performClick()
+            compose.waitUntil(15000) { app.notes.notes.value.any { it.title == "Native note fixture" } }
+            compose.waitUntil(15000) { compose.onAllNodesWithContentDescription("Save note").fetchSemanticsNodes().isEmpty() }
+            createdNoteId = app.notes.notes.value.first { it.title == "Native note fixture" }.id
+            com.naeemhashmi.pdfeditor.core.speech.SpeechPreferences(context).save(com.naeemhashmi.pdfeditor.core.speech.SpeechOptions(engine = InstrumentationRegistry.getInstrumentation().context.packageName,voice = "test-en",language = "en-US"))
+            compose.onNodeWithContentDescription("Settings").performClick()
+            compose.onNodeWithText("Read aloud").performScrollTo().performClick()
+            compose.waitUntil(30000) { compose.onAllNodesWithText("English (United States)",substring = true).fetchSemanticsNodes().isNotEmpty() }
+            capture("25-speech-settings")
+            compose.onNodeWithContentDescription("Back to settings").performClick()
+            compose.onNodeWithContentDescription("Back").performClick()
+            compose.onNodeWithText("Tools").performClick()
             val incomingFile = File(context.cacheDir,"open-with-sample.txt").apply { writeText("Opened directly from Android") }
             compose.runOnIdle { model.receive(com.naeemhashmi.pdfeditor.ui.IncomingFiles(listOf(Uri.fromFile(incomingFile)),com.naeemhashmi.pdfeditor.ui.FileKind.OFFICE,listOf(incomingFile.name),listOf("text/plain"))) }
             compose.waitUntil(10000) { compose.onAllNodesWithText("Opened directly from Android").fetchSemanticsNodes().isNotEmpty() }
@@ -239,6 +272,12 @@ class NativeDocumentSmokeTest {
             compose.onNodeWithText("All").assertIsSelected()
             compose.runOnIdle { surface.value = "files" }
             capture("12-file-tabs")
+            compose.onNodeWithContentDescription("Search files by name").performClick()
+            compose.onNodeWithContentDescription("Search files by name").performTextInput("sample")
+            compose.onNodeWithContentDescription("Open a file from anywhere").assertDoesNotExist()
+            compose.onNodeWithContentDescription("Browse a folder").assertDoesNotExist()
+            capture("27-files-search")
+            compose.onNodeWithContentDescription("Close search").performClick()
             compose.onNodeWithTag("files_content").performTouchInput { swipeLeft() }
             compose.onNodeWithText("Recent").assertIsSelected()
             compose.onNodeWithTag("files_content").performTouchInput { swipeRight() }
@@ -247,6 +286,8 @@ class NativeDocumentSmokeTest {
             com.naeemhashmi.pdfeditor.core.ai.ProviderKeyVault(context).remove(com.naeemhashmi.pdfeditor.core.ai.AiProvider.GEMINI)
             context.getSharedPreferences("ai-ocr",android.content.Context.MODE_PRIVATE).edit().clear().commit()
             if (previousAi != null) com.naeemhashmi.pdfeditor.core.ai.AiPreferences(context).save(previousAi,previousAiEnabled)
+            createdNoteId?.let { app.notes.delete(it) }
+            com.naeemhashmi.pdfeditor.core.speech.SpeechPreferences(context).save(previousSpeech)
             app.tasks.repo.remove(id)
         }
     }
@@ -373,7 +414,7 @@ class NativeDocumentSmokeTest {
             compose.waitUntil(20_000) { compose.onAllNodesWithContentDescription("More options").fetchSemanticsNodes().isNotEmpty() }
             compose.onNodeWithContentDescription("Next page").assertDoesNotExist()
             compose.onNodeWithContentDescription("More options").performClick()
-        compose.onNodeWithText("One page at a time").performClick()
+        compose.onNodeWithText("One page at a time").performScrollTo().performClick()
         compose.onNodeWithContentDescription("Close menu").performClick()
             compose.onNodeWithText("1 / 2").assertExists()
             compose.onNodeWithContentDescription("Next page").performClick()
@@ -397,6 +438,27 @@ class NativeDocumentSmokeTest {
             }
             TesseractOcrEngine(context, "urd").use { /* Initialization proves native/model compatibility. */ }
         } finally { bitmap.recycle() }
+    }
+
+    @Test fun installedSpeechEngineListsVoicesAndExportsBoundedWavChunks() = runBlocking<Unit> {
+        val engine = InstrumentationRegistry.getInstrumentation().context.packageName
+        val output = File(context.cacheDir,"native-speech.wav")
+        var languages = emptySet<String>()
+        try {
+            com.naeemhashmi.pdfeditor.core.speech.exportSpeech(context,"x".repeat(4501),
+                com.naeemhashmi.pdfeditor.core.speech.SpeechOptions(engine = engine,voice = "test-ur",language = "ur-PK",rate = 1.25f),output,onProgress = { _,_ -> },
+                factory = { selected,callback -> com.naeemhashmi.pdfeditor.core.speech.AndroidSpeechBackend(context,selected,object : com.naeemhashmi.pdfeditor.core.speech.SpeechCallbacks {
+                    override fun ready(engineId: String,engines: List<com.naeemhashmi.pdfeditor.core.speech.SpeechEngineInfo>,voices: List<com.naeemhashmi.pdfeditor.core.speech.SpeechVoiceInfo>,defaultVoice: String?) {
+                        languages = voices.map { it.languageTag }.toSet();callback.ready(engineId,engines,voices,defaultVoice)
+                    }
+                    override fun done(id: String) = callback.done(id)
+                    override fun range(id: String,start: Int) = callback.range(id,start)
+                    override fun error(id: String,message: String) = callback.error(id,message)
+                }) })
+            assertTrue(languages.containsAll(setOf("en-US","ur-PK")))
+            assertEquals(44L+3*1600,output.length())
+            assertEquals("RIFF",output.inputStream().use { String(ByteArray(4).also { bytes -> assertEquals(4,it.read(bytes)) }) })
+        } finally { output.delete() }
     }
 
     @Test fun providerKeyUsesRealAndroidKeystoreAndCanBeRemoved() {

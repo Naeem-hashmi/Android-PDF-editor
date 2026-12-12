@@ -106,6 +106,7 @@ fun SinglePdfTool(
     host: ToolHost,
     actionLabel: String,
     actionEnabled: Boolean = true,
+    headerActions: @Composable androidx.compose.foundation.layout.RowScope.() -> Unit = {},
     onAction: () -> Unit,
     options: @Composable ColumnScope.() -> Unit,
 ) {
@@ -113,6 +114,7 @@ fun SinglePdfTool(
     val pdf = vm.pdf
     ToolScaffold(
         title = tool.title, help = tool.help,
+        actions = headerActions,
         onBack = host.onBack,
         message = vm.message,
         onMessageShown = { vm.message = null },

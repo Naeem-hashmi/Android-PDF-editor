@@ -1,5 +1,7 @@
 package com.naeemhashmi.pdfeditor.ui.settings
 
+import androidx.compose.material.icons.outlined.RadioButtonChecked
+import androidx.compose.material.icons.outlined.RadioButtonUnchecked
 import androidx.compose.material.icons.outlined.Save
 import androidx.compose.material.icons.outlined.DeleteOutline
 import androidx.compose.foundation.layout.*
@@ -22,14 +24,13 @@ import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 
 @Composable
-internal fun AiOcrSettings(client: AiOcrClient = AiOcrClient(), suppliedVault: ProviderKeyVault? = null) {
+internal fun AiOcrSettings(client: AiOcrClient = AiOcrClient(), suppliedVault: ProviderKeyVault? = null, onChildBackChanged: ((() -> Boolean)?) -> Unit = {}) {
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
     val preferences = remember { AiPreferences(context) }
     val vault = suppliedVault ?: remember { ProviderKeyVault(context) }
     val verification = remember { OcrModelVerification(context) }
     var verifiedModels by remember { mutableStateOf<Set<String>>(emptySet()) }
-    var showCandidates by remember { mutableStateOf(false) }
     var testedAt by remember { mutableStateOf<Long?>(null) }
     var configureKey by remember { mutableStateOf(false) }
     var advanced by remember { mutableStateOf(false) }
@@ -41,15 +42,19 @@ internal fun AiOcrSettings(client: AiOcrClient = AiOcrClient(), suppliedVault: P
     var savedKey by remember { mutableStateOf(false) }
     var enabled by remember { mutableStateOf(preferences.enabled()) }
     var batch by remember { mutableIntStateOf(previous?.pagesPerRequest ?: 1) }
+    var recoverBatches by remember { mutableStateOf(previous?.recoverFailedBatches ?: true) }
     var edge by remember { mutableIntStateOf(previous?.imageEdge ?: 2400) }
     var models by remember { mutableStateOf<List<AiModel>>(emptyList()) }
     var usage by remember { mutableStateOf<AiKeyUsage?>(null) }
     var updated by remember { mutableStateOf<String?>(null) }
     var busy by remember { mutableStateOf(false) }
     var status by remember { mutableStateOf<String?>(null) }
-    var providerMenu by remember { mutableStateOf(false) }
-    var modelMenu by remember { mutableStateOf(false) }
     var query by remember { mutableStateOf("") }
+    var discovery by remember { mutableStateOf(false) }
+    DisposableEffect(discovery) {
+        onChildBackChanged(if (discovery) ({ discovery = false; true }) else null)
+        onDispose { onChildBackChanged(null) }
+    }
     val links = LocalUriHandler.current
     fun openLink(address: String) {
         try { links.openUri(address) } catch (_: Exception) { status = "Couldn't open a browser. Address: $address" }
@@ -70,16 +75,34 @@ internal fun AiOcrSettings(client: AiOcrClient = AiOcrClient(), suppliedVault: P
         catch (cancelled: CancellationException) { throw cancelled }
         catch (_: Exception) { status = "The stored key cannot be decrypted. Remove it and save a new key." }
     }
-    LaunchedEffect(provider,model,savedKey) {
+    LaunchedEffect(provider,model,savedKey,batch) {
         testedAt = null
         val chosen = model
         if (savedKey && chosen != null) try {
-            testedAt = withContext(Dispatchers.IO) { vault.read(provider)?.let { verification.testedAt(provider,chosen,it) } }
+            testedAt = withContext(Dispatchers.IO) { vault.read(provider)?.let { verification.testedAt(provider,chosen,it,batch) } }
         } catch (cancelled: CancellationException) { throw cancelled }
         catch (_: Exception) { status = "Couldn't read the saved key. Manage the API key and save it again." }
     }
+    fun configuration(): AiOcrConfig = AiOcrConfig(provider,checkNotNull(model),batch,edge,models.find { it.id == model }?.outputTokenLimit ?: previous?.takeIf { it.model == model && it.provider == provider }?.maxOutputTokens,recoverBatches)
+    fun chooseModel(value: String?) {
+        if (model != value) { preferences.disable(); applied = null; model = value; testedAt = null; enabled = false }
+    }
     val visibleModels = models
     Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+        if (discovery) {
+            Text("Available OCR candidates",style = MaterialTheme.typography.titleMedium,modifier = Modifier.semantics { heading() })
+            Text("Provider-reported models. Test image recognition before applying.",style = MaterialTheme.typography.bodySmall)
+            OutlinedTextField(query,{ query = it },label = { Text("Search models") },singleLine = true,enabled = !busy,modifier = Modifier.fillMaxWidth())
+            val candidates = models.filter { it.id.contains(query,true) || it.label.contains(query,true) }
+            if (candidates.isEmpty()) Text("No matching models")
+            LazyColumn(Modifier.fillMaxWidth().heightIn(max = minOf(420,candidates.size.coerceAtLeast(1)*88).dp)) { items(candidates,key = { it.id }) { item ->
+                ListItem(headlineContent = { Text(item.label) },supportingContent = { Text(item.id,style = MaterialTheme.typography.bodySmall) },
+                    leadingContent = { Icon(if (model == item.id) androidx.compose.material.icons.Icons.Outlined.RadioButtonChecked else androidx.compose.material.icons.Icons.Outlined.RadioButtonUnchecked,null) },
+                    modifier = Modifier.fillMaxWidth().semantics { role = Role.RadioButton; selected = model == item.id }.then(Modifier.toggleable(model == item.id,enabled = !busy,role = Role.RadioButton) { chooseModel(item.id) }))
+            }
+            }
+            Button(onClick = { discovery = false },enabled = !busy,modifier = Modifier.fillMaxWidth()) { Text("Continue to model test") }
+        } else {
         Text(applied?.let { "Default: ${it.provider.label} · ${it.model}" } ?: "Default: Offline OCR",style = MaterialTheme.typography.bodyMedium)
         if (busy) LinearProgressIndicator(Modifier.fillMaxWidth())
         status?.let { Text(it, Modifier.semantics { liveRegion = LiveRegionMode.Polite }) }
@@ -120,60 +143,58 @@ internal fun AiOcrSettings(client: AiOcrClient = AiOcrClient(), suppliedVault: P
                 models = list
                 verifiedModels = withContext(Dispatchers.IO) {
                     val key = vault.read(provider) ?: error("Save a key first")
-                    list.filter { verification.testedAt(provider,it.id,key) != null }.map { it.id }.toSet()
+                    list.filter { verification.testedAt(provider,it.id,key,batch) != null }.map { it.id }.toSet()
                 }
-                showCandidates = false
-                if (model !in list.map { it.id }) model = null
+                if (model !in list.map { it.id }) chooseModel(null)
                 status = if (list.isEmpty()) "The provider returned no compatible models for this key." else "${list.size} candidates received. A successful image OCR test is required before saving a new model."
-                modelMenu = list.isNotEmpty()
+                discovery = list.isNotEmpty()
             }
         }) { Text("Refresh models") }
-        if (models.isNotEmpty()) {
-            Row(Modifier.fillMaxWidth().toggleable(showCandidates,role = androidx.compose.ui.semantics.Role.Switch) { showCandidates = it },verticalAlignment = androidx.compose.ui.Alignment.CenterVertically) {
-                Text("Find a model to test",Modifier.weight(1f),style = MaterialTheme.typography.bodyMedium)
-                Switch(showCandidates,null)
-            }
-            if (showCandidates) OutlinedTextField(query,{ query = it },label = { Text("Search models") },singleLine = true,modifier = Modifier.fillMaxWidth())
+        if (models.isNotEmpty()) com.naeemhashmi.pdfeditor.ui.components.SettingActionRow("Browse available models","Search provider-reported OCR candidates",enabled = !busy) { discovery = true }
+        val choices = (listOfNotNull(model) + models.filter { it.id in verifiedModels }.map { it.id }).distinct()
+        com.naeemhashmi.pdfeditor.ui.components.SettingSelect<String?>("OCR model",model,listOf(null) + choices,::chooseModel,enabled = choices.isNotEmpty() && !busy) { id -> id?.let { value -> visibleModels.find { it.id == value }?.label ?: value } ?: "Not selected" }
+        com.naeemhashmi.pdfeditor.ui.components.SettingActionRow("Advanced settings","Batch size, image quality and usage",expanded = advanced) { advanced = !advanced }
+        if (advanced) {
+        com.naeemhashmi.pdfeditor.ui.components.SettingSelect("Pages per request",batch,listOf(1,5,10,20),{ batch = it; testedAt = null },enabled = !busy) { "$it pages" }
+        com.naeemhashmi.pdfeditor.ui.tools.LabeledSwitch("Recover failed batches",recoverBatches,{ recoverBatches = it },"Retry that group one page at a time, then return to batches. Extra requests may be charged.",enabled = !busy)
+        Text("Resume skips saved pages. Authentication, quota and connection errors pause without individual retries.", style = MaterialTheme.typography.bodySmall)
+        com.naeemhashmi.pdfeditor.ui.components.SettingSelect("Maximum image resolution",edge,listOf(1600,2400,3200),{ edge = it; testedAt = null },enabled = !busy) { "$it px" }
         }
-        val choices = visibleModels.filter { (showCandidates || it.id in verifiedModels) && (it.id.contains(query,true) || it.label.contains(query,true)) }.map { it.id }
-        com.naeemhashmi.pdfeditor.ui.components.SettingSelect<String?>("OCR model",model,listOf(null) + choices,{ if (model != it) { preferences.disable(); applied = null; model = it; testedAt = null; enabled = false } },enabled = choices.isNotEmpty() && !busy) { id -> id?.let { value -> visibleModels.find { it.id == value }?.label ?: value } ?: "Not selected" }
         Text(testedAt?.let { "OCR test passed · ${java.text.DateFormat.getDateTimeInstance().format(java.util.Date(it))}" } ?: "Not verified for image OCR",style = MaterialTheme.typography.bodySmall)
-        Text("Tests one sample image. Provider charges may apply.",style = MaterialTheme.typography.bodySmall)
+        Text("Tests $batch sample page${if (batch == 1) "" else "s"}. Provider charges may apply.",style = MaterialTheme.typography.bodySmall)
         TextButton(enabled = model != null && savedKey && !busy && keyInput.isBlank(),onClick = {
             val chosen = model ?: return@TextButton
-            action("Testing image OCR…") {
+            val testedConfig = configuration()
+            val testedProvider = provider
+            action("Testing ${testedConfig.pagesPerRequest}-page image OCR…") {
                 testedAt = null
                 verifiedModels = verifiedModels - chosen
                 withContext(Dispatchers.IO) {
-                    val key = vault.read(provider) ?: error("Save an API key first.")
-                    verification.invalidate(provider,chosen,key)
-                    client.testOcr(AiOcrConfig(provider,chosen),key)
-                    verification.record(provider,chosen,key)
+                    val key = vault.read(testedProvider) ?: error("Save an API key first.")
+                    verification.invalidate(testedProvider,chosen,key,testedConfig.pagesPerRequest)
+                    client.testOcr(testedConfig,key,testedConfig.pagesPerRequest)
+                    verification.record(testedProvider,chosen,key,testedConfig.pagesPerRequest)
                     verifiedModels = verifiedModels + chosen
-                    testedAt = verification.testedAt(provider,chosen,key)
+                    testedAt = if (provider == testedProvider && model == chosen && batch == testedConfig.pagesPerRequest && edge == testedConfig.imageEdge) verification.testedAt(testedProvider,chosen,key,testedConfig.pagesPerRequest) else null
                 }
-                status = "OCR test passed. Enable this model below to use it."
+                status = "OCR test passed for ${testedConfig.pagesPerRequest} pages. Apply this model to use it."
             }
         }) { Text("Test OCR") }
-        com.naeemhashmi.pdfeditor.ui.components.SettingActionRow("Advanced settings","Batch size, image quality and usage",expanded = advanced) { advanced = !advanced }
-        if (advanced) {
-        com.naeemhashmi.pdfeditor.ui.components.SettingSelect("Pages per request",batch,listOf(1,5,10,20),{ batch = it; if (applied?.model == model && applied?.provider == provider) { preferences.save(AiOcrConfig(provider,checkNotNull(model),batch,edge),true); applied = preferences.activeConfig() } }) { "$it pages" }
-        Text("Batches stay grouped. Resume skips saved pages; interrupted requests may be charged again.", style = MaterialTheme.typography.bodySmall)
-        com.naeemhashmi.pdfeditor.ui.components.SettingSelect("Maximum image resolution",edge,listOf(1600,2400,3200),{ edge = it; if (applied?.model == model && applied?.provider == provider) { preferences.save(AiOcrConfig(provider,checkNotNull(model),batch,edge),true); applied = preferences.activeConfig() } }) { "$it px" }
-        }
         HorizontalDivider()
         Text("AI OCR sends document page images to your provider. Charges may apply.",style = MaterialTheme.typography.bodySmall)
         Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
-            Text("Use AI for PDF text extraction", Modifier.weight(1f))
-            Switch(enabled && applied?.model == model && applied?.provider == provider, { next ->
+            Text("Apply for new tasks", Modifier.weight(1f))
+            Button(onClick = {
+                val next = true
+                val selectedConfig = configuration()
                 action("Applying OCR method…") {
                     withContext(Dispatchers.IO) {
-                        if (next) preferences.save(AiOcrConfig(provider,checkNotNull(model),batch,edge),true) else preferences.disable()
+                        if (next) preferences.save(selectedConfig,true) else preferences.disable()
                     }
                     enabled = next; previous = preferences.savedConfig(); applied = preferences.activeConfig()
                     status = if (next) "AI OCR enabled" else "Offline OCR enabled"
                 }
-            }, enabled = !busy && (enabled || savedKey && model != null && testedAt != null), modifier = Modifier.semantics { contentDescription = "Use AI OCR for new text extraction tasks" })
+            }, enabled = !busy && savedKey && model != null && testedAt != null, modifier = Modifier.semantics { contentDescription = "Apply tested OCR model" }) { Text("Apply model") }
         }
 
         if (advanced) {
@@ -194,5 +215,6 @@ internal fun AiOcrSettings(client: AiOcrClient = AiOcrClient(), suppliedVault: P
         } else Text("Remaining quota is not exposed through this provider's ordinary API key. Use its dashboard; no balance is estimated.")
         TextButton(onClick = { openLink(provider.usageUrl) }) { Text("View ${provider.label} usage dashboard") }
         }
+    }
     }
 }

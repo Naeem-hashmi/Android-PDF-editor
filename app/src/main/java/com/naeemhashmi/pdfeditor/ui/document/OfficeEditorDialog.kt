@@ -17,6 +17,7 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.outlined.Visibility
 import androidx.compose.material.icons.outlined.Close
 import androidx.compose.material.icons.outlined.SaveAlt
 import androidx.compose.material.icons.outlined.Save
@@ -81,6 +82,27 @@ internal fun OfficeEditorDialog(
     var message by remember { mutableStateOf<String?>(null) }
     var saving by remember { mutableStateOf(false) }
     var discard by remember { mutableStateOf(false) }
+    var previewCopy by remember { mutableStateOf<File?>(null) }
+    DisposableEffect(previewCopy) { val current = previewCopy; onDispose { current?.delete() } }
+    previewCopy?.let { copy -> OfficePrintPreview(DocumentFile(android.net.Uri.fromFile(copy),file.name,file.mime),format,selectedSlide ?: 0) { previewCopy = null } }
+    fun preview() {
+        val current = session ?: return
+        val snapshot = changes.toMap()
+        saving = true
+        scope.launch {
+            var generated: File? = null
+            try {
+                previewCopy = withContext(Dispatchers.IO) {
+                    val output = File.createTempFile("office-preview-",".${format.extensions.first()}",context.cacheDir)
+                    generated = output
+                    val job = currentCoroutineContext()
+                    try { current.saveCopy(snapshot,output) { job.ensureActive() };output } catch (failure: Exception) { output.delete();throw failure }
+                }
+            } catch (cancelled: CancellationException) { throw cancelled }
+            catch (_: Exception) { message = "Couldn't preview these edits. Your changes are still here." }
+            finally { if (previewCopy != generated) generated?.delete();saving = false }
+        }
+    }
     var unitEditId by remember { mutableStateOf<String?>(null) }
     var unitDraft by remember { mutableStateOf("") }
     val close = { if (!saving) { if (changes.isEmpty()) onClose() else discard = true } }
@@ -204,6 +226,7 @@ internal fun OfficeEditorDialog(
                 Row(Modifier.fillMaxWidth(), verticalAlignment = androidx.compose.ui.Alignment.CenterVertically) {
                     IconButton(onClick = close, enabled = !saving) { Icon(Icons.Outlined.Close, "Close Office editor") }
                     Text(file.name, Modifier.weight(1f), style = MaterialTheme.typography.titleMedium, maxLines = 1, overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis)
+                    IconButton(onClick = ::preview,enabled = loadedSession != null && !saving) { Icon(Icons.Outlined.Visibility,"Preview edits") }
                     EditorModePicker(editorMode)
                     IconButton(onClick = ::saveCurrent, enabled = canSaveCurrent && loadedSession != null && !saving && changes.isNotEmpty()) { Icon(Icons.Outlined.Save,"Save document") }
                     IconButton(onClick = { save.launch(file.name) }, enabled = loadedSession != null && !saving && changes.isNotEmpty()) {

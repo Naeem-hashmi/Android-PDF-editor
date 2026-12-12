@@ -49,6 +49,7 @@ import com.naeemhashmi.pdfeditor.ui.components.rememberAnnouncer
 import com.naeemhashmi.pdfeditor.ui.reader.ReaderPageNavigation
 import androidx.compose.material.icons.outlined.DocumentScanner
 import androidx.compose.material.icons.outlined.Build
+import androidx.compose.material.icons.outlined.Edit
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.outlined.MoreVert
 import com.naeemhashmi.pdfeditor.ui.common.AddPagesAction
@@ -258,6 +259,7 @@ fun ViewerScreen(
         onMessageShown = { vm.message = null },
         actions = {
             if (renderer != null) {
+                IconButton(onClick = { vm.workingFile?.let { onUseTool(Tool.ORGANIZE,it) } }) { Icon(Icons.Outlined.Edit,"Edit file") }
                 IconButton(onClick = { vm.workingFile?.let { onReadText(it,vm.name) } }) { Icon(Icons.Outlined.DocumentScanner,"Recognize text (OCR)") }
                 IconButton(onClick = { tools = true }) { Icon(Icons.Outlined.Build,"Use a tool…") }
                 IconButton(

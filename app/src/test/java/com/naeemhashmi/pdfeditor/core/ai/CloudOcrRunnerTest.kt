@@ -40,8 +40,8 @@ class CloudOcrRunnerTest {
         var resumedCalls = 0
         val resumed = CloudOcrRunner(context,AiOcrClient { _,_,_,body ->
             resumedCalls++
-            assertTrue(body!!.contains("Page 2"))
-            response(2)
+            assertTrue(body!!.contains("Page 1"))
+            response(1)
         }) { "replacement-key" }
         assertEquals(2,resumed.extract(input,output,config,OcrMode.ALWAYS) { _,_,_ -> }.pages.size)
         assertEquals(1,resumedCalls)

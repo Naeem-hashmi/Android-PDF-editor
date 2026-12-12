@@ -35,18 +35,16 @@ class AiOcrSettingsTest {
         assertEquals(0,calls)
         compose.waitUntil(5000) { compose.onAllNodesWithText("Refresh models").fetchSemanticsNodes().any { !it.config.contains(androidx.compose.ui.semantics.SemanticsProperties.Disabled) } }
         compose.onNodeWithText("Refresh models").performClick()
-        compose.waitUntil(5000) { compose.onAllNodesWithText("Find a model to test").fetchSemanticsNodes().isNotEmpty() }
-        compose.onNodeWithText("Find a model to test").performClick()
-        compose.onNodeWithText("Not selected").performClick()
         compose.waitUntil(5000) { compose.onAllNodesWithText("Real returned model",substring=true).fetchSemanticsNodes().isNotEmpty() }
         assertEquals(1,calls)
         compose.onNodeWithText("Real returned model",substring=true).assertExists()
         compose.onNodeWithText("Real returned model",substring=true).performClick()
-        compose.onNodeWithContentDescription("Use AI OCR for new text extraction tasks").performScrollTo().assertIsNotEnabled()
+        compose.onNodeWithText("Continue to model test").performScrollTo().performClick()
+        compose.onNodeWithContentDescription("Apply tested OCR model").performScrollTo().assertIsNotEnabled()
         compose.onNodeWithText("Test OCR").performScrollTo().performClick()
-        compose.waitUntil(10000) { compose.onAllNodesWithText("OCR test passed.",substring=true).fetchSemanticsNodes().isNotEmpty() }
+        compose.waitUntil(10000) { compose.onAllNodesWithText("OCR test passed",substring=true).fetchSemanticsNodes().isNotEmpty() }
         assertEquals(2,calls)
-        compose.onNodeWithContentDescription("Use AI OCR for new text extraction tasks").performScrollTo().assertIsEnabled().performClick()
+        compose.onNodeWithContentDescription("Apply tested OCR model").performScrollTo().assertIsEnabled().performClick()
         compose.waitUntil(5000) { AiPreferences(compose.activity).activeConfig()?.model == "models/returned-model" }
         vault.remove(AiProvider.GEMINI)
         AiPreferences(compose.activity).disable()
@@ -61,8 +59,54 @@ class AiOcrSettingsTest {
         compose.onNodeWithText("Gemini").performClick()
         compose.onNodeWithText("OpenAI").performClick()
         compose.waitUntil(5000) { preferences.activeConfig() == null }
-        compose.onNodeWithContentDescription("Use AI OCR for new text extraction tasks").performScrollTo().assertIsOff()
+        compose.onNodeWithContentDescription("Apply tested OCR model").performScrollTo().assertIsNotEnabled()
         vault.remove(AiProvider.GEMINI);preferences.disable()
+    }
+
+    @Test fun inFlightTestCannotChangeItsModelOrBatchIdentity() {
+        val key = KeyGenerator.getInstance("AES").apply { init(256) }.generateKey()
+        val vault = ProviderKeyVault(compose.activity) { key }
+        vault.save(AiProvider.GEMINI,"test-key")
+        val gate = kotlinx.coroutines.CompletableDeferred<String>()
+        val started = java.util.concurrent.atomic.AtomicBoolean(false)
+        val client = AiOcrClient { _,_,_,body ->
+            if (body == null) """{"models":[{"name":"models/a","displayName":"Model A","supportedGenerationMethods":["generateContent"]}]}"""
+            else { started.set(true);gate.await() }
+        }
+        compose.setContent { Column(Modifier.verticalScroll(rememberScrollState())) { AiOcrSettings(client,vault) } }
+        compose.waitUntil(5000) { compose.onAllNodesWithText("Refresh models").fetchSemanticsNodes().any { !it.config.contains(androidx.compose.ui.semantics.SemanticsProperties.Disabled) } }
+        compose.onNodeWithText("Refresh models").performClick()
+        compose.waitUntil(5000) { compose.onAllNodesWithText("Model A").fetchSemanticsNodes().isNotEmpty() }
+        compose.onNodeWithText("Model A").performClick()
+        compose.onNodeWithText("Continue to model test").performScrollTo().performClick()
+        compose.onNodeWithText("Advanced settings").performScrollTo().performClick()
+        compose.onNodeWithText("Test OCR").performScrollTo().performClick()
+        compose.waitUntil(5000) { started.get() }
+        compose.onNodeWithText("Pages per request").performScrollTo().assertIsNotEnabled()
+        compose.onNodeWithText("Browse available models").performScrollTo().assertIsNotEnabled()
+        compose.onNodeWithContentDescription("Apply tested OCR model").performScrollTo().assertIsNotEnabled()
+        gate.complete("""{"candidates":[{"finishReason":"STOP","content":{"parts":[{"text":"{\"pages\":[{\"number\":1,\"text\":\"PAGEWELL 123\"}]}"}]}}]}""")
+        compose.waitUntil(10000) { compose.onAllNodesWithText("OCR test passed",substring=true).fetchSemanticsNodes().isNotEmpty() }
+        compose.onNodeWithContentDescription("Apply tested OCR model").performScrollTo().performClick()
+        compose.waitUntil(5000) { AiPreferences(compose.activity).activeConfig() != null }
+        assertEquals(1,AiPreferences(compose.activity).activeConfig()!!.pagesPerRequest)
+        vault.remove(AiProvider.GEMINI);AiPreferences(compose.activity).disable()
+    }
+
+    @Test fun refreshDisablesASelectedModelThatIsNoLongerReturned() {
+        val key = KeyGenerator.getInstance("AES").apply { init(256) }.generateKey()
+        val vault = ProviderKeyVault(compose.activity) { key }
+        vault.save(AiProvider.GEMINI,"test-key")
+        val prefs = AiPreferences(compose.activity)
+        prefs.save(AiOcrConfig(AiProvider.GEMINI,"models/old"),true)
+        val client = AiOcrClient { _,_,_,_ -> """{"models":[{"name":"models/current","displayName":"Current candidate","supportedGenerationMethods":["generateContent"]}]}""" }
+        try {
+            compose.setContent { Column(Modifier.verticalScroll(rememberScrollState())) { AiOcrSettings(client,vault) } }
+            compose.waitUntil(5000) { compose.onAllNodesWithText("Refresh models").fetchSemanticsNodes().any { !it.config.contains(androidx.compose.ui.semantics.SemanticsProperties.Disabled) } }
+            compose.onNodeWithText("Refresh models").performClick()
+            compose.waitUntil(5000) { compose.onAllNodesWithText("Current candidate").fetchSemanticsNodes().isNotEmpty() }
+            assertNull(prefs.activeConfig())
+        } finally { vault.remove(AiProvider.GEMINI);prefs.disable() }
     }
 
 }

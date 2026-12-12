@@ -54,7 +54,8 @@ class ContinuousBatchTest {
         }) { "test-key" }
         val document = resumed.extract(input,dir,config,OcrMode.ALWAYS) { _,_,_ -> }
         assertEquals(listOf(10,5),resumedCalls.map { it.size })
-        assertEquals((11..25).toList(),resumedCalls.flatten())
+        assertEquals((1..10).toList() + (1..5).toList(),resumedCalls.flatten())
+        assertEquals((0..24).toList(),document.pages.map { it.index })
         assertEquals(25,document.pages.size)
     }
     @Test fun invalidBatchPausesWithoutSilentlySendingIndividualPages() = runBlocking {
@@ -69,6 +70,67 @@ class ContinuousBatchTest {
         assertEquals(0,ReaderStore(dir).readyPages())
         assertEquals(10,java.io.File(dir,"ai-status").listFiles()!!.count { it.extension=="json" })
     }
+    @Test fun failedGroupRecoversIndividuallyThenReturnsToConfiguredBatches() = runBlocking {
+        val input = TestPdfs.textPdf(folder.newFile("recover.pdf"),25)
+        val dir = folder.newFolder();val calls = mutableListOf<Int>()
+        val runner = CloudOcrRunner(context,AiOcrClient { _,_,_,body ->
+            val ids = requested(body!!);calls += ids.size
+            if (calls.size == 1) response(listOf(1)) else response(ids)
+        }) { "test-key" }
+        val document = runner.extract(input,dir,config.copy(recoverFailedBatches = true),OcrMode.ALWAYS) { _,_,_ -> }
+        assertEquals(listOf(10) + List(10) { 1 } + listOf(10,5),calls)
+        assertEquals((0..24).toList(),document.pages.map { it.index })
+        assertFalse(java.io.File(dir,"ai-recovery-pages.json").exists())
+        assertTrue(java.io.File(dir,"ai-status").listFiles().orEmpty().isEmpty())
+    }
+    @Test fun repeatedBatchFailuresOnlyRecoverTheirGroupBeforeTryingTheNextBatch() = runBlocking {
+        val input = TestPdfs.textPdf(folder.newFile("repeat.pdf"),25)
+        val dir = folder.newFolder();val calls = mutableListOf<Int>()
+        val runner = CloudOcrRunner(context,AiOcrClient { _,_,_,body ->
+            val ids = requested(body!!);calls += ids.size
+            if (ids.size > 1) throw AiResponseException("MAX_TOKENS") else response(ids)
+        }) { "test-key" }
+        runner.extract(input,dir,config.copy(recoverFailedBatches = true),OcrMode.ALWAYS) { _,_,_ -> }
+        assertEquals(listOf(10) + List(10) { 1 } + listOf(10) + List(10) { 1 } + listOf(5) + List(5) { 1 },calls)
+        assertEquals(25,ReaderStore(dir).readyPages())
+    }
+    @Test fun pauseDuringRecoveryResumesOnlyUnfinishedRecoveryPagesThenBatches() = runBlocking {
+        val input = TestPdfs.textPdf(folder.newFile("paused-recovery.pdf"),25)
+        val dir = folder.newFolder();var singleCalls = 0
+        val first = CloudOcrRunner(context,AiOcrClient { _,_,_,body ->
+            val ids = requested(body!!)
+            if (ids.size > 1) throw AiResponseException("Invalid batch")
+            if (++singleCalls == 4) throw kotlinx.coroutines.CancellationException("Paused")
+            response(ids)
+        }) { "test-key" }
+        try { first.extract(input,dir,config.copy(recoverFailedBatches = true),OcrMode.ALWAYS) { _,_,_ -> };fail("Expected pause") }
+        catch (_: kotlinx.coroutines.CancellationException) { }
+        assertEquals(3,ReaderStore(dir).readyPages())
+        ReaderStore(dir).saveEdit(0,"User correction")
+        val calls = mutableListOf<Int>()
+        val resumed = CloudOcrRunner(context,AiOcrClient { _,_,_,body ->
+            val ids = requested(body!!);calls += ids.size;response(ids)
+        }) { "test-key" }
+        val document = resumed.extract(input,dir,config.copy(recoverFailedBatches = true),OcrMode.ALWAYS) { _,_,_ -> }
+        assertEquals(List(7) { 1 } + listOf(10,5),calls)
+        assertEquals("User correction",document.pages.first().blocks.single().text)
+        assertEquals((0..24).toList(),document.pages.map { it.index })
+    }
+    @Test fun credentialsAndInvalidRetrySelectionsDoNotFanOutOrSilentlyUploadOtherPages() = runBlocking {
+        val input = TestPdfs.textPdf(folder.newFile("invalid-retry.pdf"),25)
+        val dir = folder.newFolder();var calls = 0
+        val runner = CloudOcrRunner(context,AiOcrClient { _,_,_,_ -> calls++;throw AiApiException(401) }) { "test-key" }
+        java.io.File(dir,"ai-retry-pages.json").writeText("[99]")
+        try { runner.extract(input,dir,config.copy(recoverFailedBatches = true),OcrMode.ALWAYS) { _,_,_ -> };fail("Invalid retry must stop") }
+        catch (failure: AiResponseException) { assertTrue(failure.message!!.contains("Resume unfinished pages")) }
+        assertEquals(0,calls)
+        java.io.File(dir,"ai-retry-pages.json").delete()
+        try { runner.extract(input,dir,config.copy(recoverFailedBatches = true),OcrMode.ALWAYS) { _,_,_ -> };fail("Credentials must stop") }
+        catch (failure: AiApiException) { assertEquals(401,failure.status) }
+        assertEquals(1,calls)
+        assertFalse(java.io.File(dir,"ai-recovery-pages.json").exists())
+    }
+
 }
 @Implements(PdfRenderer::class)
 class BatchPdfRenderer {

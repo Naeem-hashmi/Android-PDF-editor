@@ -48,9 +48,9 @@ class AiOcrClientTest {
         val client = AiOcrClient { _, path, _, body ->
             assertEquals("/models/vision:generateContent",path)
             val parts = JSONObject(body!!).getJSONArray("contents").getJSONObject(0).getJSONArray("parts")
-            assertEquals("Page 3",parts.getJSONObject(1).getString("text"))
+            assertEquals("Page 1",parts.getJSONObject(1).getString("text"))
             assertEquals("image/jpeg",parts.getJSONObject(2).getJSONObject("inline_data").getString("mime_type"))
-            JSONObject().put("candidates", org.json.JSONArray().put(JSONObject().put("finishReason","STOP").put("content",JSONObject().put("parts",org.json.JSONArray().put(JSONObject().put("text","""{"pages":[{"number":3,"text":"Detected"}]}""")))))).toString()
+            JSONObject().put("candidates", org.json.JSONArray().put(JSONObject().put("finishReason","STOP").put("content",JSONObject().put("parts",org.json.JSONArray().put(JSONObject().put("text","""{"pages":[{"number":1,"text":"Detected"}]}""")))))).toString()
         }
         assertEquals("Detected", client.recognize(AiOcrConfig(AiProvider.GEMINI,"models/vision"),"example-key",listOf(AiPageImage(3,byteArrayOf(1,2)))).pages.single().text)
     }

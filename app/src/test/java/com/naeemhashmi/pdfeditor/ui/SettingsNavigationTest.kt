@@ -25,6 +25,7 @@ class SettingsNavigationTest {
         compose.onNodeWithText("Offline OCR (Tesseract)").performClick()
         compose.onNodeWithText("Accurate mode").assertExists()
         compose.onNodeWithText("Auto capture").assertDoesNotExist()
+        compose.onNodeWithContentDescription("Back to Text recognition (OCR)").performClick()
         compose.onNodeWithContentDescription("Back to settings").performClick()
         compose.onNodeWithText("Updates and about").performScrollTo().performClick()
         compose.onNodeWithText("Check for updates").performClick()

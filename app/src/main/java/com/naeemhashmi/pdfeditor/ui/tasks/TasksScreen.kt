@@ -12,6 +12,8 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
+import androidx.compose.ui.platform.testTag
+import com.naeemhashmi.pdfeditor.ui.components.swipeTabs
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
@@ -211,10 +213,11 @@ fun TasksScreen(
         ) else SearchHeader("Tasks", query, { query = it }, "Search tasks and files") { FilterMenuButton(groups, filtersActive) }
     }) { padding ->
         LazyColumn(
+            modifier = Modifier.testTag("tasks_content").swipeTabs(TaskFilter.entries,filter,{ selected.clear();filter = it }),
             contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = padding.calculateTopPadding(), bottom = padding.calculateBottomPadding() + 16.dp),
             verticalArrangement = Arrangement.spacedBy(10.dp),
         ) {
-            item { com.naeemhashmi.pdfeditor.ui.components.CompactTabs(TaskFilter.entries,filter,{ filter = it }) { it.label } }
+            item { com.naeemhashmi.pdfeditor.ui.components.CompactTabs(TaskFilter.entries,filter,{ selected.clear();filter = it }) { it.label } }
             if (filtersActive) item {
                 Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
                     Text(

@@ -23,6 +23,8 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.text.selection.SelectionContainer
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.outlined.ErrorOutline
+import androidx.compose.material.icons.outlined.Edit
+import androidx.compose.material.icons.outlined.Visibility
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.KeyboardArrowLeft
 import androidx.compose.material.icons.automirrored.filled.KeyboardArrowRight
@@ -271,7 +273,7 @@ fun ReaderScreen(app: AppViewModel, taskId: String, onBack: () -> Unit) {
     var pageResults by remember { mutableStateOf(false) }
     if (pageResults && task != null) com.naeemhashmi.pdfeditor.ui.tasks.AiPageResults(app,task,anchorToTrigger = false) { pageResults = false }
     if (moreMenu) ActionDialog("Reader options", onClose = { moreMenu = false }) {
-        com.naeemhashmi.pdfeditor.ui.common.MenuAction(label = if (editing) "Read document" else "Edit file", onClick = { moreMenu = false; if (editing) { commitEdit(); editing = false } else { draft = pageText(); editing = true } })
+        com.naeemhashmi.pdfeditor.ui.common.MenuAction(label = if (editing) "Text view" else "Edit file", onClick = { moreMenu = false; if (editing) { commitEdit(); editing = false } else { draft = pageText(); editing = true } })
         if (!editing) com.naeemhashmi.pdfeditor.ui.common.MenuAction(label = "Reading options", onClick = { moreMenu = false; viewMenu = true })
         com.naeemhashmi.pdfeditor.ui.common.MenuAction(label = "Select and copy text", onClick = { moreMenu = false; commitEdit(); showCopy = true }, enabled = ready > 0)
         com.naeemhashmi.pdfeditor.ui.common.MenuAction(label = "Share text", onClick = { moreMenu = false; commitEdit(); shareMenu = true }, enabled = ready > 0)
@@ -291,7 +293,9 @@ fun ReaderScreen(app: AppViewModel, taskId: String, onBack: () -> Unit) {
         message = message,
         onMessageShown = { message = null },
         actions = {
+            if (!editing) IconButton(onClick = { draft = pageText(); editing = true },enabled = page != null) { Icon(Icons.Outlined.Edit,"Edit file") }
             if (editing) {
+                IconButton(onClick = { commitEdit(); editing = false }) { Icon(Icons.Outlined.Visibility,"Text view") }
                 com.naeemhashmi.pdfeditor.ui.document.EditorModePicker(editorMode)
                 IconButton(onClick = { try { commitEdit(); message = "Changes saved"; announce("Changes saved") } catch (_: Exception) { message = "Couldn't save changes. Check device storage and try again." } }, enabled = page != null) { Icon(Icons.Outlined.Save,"Save changes") }
                 IconButton(onClick = { commitEdit(); saveMenu = true }, enabled = ready > 0) { Icon(Icons.Outlined.SaveAlt,"Save as") }

@@ -36,10 +36,27 @@ internal class CloudOcrRunner(private val context: Context, private val client: 
             if (store.page(page.index) != null) completed += page.index
             else if (mode == OcrMode.AUTO && page.blocks.isNotEmpty()) { store.save(page, total); completed += page.index }
         }
-        val requested = File(directory, "ai-retry-pages.json").takeIf { it.exists() }?.let { file ->
-            runCatching { org.json.JSONArray(file.readText()).let { list -> (0 until list.length()).map { list.getInt(it) }.toSet() } }.getOrNull()
+        val retryFile = File(directory,"ai-retry-pages.json")
+        val requested = if (retryFile.exists()) {
+            try {
+                val values = org.json.JSONArray(retryFile.readText())
+                (0 until values.length()).map { values.getInt(it).also { page -> require(page in 0 until total) } }.toSet()
+            } catch (_: Exception) { throw AiResponseException("The retry page selection is invalid for this document. Use Resume unfinished pages to clear the selection.") }
+        } else null
+        val pending = (0 until total).filter { it !in completed && (requested == null || it in requested) }.toMutableList()
+        val recoveryFile = File(directory,"ai-recovery-pages.json")
+        val recovering = if (config.recoverFailedBatches) runCatching {
+            if (!recoveryFile.exists()) mutableSetOf() else org.json.JSONArray(recoveryFile.readText()).let { list ->
+                (0 until list.length()).map { list.getInt(it) }.filter { it in 0 until total && it !in completed }.toMutableSet()
+            }
+        }.getOrElse { mutableSetOf() } else mutableSetOf()
+        fun checkpointRecovery() {
+            if (recovering.isEmpty()) { recoveryFile.delete();return }
+            val temporary = File.createTempFile("recovery-",".tmp",directory)
+            try { temporary.outputStream().use { output -> output.write(org.json.JSONArray(recovering.sorted()).toString().toByteArray());output.fd.sync() };check(temporary.renameTo(recoveryFile)) { "Couldn't save recovery progress" } }
+            finally { temporary.delete() }
         }
-        val pending = (0 until total).filter { it !in completed && (requested == null || it in requested) }
+        checkpointRecovery()
         fun status(index: Int, message: String?) {
             val target = File(statusDir, "$index.json")
             if (message == null) { target.delete(); return }
@@ -77,15 +94,13 @@ internal class CloudOcrRunner(private val context: Context, private val client: 
             }
         }
         if (pending.isNotEmpty()) PdfPageRenderer(input).use { renderer ->
-            var cursor = 0
-            while (cursor < pending.size) {
+            while (pending.isNotEmpty()) {
                 job.ensureActive()
                 val images = mutableListOf<AiPageImage>()
-                var bytes = 0
-                val end = minOf(cursor + config.pagesPerRequest, pending.size)
-                val imageBudget = (12 * 1024 * 1024) / (end - cursor)
-                while (cursor < end) {
-                    val index = pending[cursor++]
+                val recoveryPage = pending.firstOrNull { it in recovering }
+                val selected = if (recoveryPage != null) listOf(recoveryPage) else pending.take(config.pagesPerRequest)
+                val imageBudget = (12 * 1024 * 1024) / selected.size
+                for (index in selected) {
                     var edge = config.imageEdge
                     var encoded: ByteArray? = null
                     while (edge >= 800 && encoded == null) {
@@ -104,18 +119,29 @@ internal class CloudOcrRunner(private val context: Context, private val client: 
                     if (edge < (config.imageEdge * 0.75).toInt()) step(completed.size,total,"Fitting page ${index + 1} to the batch image limit")
                     val image = requireNotNull(encoded) { "This ${config.pagesPerRequest}-page batch exceeds the image limit. Choose fewer pages per request or lower resolution, then resume. Saved pages are retained." }
                     images += AiPageImage(index + 1,image)
-                    bytes += image.size
                 }
+                OcrDiagnostics.record(config.provider,"Batch ${images.first().number}–${images.last().number}","${images.size} pages in request; ${completed.size} saved",0,"")
                 step(completed.size, total, "Recognizing pages ${images.first().number}–${images.last().number}")
-                try { save(recognize(images)) }
+                val result = try { recognize(images) }
                 catch (cancelled: CancellationException) { throw cancelled }
                 catch (failure: Exception) {
-                    if (failure is java.io.IOException && failure !is AiResponseException && failure !is AiApiException || failure is AiApiException && (failure.status in setOf(401, 403, 429) || failure.status >= 500)) {
-                        images.forEach { status(it.number - 1, failure.message) }; throw failure
+                    images.forEach { status(it.number-1,failure.message ?: "Invalid batch response") }
+                    val canRecover = failure is AiResponseException || failure is AiApiException && failure.status in setOf(400,413,422)
+                    if (config.recoverFailedBatches && images.size > 1 && canRecover) {
+                        recovering += selected
+                        checkpointRecovery()
+                        step(completed.size,total,"Batch failed. Recovering ${selected.size} pages individually; then returning to ${config.pagesPerRequest}-page batches.")
+                        OcrDiagnostics.record(config.provider,"Batch recovery","${selected.size} unfinished pages queued for individual retry",0,"")
+                        continue
                     }
-                    images.forEach { status(it.number - 1, failure.message ?: "Invalid batch response") }
-                    throw AiResponseException("The ${images.size}-page batch was not accepted: ${failure.message ?: "invalid response"}. Saved pages are retained. Retry this batch or choose a smaller batch/model in Settings.")
+                    if (images.size > 1 && canRecover) throw AiResponseException("The ${images.size}-page batch was not accepted: ${failure.message ?: "invalid response"}. Saved pages are retained. Retry this batch, or enable individual recovery in AI settings and resume using current settings.")
+                    throw failure
                 }
+                // Storage failures must pause, never trigger extra paid recognition requests.
+                save(result)
+                pending.removeAll { it in completed }
+                recovering.removeAll { it in completed }
+                checkpointRecovery()
 
             }
         }

@@ -12,7 +12,18 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.semantics.*
 
 internal fun menuIcon(label: String): ImageVector = when {
-    label.contains("provider",true) || label.contains("model",true) -> Icons.Outlined.Cloud
+    label.contains("diagnostic",true) || label.contains("logs",true) -> Icons.Outlined.BugReport
+    label.contains("API key",true) -> Icons.Outlined.Key
+    label.contains("provider",true) -> Icons.Outlined.Cloud
+    label.contains("model",true) -> Icons.Outlined.Memory
+    label.contains("recogn",true) || label.contains("OCR",true) -> Icons.Outlined.TextSnippet
+    label.contains("General",true) -> Icons.Outlined.Settings
+    label.contains("language",true) -> Icons.Outlined.Translate
+    label.contains("resolution",true) || label.contains("quality",true) -> Icons.Outlined.HighQuality
+    label.contains("usage",true) -> Icons.Outlined.DataUsage
+    label.contains("test",true) -> Icons.Outlined.Science
+    label.contains("batch",true) || label.contains("request",true) -> Icons.Outlined.Collections
+    label.contains("preview",true) -> Icons.Outlined.Visibility
     label.contains("storage",true) || label.contains("folder",true) -> Icons.Outlined.Folder
     label.contains("notification",true) -> Icons.Outlined.Notifications
     label.contains("theme",true) || label.contains("appearance",true) -> Icons.Outlined.DarkMode
@@ -31,17 +42,20 @@ internal fun menuIcon(label: String): ImageVector = when {
     label.contains("page",true) || label.contains("section",true) -> Icons.Outlined.Layers
     label.contains("delete",true) || label.contains("clear",true) -> Icons.Outlined.DeleteOutline
     label.contains("tool",true) -> Icons.Outlined.Build
-    label.contains("OCR",true) || label.contains("recogn",true) -> Icons.Outlined.DocumentScanner
+    label.contains("OCR",true) || label.contains("recogn",true) -> Icons.Outlined.TextSnippet
     label.contains("rename",true) -> Icons.Outlined.DriveFileRenameOutline
     label.contains("document",true) || label.contains("(.txt)") || label.contains("(.docx)") || label.contains("(.md)") -> Icons.Outlined.Description
-    label in setOf("Characters","Words","Lines","Paragraphs") -> Icons.Outlined.TextFields
+    label == "Characters" -> Icons.Outlined.TextFields
+    label == "Words" -> Icons.Outlined.SpaceBar
+    label == "Lines" -> Icons.Outlined.ViewHeadline
+    label == "Paragraphs" -> Icons.Outlined.FormatAlignLeft
     else -> Icons.Outlined.Tune
 }
 
 @Composable
 internal fun MenuAction(label: String,onClick: () -> Unit,modifier: Modifier = Modifier,enabled: Boolean = true,icon: ImageVector = menuIcon(label)) {
     DropdownMenuItem(text = { Text(label) },onClick = onClick,modifier = modifier.fillMaxWidth().heightIn(min = 48.dp),enabled = enabled,
-        leadingIcon = { Icon(icon,null) })
+        leadingIcon = { Icon(icon,null,tint = MaterialTheme.colorScheme.onSurface) })
 }
 
 @Composable

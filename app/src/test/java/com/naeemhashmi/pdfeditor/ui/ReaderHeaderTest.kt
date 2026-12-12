@@ -28,15 +28,14 @@ class ReaderHeaderTest {
         compose.onNodeWithContentDescription("Editing mode").assertDoesNotExist()
         compose.onNodeWithContentDescription("Next page").performClick()
         compose.onNodeWithText("Saved second page").assertExists()
-        compose.onNodeWithContentDescription("Reader options").performClick()
-        compose.onNodeWithText("Edit file").performClick()
+        compose.onNodeWithContentDescription("Edit file").performClick()
         compose.onNodeWithContentDescription("Editing mode").performClick()
         compose.onNodeWithText("Words").performClick()
         compose.waitUntil(5000) { compose.onAllNodesWithText("1. Saved").fetchSemanticsNodes().isNotEmpty() }
         compose.onNodeWithContentDescription("Reader options").performClick()
         compose.onNodeWithText("Smaller text").assertDoesNotExist()
         compose.onNodeWithText("Larger text").assertDoesNotExist()
-        compose.onNodeWithText("Read document").performClick()
+        compose.onNodeWithText("Text view").performClick()
         compose.onNodeWithText("Saved second page").assertExists()
     }
 }

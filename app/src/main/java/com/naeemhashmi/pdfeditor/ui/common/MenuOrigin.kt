@@ -13,7 +13,7 @@ internal val LocalMenuOrigin = staticCompositionLocalOf<MutableState<Rect?>?> { 
 /** Records the actual activating control so the menu's dismiss affordance replaces it. */
 @Composable
 internal fun MenuIconButton(onClick: () -> Unit,modifier: Modifier = Modifier,enabled: Boolean = true,
-    colors: IconButtonColors = IconButtonDefaults.iconButtonColors(),content: @Composable () -> Unit) {
+    colors: IconButtonColors = IconButtonDefaults.iconButtonColors(contentColor = androidx.compose.material3.MaterialTheme.colorScheme.onSurface),content: @Composable () -> Unit) {
     var bounds by remember { mutableStateOf<Rect?>(null) }
     val origin = LocalMenuOrigin.current
     androidx.compose.material3.IconButton(onClick = { origin?.value = bounds; onClick() },modifier = modifier.onGloballyPositioned { bounds = it.boundsInWindow() },enabled = enabled,colors = colors,content = content)

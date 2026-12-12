@@ -34,7 +34,7 @@ internal fun EditorModePicker(state: EditorModeState) {
     }) { Icon(Icons.Outlined.Tune,null) }
     if (state.choose) com.naeemhashmi.pdfeditor.ui.common.ActionDialog("Editing mode", { state.choose = false }) {
         com.naeemhashmi.pdfeditor.ui.common.MenuAction(label = "Normal", onClick = { state.unit = null; state.choose = false },modifier = Modifier.semantics { selected = state.unit == null; role = androidx.compose.ui.semantics.Role.RadioButton },icon = if (state.unit == null) Icons.Outlined.Check else Icons.Outlined.Edit)
-        CopyUnit.entries.forEach { mode -> com.naeemhashmi.pdfeditor.ui.common.MenuAction(label = mode.label, onClick = { state.unit = mode; state.choose = false },modifier = Modifier.semantics { selected = state.unit == mode; role = androidx.compose.ui.semantics.Role.RadioButton },icon = if (state.unit == mode) Icons.Outlined.Check else Icons.Outlined.TextFields) }
+        CopyUnit.entries.forEach { mode -> com.naeemhashmi.pdfeditor.ui.common.MenuAction(label = mode.label, onClick = { state.unit = mode; state.choose = false },modifier = Modifier.semantics { selected = state.unit == mode; role = androidx.compose.ui.semantics.Role.RadioButton },icon = if (state.unit == mode) Icons.Outlined.Check else com.naeemhashmi.pdfeditor.ui.common.menuIcon(mode.label)) }
     }
 }
 

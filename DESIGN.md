@@ -25,30 +25,30 @@ colors:
   light-on-tertiary: "#FFFFFF"
   dark-primary: "#FFB4AB"
   dark-on-primary: "#690005"
-  dark-primary-container: "#93000A"
-  dark-on-primary-container: "#FFDAD6"
+  dark-primary-container: "#20202B"
+  dark-on-primary-container: "#F7F8FC"
   dark-secondary: "#E7BDB7"
   dark-on-secondary: "#442926"
-  dark-secondary-container: "#5D3F3B"
-  dark-on-secondary-container: "#FFDAD6"
+  dark-secondary-container: "#171B24"
+  dark-on-secondary-container: "#F7F8FC"
   dark-tertiary: "#DDC48C"
   dark-on-tertiary: "#3D2E04"
-  dark-tertiary-container: "#554419"
-  dark-on-tertiary-container: "#FAE0A6"
+  dark-tertiary-container: "#242116"
+  dark-on-tertiary-container: "#FFEDBA"
   dark-background: "#050506"
-  dark-on-background: "#EDE0DE"
+  dark-on-background: "#F7F8FC"
   dark-surface: "#050506"
-  dark-on-surface: "#EDE0DE"
-  dark-surface-variant: "#534341"
-  dark-on-surface-variant: "#D8C2BF"
+  dark-on-surface: "#F7F8FC"
+  dark-surface-variant: "#111318"
+  dark-on-surface-variant: "#BDC2CE"
   dark-outline: "#A08C8A"
   dark-surface-container-high: "#201C1E"
   dark-surface-container: "#141214"
   dark-surface-container-lowest: "#000000"
   dark-surface-container-low: "#0D0C0E"
-  dark-surface-container-highest: "#292528"
+  dark-surface-container-highest: "#20232A"
   dark-cta: "#C62828"
-  launcher-background: "#9C1918"
+  launcher-background: "#10142D"
 typography:
   title-large:
     fontFamily: "Android default sans-serif"
@@ -107,7 +107,7 @@ components:
     height: "48dp minimum"
   action-menu:
     rounded: "{rounded.menu}"
-    width: "360dp maximum"
+    width: "320dp maximum; 88% of available width"
     padding: "8dp vertical"
   action-menu-row:
     height: "48dp minimum"
@@ -131,31 +131,33 @@ components:
 
 **Creative North Star: "Accessible document workspace"**
 
-Pagewell retains its red Material 3 identity and native Android controls. The interface serves reading, editing, scanning and document management through compact, labeled actions. Minimalism means reducing competing controls and revealing advanced settings when needed while keeping accessibility intact.
+Pagewell uses native Android controls with a red Material 3 fallback UI accent and a separate midnight-indigo, ivory and cyan launcher identity. The interface serves reading, editing, scanning and document management through compact, labeled actions. Minimalism means reducing competing controls and revealing advanced settings when needed while keeping accessibility intact.
 
-This is a code-led record of the incumbent system and the approved compact refinement, not a new visual world or an approved visual comp. The direction is recorded in [the compact UX plan](docs/COMPACT_UX_PLAN.md). No PRODUCT.md was present at extraction. The launcher uses the approved open-book/document mark hinting at a P; its generated origin and packaging are recorded in [logo provenance](docs/LOGO_PROVENANCE.md).
+This is a code-led record of the incumbent system and the approved compact refinement, not a new visual world or an approved visual comp. The direction is recorded in [the compact UX plan](docs/COMPACT_UX_PLAN.md) and [the 0.21 refinement plan](docs/REFINEMENT_0_21_PLAN.md). No PRODUCT.md was present at extraction. The launcher uses generated interlocking document ribbons with a separate cursor, replacing the book/red mark; its generated origin, packaging and transparent monochrome alpha mask are recorded in [logo provenance](docs/LOGO_PROVENANCE.md).
 
 **Key Characteristics:**
-- Native Material 3 controls with red brand accents.
-- Near-black dark surfaces with restrained tonal depth.
+- Native Material 3 controls with red fallback accents and a distinct non-red launcher mark.
+- Near-black dark cards and containers with bright primary text/icons and differentiated secondary text.
 - Compact visible controls, labeled actions and accessible state.
 - Progressive disclosure and adaptive navigation.
 
 ## Colors
 
 ### Primary
-The light primary is a deep document red. The dark primary is a readable pale coral, while major calls to action retain a deeper red through `LocalCtaColors`. Use paired `on*` roles for foregrounds. The launcher background has its own deep-red asset token.
+The light primary is a deep document red. The dark primary is a readable pale coral, while major calls to action retain a deeper red through `LocalCtaColors`. Use paired `on*` roles for foregrounds. The launcher background has its own sampled midnight-indigo asset token; this asset change does not replace the UI accent.
+
+The launcher artwork uses ivory and electric-cyan interlocking document ribbons with a tiny mint accent on midnight indigo. Its full-color pixels are generated artwork, not UI theme roles. The monochrome variant is a transparent alpha mask; Android supplies the system-selected tint, and the center stays transparent around the separate cursor.
 
 ### Secondary
-Muted rose roles support secondary controls and their containers. Keep their semantic pairing rather than applying a fixed color across themes.
+Muted rose roles support secondary controls in the fallback palette; the effective dark secondary container is a subdued near-black blue. Keep their semantic pairing rather than applying a fixed color across themes.
 
 ### Tertiary
-Warm ochre roles support information notes and tertiary content. They are part of the incumbent Material palette, not a new decorative accent.
+Warm ochre roles support information notes and tertiary content; the effective dark tertiary container is subdued, with a warm bright paired foreground. They are part of the incumbent Material palette, not a new decorative accent.
 
 ### Neutral
-Light surfaces are warm off-white, with brown-black foregrounds. Dark background and surface are near black; the container ladder distinguishes increasingly raised regions. Outline and surface-variant roles support boundaries and secondary text.
+Light surfaces are warm off-white, with brown-black foregrounds. Dark background and surface are near black; the container ladder distinguishes increasingly raised regions. Dark cards and thumbnails use the darker surface variant, selected cards use the subdued primary container, and selection headers use the secondary container. Primary content uses the bright on-surface/on-background roles, including explicit menu and settings icon tints; secondary descriptions use the cooler on-surface-variant role. Dark information notes use the subdued tertiary container with a warm pale foreground. Outline supports boundaries. The frontmatter records the effective theme after runtime overrides, rather than the overridden constructor values.
 
-**The Theme Roles Rule.** Use `MaterialTheme.colorScheme` roles and their paired foregrounds. On Android 12 and later, enabled wallpaper colors replace the brand palette and CTA override; the near-black dark background/container ladder remains enforced. The frontmatter records fixed fallback colors, not every possible dynamic palette. Material error and other unspecified roles retain library defaults.
+**The Theme Roles Rule.** Use `MaterialTheme.colorScheme` roles and their paired foregrounds. On Android 12 and later, enabled wallpaper colors replace the brand palette and CTA override; the near-black dark surfaces, subdued primary/secondary/tertiary containers and bright paired foregrounds remain enforced. The frontmatter records fixed fallback colors, not every possible dynamic palette. Material error and other unspecified roles retain library defaults.
 
 ## Typography
 
@@ -165,11 +167,11 @@ Titles establish the screen and section hierarchy. Medium body text handles expl
 
 ## Layout
 
-Settings use a full-width scrolling column with content insets from the frontmatter. Rows carry a leading icon, text, optional short summary and trailing disclosure or state. Advanced provider configuration is revealed on demand. Offline Tesseract configuration remains distinct from AI provider/model configuration.
+Settings use a full-width scrolling column with content insets from the frontmatter. Rows carry a leading icon, text, optional short summary and trailing disclosure or state. The section stack is Settings → Text recognition (OCR) → AI OCR → AI model setup; Offline OCR (Tesseract) is a sibling branch for language and quality. AI OCR also links to local OCR diagnostics. Model discovery/search is a child view of setup with an Available models header; Back returns to setup before moving up the settings stack. Setup holds provider/key controls, selected model, Test OCR and Apply model. Advanced settings reveal batch size, image quality, recovery and usage. Testing uses the selected pages-per-request count, and applying requires a successful test. Keep discovery separate from testing and application.
 
 At screen widths below (600dp), primary destinations use a bottom navigation bar. At (600dp) and wider, the same destinations use a navigation rail. Scan remains a direct action, and Tasks can display the active-work count. The outer scaffold reserves navigation space; individual screens handle their own status-bar insets.
 
-Source/type, task-status and OCR-result filters use scrollable tabs below the relevant header. Keep labels single-line and permit horizontal scrolling rather than squeezing all choices into the width. Use safe drawing insets, IME accommodation and scrolling for available space. The native screenshots and font-scaling matrix are validation evidence to collect, not a reason to hard-code device sizes.
+Source/type, task-status and OCR-result filters use scrollable tabs below the relevant header. Keep labels single-line and permit horizontal scrolling rather than squeezing all choices into the width. File and task content also accepts horizontal swipes, with explicit Next tab and Previous tab accessibility actions; the gesture changes one tab after a drag exceeding (64dp), without wrapping. Files retain directory stacks and folder context per source tab; entering a directory stays in that tab. Use safe drawing insets, IME accommodation and scrolling for available space. The native screenshots and font-scaling matrix are validation evidence to collect, not a reason to hard-code device sizes.
 
 **The Compact Target Rule.** Reduce visible clutter without reducing interactive targets below (48dp). Primary actions have a larger minimum. Preserve labels, system Back, selected states and semantic descriptions.
 
@@ -187,12 +189,15 @@ Use Material component shapes unless the source supplies a specific shape. Actio
 Primary buttons are full-width, use the CTA override when available and have the primary minimum height. Secondary actions use native outlined buttons with the minimum touch height. Optional icons precede labels with the icon gap. Native Material controls supply pressed, focused and disabled states; preserve them rather than substituting decoration. Use outlined Material icons in menus and settings, filled variants for selected primary destinations, and auto-mirrored assets where provided. Decorative icons have null descriptions; icon-only actions have meaningful labels.
 
 ### Action panels
-`ActionDialog` is a focusable native popup with a compact panel, not a centered action chooser. The close X occupies the activating control's location when origin bounds are known; without an origin it sits at the top end. The panel aligns to the end and opens above lower-screen triggers when needed. Its width is capped by the component token and available screen space, and long content scrolls. Its heading has pane-title and heading semantics.
+`ActionDialog` is a focusable native popup with a compact panel, not a centered action chooser. The close X occupies the activating control's location when origin bounds are known; without an origin it sits at the top end. The panel aligns to the end and opens above lower-screen triggers when needed. Its width is capped by the component token and uses (88%) of available width after placement padding; long content scrolls within the remaining vertical space. Rows retain full-width native targets and wrapping labels for enlarged fonts. Its heading has pane-title and heading semantics.
 
 The full-window outside area is a focusable dismissal action labeled “Outside menu. Double tap to close”; the X is separately labeled “Close menu.” Maintain modal accessibility focus, system dismissal, traversal order and trigger-origin isolation. Entering a submenu replaces the current panel. Forms and confirmations retain native dialogs.
 
 ### Settings and fields
 `SettingSelect` keeps a read-only Material outlined field, `ExposedDropdownMenuBox`, a leading icon and a native noneditable `menuAnchor`. Opening it presents the shared focusable compact `ActionDialog` popup rather than an inner `ExposedDropdownMenu`. The trailing arrow has a (48dp) anchor region; the popup places its labeled close X over that region. Native `DropdownMenuItem` choice rows expose radio-button role and selected state. The popup provides the accessible full-window outside-close target and an explicit Close menu row. `SettingActionRow` is a full-row button with an optional summary and expanded/collapsed description. Switch rows carry their state on the actionable row. Keep native fields for API keys and other text entry.
+
+### Document and reader headers
+Document and extracted-text reader headers expose Edit file directly when viewing. While editing, the header and More menu offer Text view instead; Save and Save as remain available where supported. Preview remains a separate format-specific action. Preserve meaningful icon labels and mode-dependent enabled states.
 
 ### Tabs and reading controls
 `CompactTabs` uses a native scrollable tab row on the surface color with zero edge padding, preserving selected semantics. `FontStepper` exposes Smaller text and Larger text actions, current-size descriptions and enabled limits; its reading-text range is (12–36), changed in steps of (2). Preserve readable labels and the native control targets.
@@ -209,7 +214,7 @@ The native bar/rail presents labeled destinations and selected icon variants. Sc
 ## Do's and Don'ts
 
 ### Do:
-- Do preserve red Material 3 identity, theme roles and the approved Pagewell launcher mark.
+- Do preserve red Material 3 fallback UI accents, effective theme roles and the separate non-red Pagewell launcher mark.
 - Do keep at least 48dp interactive targets, system font scaling, safe insets and system Back.
 - Do expose labels, selected/toggle state, heading semantics and full progress descriptions.
 - Do use compact action panels, native selectors and progressive disclosure for settings.
@@ -221,4 +226,4 @@ The native bar/rail presents labeled destinations and selected icon variants. Sc
 - Don't stack action submenus or replace form/confirmation dialogs with action panels.
 - Don't claim screenshot review or real TalkBack validation from source inspection alone.
 
-Extraction evidence: `Theme.kt`, `Components.kt`, `CompactControls.kt`, `AddPages.kt`, `MenuOrigin.kt`, `MenuItem.kt`, `AppNavigation.kt`, `SettingsScreen.kt`, `AiOcrSettings.kt`, and `ApkUpdateDialog.kt`, plus the direction and logo records linked above. This document records source inspection; it does not certify contrast measurements, screenshot review, real TalkBack behavior or OEM behavior. The native capture matrix was still rerunning at extraction after an instrumentation permission-harness correction. The HTML/CSS-only design detector does not cover this native Compose app. Sidecar HTML/CSS is an illustrative, self-contained preview of native patterns, not shipped UI or pixel-exact Android rendering.
+Extraction evidence: `Theme.kt`, `Components.kt`, `CompactControls.kt`, `AddPages.kt`, `MenuOrigin.kt`, `MenuItem.kt`, `ItemActions.kt`, `SwipeTabs.kt`, `AppNavigation.kt`, `SettingsScreen.kt`, `AiOcrSettings.kt`, `OcrSupportSettings.kt`, `DocumentViewerScreen.kt`, `ReaderScreen.kt`, `FilesScreen.kt`, resource `colors.xml`, and `ApkUpdateDialog.kt`, plus the direction and logo records linked above. This document records source inspection; it does not certify contrast measurements, screenshot review, real TalkBack behavior or OEM behavior. The 0.21 local build and native capture matrix were still running at extraction; no physical TalkBack, live Gemini/provider or current native screenshot validation is claimed. The HTML/CSS-only design detector does not cover this native Compose app. Sidecar HTML/CSS is an illustrative, self-contained preview of native patterns, not shipped UI or pixel-exact Android rendering.

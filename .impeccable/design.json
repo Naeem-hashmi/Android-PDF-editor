@@ -1,6 +1,6 @@
 {
   "schemaVersion": 2,
-  "generatedAt": "2026-12-08T20:03:28.036480+00:00",
+  "generatedAt": "2026-12-12T06:27:12.914714+00:00",
   "title": "Design System: Pagewell",
   "extensions": {
     "colorMeta": {
@@ -330,28 +330,28 @@
         "role": "primary",
         "displayName": "Dark Primary Container",
         "tonalRamp": [
-          "oklch(0.15 0.1702 27.4)",
-          "oklch(0.26 0.1702 27.4)",
-          "oklch(0.38 0.1702 27.4)",
-          "oklch(0.49 0.1702 27.4)",
-          "oklch(0.61 0.1702 27.4)",
-          "oklch(0.72 0.1702 27.4)",
-          "oklch(0.84 0.1702 27.4)",
-          "oklch(0.95 0.1702 27.4)"
+          "oklch(0.15 0.0207 284.8)",
+          "oklch(0.26 0.0207 284.8)",
+          "oklch(0.38 0.0207 284.8)",
+          "oklch(0.49 0.0207 284.8)",
+          "oklch(0.61 0.0207 284.8)",
+          "oklch(0.72 0.0207 284.8)",
+          "oklch(0.84 0.0207 284.8)",
+          "oklch(0.95 0.0207 284.8)"
         ]
       },
       "dark-on-primary-container": {
         "role": "primary",
         "displayName": "Dark On Primary Container",
         "tonalRamp": [
-          "oklch(0.15 0.0418 25.2)",
-          "oklch(0.26 0.0418 25.2)",
-          "oklch(0.38 0.0418 25.2)",
-          "oklch(0.49 0.0418 25.2)",
-          "oklch(0.61 0.0418 25.2)",
-          "oklch(0.72 0.0418 25.2)",
-          "oklch(0.84 0.0418 25.2)",
-          "oklch(0.95 0.0418 25.2)"
+          "oklch(0.15 0.0054 275.0)",
+          "oklch(0.26 0.0054 275.0)",
+          "oklch(0.38 0.0054 275.0)",
+          "oklch(0.49 0.0054 275.0)",
+          "oklch(0.61 0.0054 275.0)",
+          "oklch(0.72 0.0054 275.0)",
+          "oklch(0.84 0.0054 275.0)",
+          "oklch(0.95 0.0054 275.0)"
         ]
       },
       "dark-secondary": {
@@ -386,28 +386,28 @@
         "role": "secondary",
         "displayName": "Dark Secondary Container",
         "tonalRamp": [
-          "oklch(0.15 0.0430 27.6)",
-          "oklch(0.26 0.0430 27.6)",
-          "oklch(0.38 0.0430 27.6)",
-          "oklch(0.49 0.0430 27.6)",
-          "oklch(0.61 0.0430 27.6)",
-          "oklch(0.72 0.0430 27.6)",
-          "oklch(0.84 0.0430 27.6)",
-          "oklch(0.95 0.0430 27.6)"
+          "oklch(0.15 0.0187 266.1)",
+          "oklch(0.26 0.0187 266.1)",
+          "oklch(0.38 0.0187 266.1)",
+          "oklch(0.49 0.0187 266.1)",
+          "oklch(0.61 0.0187 266.1)",
+          "oklch(0.72 0.0187 266.1)",
+          "oklch(0.84 0.0187 266.1)",
+          "oklch(0.95 0.0187 266.1)"
         ]
       },
       "dark-on-secondary-container": {
         "role": "secondary",
         "displayName": "Dark On Secondary Container",
         "tonalRamp": [
-          "oklch(0.15 0.0418 25.2)",
-          "oklch(0.26 0.0418 25.2)",
-          "oklch(0.38 0.0418 25.2)",
-          "oklch(0.49 0.0418 25.2)",
-          "oklch(0.61 0.0418 25.2)",
-          "oklch(0.72 0.0418 25.2)",
-          "oklch(0.84 0.0418 25.2)",
-          "oklch(0.95 0.0418 25.2)"
+          "oklch(0.15 0.0054 275.0)",
+          "oklch(0.26 0.0054 275.0)",
+          "oklch(0.38 0.0054 275.0)",
+          "oklch(0.49 0.0054 275.0)",
+          "oklch(0.61 0.0054 275.0)",
+          "oklch(0.72 0.0054 275.0)",
+          "oklch(0.84 0.0054 275.0)",
+          "oklch(0.95 0.0054 275.0)"
         ]
       },
       "dark-tertiary": {
@@ -442,28 +442,28 @@
         "role": "tertiary",
         "displayName": "Dark Tertiary Container",
         "tonalRamp": [
-          "oklch(0.15 0.0641 87.4)",
-          "oklch(0.26 0.0641 87.4)",
-          "oklch(0.38 0.0641 87.4)",
-          "oklch(0.49 0.0641 87.4)",
-          "oklch(0.61 0.0641 87.4)",
-          "oklch(0.72 0.0641 87.4)",
-          "oklch(0.84 0.0641 87.4)",
-          "oklch(0.95 0.0641 87.4)"
+          "oklch(0.15 0.0201 94.7)",
+          "oklch(0.26 0.0201 94.7)",
+          "oklch(0.38 0.0201 94.7)",
+          "oklch(0.49 0.0201 94.7)",
+          "oklch(0.61 0.0201 94.7)",
+          "oklch(0.72 0.0201 94.7)",
+          "oklch(0.84 0.0201 94.7)",
+          "oklch(0.95 0.0201 94.7)"
         ]
       },
       "dark-on-tertiary-container": {
         "role": "tertiary",
         "displayName": "Dark On Tertiary Container",
         "tonalRamp": [
-          "oklch(0.15 0.0795 86.6)",
-          "oklch(0.26 0.0795 86.6)",
-          "oklch(0.38 0.0795 86.6)",
-          "oklch(0.49 0.0795 86.6)",
-          "oklch(0.61 0.0795 86.6)",
-          "oklch(0.72 0.0795 86.6)",
-          "oklch(0.84 0.0795 86.6)",
-          "oklch(0.95 0.0795 86.6)"
+          "oklch(0.15 0.0683 90.9)",
+          "oklch(0.26 0.0683 90.9)",
+          "oklch(0.38 0.0683 90.9)",
+          "oklch(0.49 0.0683 90.9)",
+          "oklch(0.61 0.0683 90.9)",
+          "oklch(0.72 0.0683 90.9)",
+          "oklch(0.84 0.0683 90.9)",
+          "oklch(0.95 0.0683 90.9)"
         ]
       },
       "dark-background": {
@@ -484,14 +484,14 @@
         "role": "neutral",
         "displayName": "Dark On Background",
         "tonalRamp": [
-          "oklch(0.15 0.0145 28.0)",
-          "oklch(0.26 0.0145 28.0)",
-          "oklch(0.38 0.0145 28.0)",
-          "oklch(0.49 0.0145 28.0)",
-          "oklch(0.61 0.0145 28.0)",
-          "oklch(0.72 0.0145 28.0)",
-          "oklch(0.84 0.0145 28.0)",
-          "oklch(0.95 0.0145 28.0)"
+          "oklch(0.15 0.0054 275.0)",
+          "oklch(0.26 0.0054 275.0)",
+          "oklch(0.38 0.0054 275.0)",
+          "oklch(0.49 0.0054 275.0)",
+          "oklch(0.61 0.0054 275.0)",
+          "oklch(0.72 0.0054 275.0)",
+          "oklch(0.84 0.0054 275.0)",
+          "oklch(0.95 0.0054 275.0)"
         ]
       },
       "dark-surface": {
@@ -512,42 +512,42 @@
         "role": "neutral",
         "displayName": "Dark On Surface",
         "tonalRamp": [
-          "oklch(0.15 0.0145 28.0)",
-          "oklch(0.26 0.0145 28.0)",
-          "oklch(0.38 0.0145 28.0)",
-          "oklch(0.49 0.0145 28.0)",
-          "oklch(0.61 0.0145 28.0)",
-          "oklch(0.72 0.0145 28.0)",
-          "oklch(0.84 0.0145 28.0)",
-          "oklch(0.95 0.0145 28.0)"
+          "oklch(0.15 0.0054 275.0)",
+          "oklch(0.26 0.0054 275.0)",
+          "oklch(0.38 0.0054 275.0)",
+          "oklch(0.49 0.0054 275.0)",
+          "oklch(0.61 0.0054 275.0)",
+          "oklch(0.72 0.0054 275.0)",
+          "oklch(0.84 0.0054 275.0)",
+          "oklch(0.95 0.0054 275.0)"
         ]
       },
       "dark-surface-variant": {
         "role": "neutral",
         "displayName": "Dark Surface Variant",
         "tonalRamp": [
-          "oklch(0.15 0.0224 26.5)",
-          "oklch(0.26 0.0224 26.5)",
-          "oklch(0.38 0.0224 26.5)",
-          "oklch(0.49 0.0224 26.5)",
-          "oklch(0.61 0.0224 26.5)",
-          "oklch(0.72 0.0224 26.5)",
-          "oklch(0.84 0.0224 26.5)",
-          "oklch(0.95 0.0224 26.5)"
+          "oklch(0.15 0.0107 268.1)",
+          "oklch(0.26 0.0107 268.1)",
+          "oklch(0.38 0.0107 268.1)",
+          "oklch(0.49 0.0107 268.1)",
+          "oklch(0.61 0.0107 268.1)",
+          "oklch(0.72 0.0107 268.1)",
+          "oklch(0.84 0.0107 268.1)",
+          "oklch(0.95 0.0107 268.1)"
         ]
       },
       "dark-on-surface-variant": {
         "role": "neutral",
         "displayName": "Dark On Surface Variant",
         "tonalRamp": [
-          "oklch(0.15 0.0254 27.0)",
-          "oklch(0.26 0.0254 27.0)",
-          "oklch(0.38 0.0254 27.0)",
-          "oklch(0.49 0.0254 27.0)",
-          "oklch(0.61 0.0254 27.0)",
-          "oklch(0.72 0.0254 27.0)",
-          "oklch(0.84 0.0254 27.0)",
-          "oklch(0.95 0.0254 27.0)"
+          "oklch(0.15 0.0177 267.8)",
+          "oklch(0.26 0.0177 267.8)",
+          "oklch(0.38 0.0177 267.8)",
+          "oklch(0.49 0.0177 267.8)",
+          "oklch(0.61 0.0177 267.8)",
+          "oklch(0.72 0.0177 267.8)",
+          "oklch(0.84 0.0177 267.8)",
+          "oklch(0.95 0.0177 267.8)"
         ]
       },
       "dark-outline": {
@@ -624,14 +624,14 @@
         "role": "neutral",
         "displayName": "Dark Surface Container Highest",
         "tonalRamp": [
-          "oklch(0.15 0.0080 334.4)",
-          "oklch(0.26 0.0080 334.4)",
-          "oklch(0.38 0.0080 334.4)",
-          "oklch(0.49 0.0080 334.4)",
-          "oklch(0.61 0.0080 334.4)",
-          "oklch(0.72 0.0080 334.4)",
-          "oklch(0.84 0.0080 334.4)",
-          "oklch(0.95 0.0080 334.4)"
+          "oklch(0.15 0.0139 267.0)",
+          "oklch(0.26 0.0139 267.0)",
+          "oklch(0.38 0.0139 267.0)",
+          "oklch(0.49 0.0139 267.0)",
+          "oklch(0.61 0.0139 267.0)",
+          "oklch(0.72 0.0139 267.0)",
+          "oklch(0.84 0.0139 267.0)",
+          "oklch(0.95 0.0139 267.0)"
         ]
       },
       "dark-cta": {
@@ -649,17 +649,17 @@
         ]
       },
       "launcher-background": {
-        "role": "primary",
-        "displayName": "Launcher Background",
+        "role": "neutral",
+        "displayName": "Launcher Midnight Indigo",
         "tonalRamp": [
-          "oklch(0.15 0.1658 27.5)",
-          "oklch(0.26 0.1658 27.5)",
-          "oklch(0.38 0.1658 27.5)",
-          "oklch(0.49 0.1658 27.5)",
-          "oklch(0.61 0.1658 27.5)",
-          "oklch(0.72 0.1658 27.5)",
-          "oklch(0.84 0.1658 27.5)",
-          "oklch(0.95 0.1658 27.5)"
+          "oklch(0.15 0.0499 274.2)",
+          "oklch(0.26 0.0499 274.2)",
+          "oklch(0.38 0.0499 274.2)",
+          "oklch(0.49 0.0499 274.2)",
+          "oklch(0.61 0.0499 274.2)",
+          "oklch(0.72 0.0499 274.2)",
+          "oklch(0.84 0.0499 274.2)",
+          "oklch(0.95 0.0499 274.2)"
         ]
       }
     },
@@ -709,10 +709,11 @@
     ],
     "implementationNotes": [
       "Native Android Jetpack Compose; HTML previews are illustrative, not shipped or pixel-exact controls.",
-      "Fallback palette only. Dynamic Material colors vary by wallpaper; near-black dark surface ladder stays enforced.",
+      "Fallback UI palette only. Dynamic Material colors vary by wallpaper; near-black dark surfaces, subdued containers and bright paired foreground overrides stay enforced.",
       "Tonal ramps are synthesized OKLCH display metadata, not approved app tokens or an implemented theme scale.",
       "No custom motion tokens were found in the inspected shared controls; preserve native Material interaction behavior.",
-      "Source extraction only. The updated SettingSelect uses the shared focusable compact popup with native field and choice rows; new local checks and the expanded native capture were still pending. No final visual/test pass or real TalkBack review is claimed."
+      "Source extraction of 0.21 only. Local build and native capture matrix were still running. No physical TalkBack, live Gemini/provider or current native screenshot validation is claimed. The generated launcher uses a separate non-red palette and a transparent alpha monochrome mask tinted by the system.",
+      "Launcher art: ivory and electric cyan with a tiny mint accent on midnight indigo. The packaged monochrome alpha mask is system-tinted; generated artwork colors are not UI theme tokens."
     ]
   },
   "components": [
@@ -736,7 +737,7 @@
       "name": "Setting selector",
       "kind": "input",
       "refersTo": "setting-select",
-      "description": "Read-only Material field with ExposedDropdownMenuBox and native noneditable menuAnchor; opens the shared focusable compact ActionDialog popup with native radio choice rows, accessible outside-close target and labeled X over the 48dp trailing-arrow anchor. This illustrative HTML preview shows the closed field only; Compose is authoritative.",
+      "description": "Read-only Material field with ExposedDropdownMenuBox and native noneditable menuAnchor; opens the shared focusable compact ActionDialog popup with native radio choice rows, accessible outside-close target and labeled X over the 48dp trailing-arrow anchor. This illustrative HTML preview shows the closed field only; Compose is authoritative. OCR hierarchy separates recognition, AI overview, model setup/testing and child model discovery; Back returns one level.",
       "html": "<label class=\"ds-select-label\">Theme<select class=\"ds-select\"><option>System default</option><option>Light</option><option>Dark</option></select></label>",
       "css": ".ds-select-label{display:block;color:#534341;font:400 12px/16px sans-serif}.ds-select{display:block;width:100%;min-height:56px;border:1px solid #857371;border-radius:4px;padding:12px 16px;color:#201A19;background:#FFFBFF;font:400 16px/24px sans-serif}.ds-select:hover{border-color:#201A19}.ds-select:focus-visible{outline:2px solid #B3261E;outline-offset:1px}.ds-select:active{background:#FCF0EE}"
     },
@@ -752,15 +753,15 @@
       "name": "Compact action panel",
       "kind": "custom",
       "refersTo": "action-menu",
-      "description": "End-aligned focusable native popup with outside dismissal and a trigger-position X; preview shows the panel only. Illustrative HTML preview; Compose is authoritative.",
+      "description": "End-aligned focusable native popup capped at 320dp and 88% available width, with scrolling, outside dismissal and a trigger-position X; preview shows a dark panel only. Illustrative HTML preview; Compose is authoritative.",
       "html": "<section class=\"ds-menu\" aria-label=\"Document actions\"><h3>Document actions</h3><button>Search</button><button>Share</button><button>Rename</button></section>",
-      "css": ".ds-menu{max-width:360px;background:#FCF0EE;border-radius:8px;padding:8px 0;color:#201A19;font:400 14px/20px sans-serif}.ds-menu h3{margin:0;padding:8px 16px;font:500 14px/20px sans-serif}.ds-menu button{display:block;width:100%;min-height:48px;text-align:left;background:transparent;border:0;padding:12px 16px;color:inherit;font:inherit}.ds-menu button:hover{background:#F5DDDA}.ds-menu button:focus-visible{outline:2px solid #B3261E;outline-offset:-3px}.ds-menu button:active{background:#FFDAD6}"
+      "css": ".ds-menu{width:88%;max-width:320px;background:#050506;border-radius:8px;padding:8px 0;color:#F7F8FC;font:400 14px/20px sans-serif}.ds-menu h3{margin:0;padding:8px 16px;font:500 14px/20px sans-serif}.ds-menu button{display:block;width:100%;min-height:48px;text-align:left;background:transparent;border:0;padding:12px 16px;color:inherit;font:inherit}.ds-menu button:hover{background:#111318}.ds-menu button:focus-visible{outline:2px solid #FFB4AB;outline-offset:-3px}.ds-menu button:active{background:#20202B}"
     },
     {
       "name": "Compact tabs",
       "kind": "nav",
       "refersTo": "action-menu-row",
-      "description": "Scrollable native selected-state tabs below a header; uses shared minimum target metadata. Illustrative HTML preview; Compose is authoritative.",
+      "description": "Scrollable native selected-state tabs; file/task content also offers >64dp horizontal swipes and Next tab/Previous tab accessibility actions. Files preserve per-tab folder stacks. Illustrative HTML preview; Compose is authoritative.",
       "html": "<div class=\"ds-tabs\" role=\"tablist\" aria-label=\"Tasks\"><button role=\"tab\" aria-selected=\"true\">All</button><button role=\"tab\" aria-selected=\"false\">Running</button><button role=\"tab\" aria-selected=\"false\">Completed</button></div>",
       "css": ".ds-tabs{display:flex;overflow-x:auto;background:#FFFBFF}.ds-tabs button{min-height:48px;flex-shrink:0;border:0;border-bottom:3px solid transparent;padding:12px 16px;background:transparent;color:#534341;font:500 14px/20px sans-serif}.ds-tabs button[aria-selected=\"true\"]{color:#B3261E;border-bottom-color:#B3261E}.ds-tabs button:hover{background:#FCF0EE}.ds-tabs button:focus-visible{outline:2px solid #B3261E;outline-offset:-3px}.ds-tabs button:active{background:#FFDAD6}"
     },
@@ -783,17 +784,17 @@
   ],
   "narrative": {
     "northStar": "Accessible document workspace",
-    "overview": "Pagewell retains its red Material 3 identity and native Android controls. The interface serves reading, editing, scanning and document management through compact, labeled actions. Minimalism means reducing competing controls and revealing advanced settings when needed while keeping accessibility intact.\n\nThis is a code-led record of the incumbent system and the approved compact refinement, not a new visual world or an approved visual comp. The direction is recorded in [the compact UX plan](docs/COMPACT_UX_PLAN.md). No PRODUCT.md was present at extraction. The launcher uses the approved open-book/document mark hinting at a P; its generated origin and packaging are recorded in [logo provenance](docs/LOGO_PROVENANCE.md).",
+    "overview": "Pagewell uses native Android controls with a red Material 3 fallback UI accent and a separate midnight-indigo, ivory and cyan launcher identity. The interface serves reading, editing, scanning and document management through compact, labeled actions. Minimalism means reducing competing controls and revealing advanced settings when needed while keeping accessibility intact.\n\nThis is a code-led record of the incumbent system and the approved compact refinement, not a new visual world or an approved visual comp. The direction is recorded in [the compact UX plan](docs/COMPACT_UX_PLAN.md) and [the 0.21 refinement plan](docs/REFINEMENT_0_21_PLAN.md). No PRODUCT.md was present at extraction. The launcher uses generated interlocking document ribbons with a separate cursor, replacing the book/red mark; its generated origin, packaging and transparent monochrome alpha mask are recorded in [logo provenance](docs/LOGO_PROVENANCE.md).",
     "keyCharacteristics": [
-      "Native Material 3 controls with red brand accents.",
-      "Near-black dark surfaces with restrained tonal depth.",
+      "Native Material 3 controls with red fallback accents and a distinct non-red launcher mark.",
+      "Near-black dark cards and containers with bright primary text/icons and differentiated secondary text.",
       "Compact visible controls, labeled actions and accessible state.",
       "Progressive disclosure and adaptive navigation."
     ],
     "rules": [
       {
         "name": "The Theme Roles Rule",
-        "body": "Use `MaterialTheme.colorScheme` roles and their paired foregrounds. On Android 12 and later, enabled wallpaper colors replace the brand palette and CTA override; the near-black dark background/container ladder remains enforced. The frontmatter records fixed fallback colors, not every possible dynamic palette. Material error and other unspecified roles retain library defaults.",
+        "body": "Use `MaterialTheme.colorScheme` roles and their paired foregrounds. On Android 12 and later, enabled wallpaper colors replace the brand palette and CTA override; the near-black dark surfaces, subdued primary/secondary/tertiary containers and bright paired foregrounds remain enforced. The frontmatter records fixed fallback colors, not every possible dynamic palette. Material error and other unspecified roles retain library defaults.",
         "section": "colors"
       },
       {
@@ -803,7 +804,7 @@
       }
     ],
     "dos": [
-      "Do preserve red Material 3 identity, theme roles and the approved Pagewell launcher mark.",
+      "Do preserve red Material 3 fallback UI accents, effective theme roles and the separate non-red Pagewell launcher mark.",
       "Do keep at least 48dp interactive targets, system font scaling, safe insets and system Back.",
       "Do expose labels, selected/toggle state, heading semantics and full progress descriptions.",
       "Do use compact action panels, native selectors and progressive disclosure for settings.",

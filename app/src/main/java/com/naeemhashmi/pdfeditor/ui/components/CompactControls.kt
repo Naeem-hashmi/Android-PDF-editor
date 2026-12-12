@@ -25,7 +25,7 @@ internal fun <T> SettingSelect(label: String,selected: T,choices: List<T>,onSele
         expanded = !expanded
     } },Modifier.fillMaxWidth()) {
         OutlinedTextField(text(selected),{},readOnly = true,singleLine = true,enabled = enabled,
-            label = { Text(label) },leadingIcon = { Icon(com.naeemhashmi.pdfeditor.ui.common.menuIcon(label),null) },
+            label = { Text(label) },leadingIcon = { Icon(com.naeemhashmi.pdfeditor.ui.common.menuIcon(label),null,tint = MaterialTheme.colorScheme.onSurface) },
             trailingIcon = { Box(Modifier.size(48.dp).onGloballyPositioned { anchor = it.boundsInWindow() },contentAlignment = Alignment.Center) {
                 Icon(if (expanded) Icons.Outlined.Close else Icons.Outlined.ArrowDropDown,null)
             } },
@@ -58,13 +58,13 @@ internal fun FontStepper(value: Float,onChange: (Float) -> Unit) {
 }
 
 @Composable
-internal fun SettingActionRow(label: String,summary: String? = null,expanded: Boolean? = null,recordOrigin: Boolean = false,onClick: () -> Unit) {
+internal fun SettingActionRow(label: String,summary: String? = null,expanded: Boolean? = null,recordOrigin: Boolean = false,enabled: Boolean = true,onClick: () -> Unit) {
     var bounds by remember { mutableStateOf<androidx.compose.ui.geometry.Rect?>(null) }
     val origin = com.naeemhashmi.pdfeditor.ui.common.LocalMenuOrigin.current
     ListItem(headlineContent = { Text(label) },supportingContent = summary?.let { { Text(it,style = MaterialTheme.typography.bodySmall) } },
-        leadingContent = { Icon(com.naeemhashmi.pdfeditor.ui.common.menuIcon(label),null) },
+        leadingContent = { Icon(com.naeemhashmi.pdfeditor.ui.common.menuIcon(label),null,tint = MaterialTheme.colorScheme.onSurface) },
         trailingContent = { Icon(if (expanded == true) Icons.Outlined.ExpandLess else if (expanded == false) Icons.Outlined.ExpandMore else Icons.Outlined.ChevronRight,null) },
-        modifier = Modifier.fillMaxWidth().onGloballyPositioned { bounds = it.boundsInWindow() }.semantics { expanded?.let { stateDescription = if (it) "Expanded" else "Collapsed" } }.clickable(role = Role.Button) { if (recordOrigin) origin?.value = bounds; onClick() })
+        modifier = Modifier.fillMaxWidth().onGloballyPositioned { bounds = it.boundsInWindow() }.semantics { expanded?.let { stateDescription = if (it) "Expanded" else "Collapsed" } }.clickable(enabled = enabled,role = Role.Button) { if (recordOrigin) origin?.value = bounds; onClick() })
 }
 
 @Composable

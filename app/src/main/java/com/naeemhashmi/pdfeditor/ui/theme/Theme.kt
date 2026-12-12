@@ -54,11 +54,11 @@ private val Dark = darkColorScheme(
     tertiaryContainer = Color(0xFF554419),
     onTertiaryContainer = Color(0xFFFAE0A6),
     background = Color(0xFF050506),
-    onBackground = Color(0xFFEDE0DE),
+    onBackground = Color(0xFFF7F8FC),
     surface = Color(0xFF050506),
-    onSurface = Color(0xFFEDE0DE),
-    surfaceVariant = Color(0xFF534341),
-    onSurfaceVariant = Color(0xFFD8C2BF),
+    onSurface = Color(0xFFF7F8FC),
+    surfaceVariant = Color(0xFF111318),
+    onSurfaceVariant = Color(0xFFBDC2CE),
     outline = Color(0xFFA08C8A),
     surfaceContainerHigh = Color(0xFF201C1E),
     surfaceContainer = Color(0xFF141214),
@@ -95,6 +95,6 @@ fun PdfEditorTheme(
     val cta = if (dynamic) null else CtaColors(if (darkTheme) Color(0xFFC62828) else Color(0xFFB3261E), Color.White)
     val menuOrigin = androidx.compose.runtime.remember { androidx.compose.runtime.mutableStateOf<androidx.compose.ui.geometry.Rect?>(null) }
     CompositionLocalProvider(LocalCtaColors provides cta,com.naeemhashmi.pdfeditor.ui.common.LocalMenuOrigin provides menuOrigin) {
-        MaterialTheme(colorScheme = if (darkTheme) colors.copy(background = Color(0xFF050506),surface = Color(0xFF050506),surfaceContainerLowest = Color.Black,surfaceContainerLow = Color(0xFF0D0C0E),surfaceContainer = Color(0xFF141214),surfaceContainerHigh = Color(0xFF201C1E),surfaceContainerHighest = Color(0xFF292528)) else colors, typography = AppTypography, content = content)
+        MaterialTheme(colorScheme = if (darkTheme) colors.copy(background = Color(0xFF050506),surface = Color(0xFF050506),surfaceContainerLowest = Color.Black,surfaceContainerLow = Color(0xFF0D0C0E),surfaceContainer = Color(0xFF141214),surfaceContainerHigh = Color(0xFF201C1E),surfaceContainerHighest = Color(0xFF20232A),surfaceVariant = Color(0xFF111318),primaryContainer = Color(0xFF20202B),secondaryContainer = Color(0xFF171B24),tertiaryContainer = Color(0xFF242116),onSurface = Color(0xFFF7F8FC),onBackground = Color(0xFFF7F8FC),onSurfaceVariant = Color(0xFFBDC2CE),onPrimaryContainer = Color(0xFFF7F8FC),onSecondaryContainer = Color(0xFFF7F8FC),onTertiaryContainer = Color(0xFFFFEDBA)) else colors, typography = AppTypography, content = content)
     }
 }

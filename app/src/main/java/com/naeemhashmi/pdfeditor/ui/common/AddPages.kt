@@ -105,7 +105,7 @@ internal fun ActionDialog(title: String, onClose: () -> Unit, anchorToTrigger: B
             Surface(shape = androidx.compose.foundation.shape.RoundedCornerShape(8.dp),
                 tonalElevation = 3.dp,shadowElevation = 6.dp,
                 modifier = Modifier.align(if (above) Alignment.BottomEnd else Alignment.TopEnd).padding(top = if (above) 0.dp else if (origin == null) 52.dp else anchorBottom,bottom = if (above) height - anchorTop else 0.dp,end = endPadding.coerceAtLeast(8.dp),start = 8.dp)
-                    .widthIn(max = 360.dp).fillMaxWidth().heightIn(max = menuSpace.coerceAtLeast(120.dp))
+                    .widthIn(max = 320.dp).fillMaxWidth(0.88f).heightIn(max = menuSpace.coerceAtLeast(120.dp))
                     .semantics { paneTitle = title; traversalIndex = 0f }
                     .pointerInput(Unit) { detectTapGestures { } },
             ) {

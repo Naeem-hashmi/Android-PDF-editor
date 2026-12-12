@@ -43,8 +43,7 @@ class OfficeEditorUiTest {
         compose.waitUntil(10000) {
             compose.onAllNodes(androidx.compose.ui.test.hasText("Original paragraph")).fetchSemanticsNodes().isNotEmpty()
         }
-        compose.onNodeWithContentDescription("Document options").performClick()
-        compose.onNodeWithText("Edit file").assertIsEnabled().performClick()
+        compose.onNodeWithContentDescription("Edit file").assertIsEnabled().performClick()
         try {
             compose.waitUntil(10000) {
                 compose.onAllNodes(androidx.compose.ui.test.hasText("Paragraph 1")).fetchSemanticsNodes().isNotEmpty()
@@ -61,6 +60,11 @@ class OfficeEditorUiTest {
         compose.onNodeWithContentDescription("Save as").assertIsNotEnabled()
         compose.onNodeWithText("Paragraph 1").performTextReplacement("Changed paragraph")
         compose.onNodeWithContentDescription("Save as").assertIsEnabled()
+        compose.onNodeWithContentDescription("Preview edits").performClick()
+        compose.waitUntil(10000) { compose.onAllNodes(androidx.compose.ui.test.hasText("Print preview")).fetchSemanticsNodes().isNotEmpty() }
+        assertArrayEquals(original,file.readBytes())
+        compose.onNodeWithContentDescription("Close print preview").performClick()
+        compose.onNodeWithText("Changed paragraph").assertExists()
         compose.onNodeWithContentDescription("Close Office editor").performClick()
         compose.onNodeWithText("Keep editing").performClick()
         compose.onNodeWithText("Changed paragraph").assertExists()

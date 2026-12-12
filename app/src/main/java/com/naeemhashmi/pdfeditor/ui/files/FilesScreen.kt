@@ -15,6 +15,8 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
+import androidx.compose.ui.platform.testTag
+import com.naeemhashmi.pdfeditor.ui.components.swipeTabs
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
@@ -82,6 +84,7 @@ import com.naeemhashmi.pdfeditor.ui.common.ItemAction
 import com.naeemhashmi.pdfeditor.ui.common.SelectableCard
 import com.naeemhashmi.pdfeditor.ui.common.SelectionHeader
 import androidx.compose.material.icons.automirrored.outlined.OpenInNew
+import androidx.compose.material.icons.automirrored.outlined.ArrowBack
 import androidx.compose.material.icons.outlined.Add
 import androidx.compose.material.icons.outlined.Build
 import androidx.compose.material.icons.outlined.Delete
@@ -148,6 +151,10 @@ internal fun FilesScreen(app: AppViewModel, onOpenDocument: (DocumentFile) -> Un
     }
     val lifecycle = LocalLifecycleOwner.current.lifecycle
     var source by rememberSaveable { mutableStateOf(Source.APP) }
+    var directoryHistory by rememberSaveable { mutableStateOf(mapOf<String,List<String>>()) }
+    val inlineDirectory = directoryHistory[source.name]?.lastOrNull()
+    fun enterDirectory(target: Source,uri: Uri) { directoryHistory = directoryHistory + (target.name to (directoryHistory[target.name].orEmpty() + uri.toString())) }
+    fun leaveDirectory() { directoryHistory = directoryHistory + (source.name to directoryHistory[source.name].orEmpty().dropLast(1)) }
     var type by rememberSaveable { mutableStateOf(TypeFilter.ALL) }
     var sort by rememberSaveable { mutableStateOf(SortOrder.NEWEST) }
     var query by rememberSaveable { mutableStateOf("") }
@@ -167,6 +174,14 @@ internal fun FilesScreen(app: AppViewModel, onOpenDocument: (DocumentFile) -> Un
     var deleting by remember { mutableStateOf<SavedFile?>(null) }
     var toolsFor by remember { mutableStateOf<SavedFile?>(null) }
     val selected = remember { androidx.compose.runtime.mutableStateListOf<String>() }
+    var savedFolders by rememberSaveable { mutableStateOf(mapOf<String,String?>()) }
+    var savedParents by rememberSaveable { mutableStateOf(mapOf<String,List<String?>>()) }
+    fun selectSource(value: Source) {
+        savedFolders = savedFolders + (source.name to folder)
+        savedParents = savedParents + (source.name to folderParents)
+        selected.clear();source = value
+        folder = savedFolders[value.name];folderParents = savedParents[value.name].orEmpty()
+    }
     var deletingMany by remember { mutableStateOf(false) }
     val recent by app.recentFiles.items.collectAsStateWithLifecycle()
     val tasks by app.taskList.collectAsStateWithLifecycle()
@@ -184,7 +199,8 @@ internal fun FilesScreen(app: AppViewModel, onOpenDocument: (DocumentFile) -> Un
             try {
                 context.contentResolver.takePersistableUriPermission(uri, android.content.Intent.FLAG_GRANT_READ_URI_PERMISSION or android.content.Intent.FLAG_GRANT_WRITE_URI_PERMISSION)
             } catch (_: SecurityException) { /* Temporary provider grants still work for this session. */ }
-            treeRoot = uri.toString(); folder = null; folderParents = emptyList(); source = Source.FOLDER; refresh++
+            directoryHistory = directoryHistory - Source.FOLDER.name
+            selectSource(Source.FOLDER);treeRoot = uri.toString(); folder = null; folderParents = emptyList(); refresh++
         }
     }
 
@@ -194,24 +210,25 @@ internal fun FilesScreen(app: AppViewModel, onOpenDocument: (DocumentFile) -> Un
             val selectedFolder = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) {
                 com.naeemhashmi.pdfeditor.core.storage.folderForBrowsing(uri)
             }
-            treeRoot = selectedFolder.toString(); folder = null; folderParents = emptyList(); source = Source.FOLDER; refresh++
+            directoryHistory = directoryHistory - Source.FOLDER.name
+            selectSource(Source.FOLDER);treeRoot = selectedFolder.toString(); folder = null; folderParents = emptyList(); refresh++
             app.browseFolder(null)
         }
     }
 
     // Reload when the screen resumes, the source changes, or a task finishes.
-    LaunchedEffect(source, refresh, finished, recent, if (source == Source.FOLDER) folder else null, treeRoot) {
+    LaunchedEffect(source, inlineDirectory, refresh, finished, recent, if (source == Source.FOLDER) folder else null, treeRoot) {
         lifecycle.repeatOnLifecycle(Lifecycle.State.RESUMED) {
             loading = true
             files = emptyList()
             loadError = null
             try {
-                files = when (source) {
+                files = (if (inlineDirectory != null) DeviceFiles.listFolder(context,Uri.parse(inlineDirectory),null) else when (source) {
                     Source.APP -> app.outputStore.listOwnFiles()
                     Source.RECENT -> recent.map { SavedFile(it.uri, it.name, it.mimeType, it.sizeBytes, "", it.openedMillis) }
                     Source.DEVICE -> DeviceFiles.listDocuments(context)
                     Source.FOLDER -> treeRoot?.let { DeviceFiles.listFolder(context, Uri.parse(it), folder?.let(Uri::parse)) }.orEmpty()
-                }.map { entry ->
+                }).map { entry ->
                     val directory = if (com.naeemhashmi.pdfeditor.core.storage.isDirectoryMime(entry.mimeType) || entry.name.substringAfterLast('.', "").isBlank() || Uri.parse(entry.uri).scheme == "file") kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) {
                         com.naeemhashmi.pdfeditor.core.storage.directoryForOpening(context,Uri.parse(entry.uri),entry.mimeType)
                     } else null
@@ -226,7 +243,7 @@ internal fun FilesScreen(app: AppViewModel, onOpenDocument: (DocumentFile) -> Un
     }
 
     val folders = if (source == Source.APP || source == Source.DEVICE) files.map { if (source == Source.DEVICE) it.relativePath else it.folder }.distinct().sorted() else emptyList()
-    val shown = files.filter { !com.naeemhashmi.pdfeditor.core.storage.isDirectoryMime(it.mimeType) && it.matches(type) && (if (source == Source.FOLDER) true else if (source == Source.DEVICE) {
+    val shown = files.filter { !com.naeemhashmi.pdfeditor.core.storage.isDirectoryMime(it.mimeType) && it.matches(type) && (if (inlineDirectory != null || source == Source.FOLDER) true else if (source == Source.DEVICE) {
         if (query.isNotBlank()) it.relativePath.startsWith(folder.orEmpty()) else it.relativePath.trimEnd('/') == folder.orEmpty().trimEnd('/')
     } else folder == null || it.folder == folder) && (query.isBlank() || it.name.contains(query, true)) }
         .let { list ->
@@ -238,7 +255,7 @@ internal fun FilesScreen(app: AppViewModel, onOpenDocument: (DocumentFile) -> Un
             }
         }
 
-    val childFolders = if (source == Source.DEVICE && query.isBlank()) files.filter { it.matches(type) }
+    val childFolders = if (inlineDirectory == null && source == Source.DEVICE && query.isBlank()) files.filter { it.matches(type) }
         .mapNotNull { file ->
             val prefix = folder.orEmpty()
             file.relativePath.takeIf { it.startsWith(prefix) }?.removePrefix(prefix)?.trim('/')?.substringBefore('/')
@@ -247,6 +264,7 @@ internal fun FilesScreen(app: AppViewModel, onOpenDocument: (DocumentFile) -> Un
     val currentError = loadError
     val isLoading = loading
     fun upFolder() {
+        if (inlineDirectory != null) { leaveDirectory(); return }
         if (source == Source.FOLDER) {
             if (folderParents.isNotEmpty()) {
                 folder = folderParents.last(); folderParents = folderParents.dropLast(1)
@@ -256,16 +274,17 @@ internal fun FilesScreen(app: AppViewModel, onOpenDocument: (DocumentFile) -> Un
         val parent = folder.orEmpty().trimEnd('/').substringBeforeLast('/', "")
         folder = parent.takeIf { it.isNotEmpty() }?.plus("/")
     }
-    androidx.activity.compose.BackHandler(enabled = source in setOf(Source.DEVICE, Source.FOLDER) && folder != null && selected.isEmpty()) { upFolder() }
+    androidx.activity.compose.BackHandler(enabled = (inlineDirectory != null || source in setOf(Source.DEVICE, Source.FOLDER) && folder != null) && selected.isEmpty()) { upFolder() }
 
     fun open(file: SavedFile) {
+        val targetSource = source
         val uri = Uri.parse(file.uri)
         scope.launch {
             val directory = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) {
                 com.naeemhashmi.pdfeditor.core.storage.directoryForOpening(context,uri,file.mimeType)
             }
-            if (directory != null) app.browseFolder(directory)
-            else if (com.naeemhashmi.pdfeditor.core.storage.isDirectoryMime(file.mimeType)) {
+            if (directory != null) enterDirectory(targetSource,directory)
+            else if (com.naeemhashmi.pdfeditor.core.storage.isDirectoryMime(file.mimeType) && source == targetSource) {
                 snackbar.showSnackbar("Folder access required. Choose this folder to continue.")
                 openFolder.launch(uri)
             } else onOpenDocument(DocumentFile(uri,file.name,file.mimeType))
@@ -318,15 +337,17 @@ internal fun FilesScreen(app: AppViewModel, onOpenDocument: (DocumentFile) -> Un
         },
     ) { padding ->
         LazyColumn(
+            modifier = Modifier.testTag("files_content").swipeTabs(Source.entries,source,::selectSource),
             contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = padding.calculateTopPadding(), bottom = padding.calculateBottomPadding() + 16.dp),
             verticalArrangement = Arrangement.spacedBy(8.dp),
         ) {
-            item { com.naeemhashmi.pdfeditor.ui.components.CompactTabs(Source.entries,source,{ source = it; folder = null; folderParents = emptyList(); if (it == Source.FOLDER && treeRoot == null) openFolder.launch(null) }) { it.label } }
+            if (inlineDirectory != null) item { TextButton(onClick = ::upFolder) { Icon(androidx.compose.material.icons.Icons.AutoMirrored.Outlined.ArrowBack,null); Text("Up folder") } }
+            item { com.naeemhashmi.pdfeditor.ui.components.CompactTabs(Source.entries,source,::selectSource) { it.label } }
             item {
                 // One line saying what is shown; the choices themselves live in the filter menu.
                 Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
                     Text(
-                        listOfNotNull(source.title, type.takeIf { it != TypeFilter.ALL }?.label, folder.takeUnless { source == Source.FOLDER }, sort.label.takeIf { sort != SortOrder.NEWEST })
+                        listOfNotNull(inlineDirectory?.let { Uri.parse(it).lastPathSegment?.substringAfterLast(':') } ?: source.title, type.takeIf { it != TypeFilter.ALL }?.label, folder.takeUnless { source == Source.FOLDER }, sort.label.takeIf { sort != SortOrder.NEWEST })
                             .joinToString(" · ") + " · ${shown.size} file${if (shown.size == 1) "" else "s"}",
                         style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.weight(1f),
                     )

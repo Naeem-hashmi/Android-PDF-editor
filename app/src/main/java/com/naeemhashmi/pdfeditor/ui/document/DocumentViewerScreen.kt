@@ -37,6 +37,7 @@ import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.lazy.rememberLazyListState
+import androidx.compose.material.icons.outlined.Visibility
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.outlined.MoreVert
 import androidx.compose.material.icons.outlined.FolderOpen
@@ -304,8 +305,8 @@ internal fun DocumentViewerScreen(
     }
 
     if (more) com.naeemhashmi.pdfeditor.ui.common.ActionDialog("Document options", onClose = { more = false }) {
-        com.naeemhashmi.pdfeditor.ui.common.MenuAction(label = "Edit file", onClick = { more = false; if (format.isOffice) showOfficeEditor = true else editing = true }, enabled = if (format.isOffice) content != null else editable)
-        if (editing) com.naeemhashmi.pdfeditor.ui.common.MenuAction(label = "Read document", onClick = { more = false; editing = false })
+        if (!editing) com.naeemhashmi.pdfeditor.ui.common.MenuAction(label = "Edit file", onClick = { more = false; if (format.isOffice) showOfficeEditor = true else editing = true }, enabled = if (format.isOffice) content != null else editable)
+        if (editing) com.naeemhashmi.pdfeditor.ui.common.MenuAction(label = "Text view", onClick = { more = false; editing = false })
         if (!editing) com.naeemhashmi.pdfeditor.ui.common.MenuAction(label = "Reading options", onClick = { more = false; showViewModes = true })
         if (format in setOf(DocumentFormat.HTML,DocumentFormat.CSS,DocumentFormat.JAVASCRIPT)) com.naeemhashmi.pdfeditor.ui.common.MenuAction(label = if (format == DocumentFormat.JAVASCRIPT) "Run JavaScript" else "Web view",onClick = { more = false; showCodePreview = true })
         if (format.isOffice) com.naeemhashmi.pdfeditor.ui.common.MenuAction(label = "Print preview", onClick = { more = false; showPrintPreview = true })
@@ -327,6 +328,8 @@ internal fun DocumentViewerScreen(
         onMessageShown = { message = null },
         confirmDiscard = hasChanges,
         actions = {
+            if (!editing) IconButton(onClick = { if (format.isOffice) showOfficeEditor = true else editing = true },enabled = if (format.isOffice) documentReady else editable) { Icon(Icons.Outlined.Edit,"Edit file") }
+            if (editing) IconButton(onClick = { editing = false }) { Icon(Icons.Outlined.Visibility,"Text view") }
             if (editing) EditorModePicker(editorMode)
             if (!editing) IconButton(onClick = { findRequest++ }, enabled = hasReadableText) { Icon(Icons.Outlined.Search, "Find in text") }
             if (editing) IconButton(onClick = ::saveCurrentSource, enabled = canSaveCurrent && !saving && hasChanges) { Icon(Icons.Outlined.Save, "Save document") }

@@ -21,7 +21,9 @@ internal object ProviderHttp : AiTransport {
         connection.apply {
             instanceFollowRedirects = false
             connectTimeout = 20_000
-            readTimeout = 120_000
+            readTimeout = 240_000
+            useCaches = false
+            setRequestProperty("Cache-Control","no-cache")
             requestMethod = if (body == null) "GET" else "POST"
             setRequestProperty("Accept", "application/json")
             if (provider == AiProvider.GEMINI) setRequestProperty("x-goog-api-key", key)
@@ -38,7 +40,12 @@ internal object ProviderHttp : AiTransport {
                     connection.outputStream.use { it.write(bytes) }
                 }
                 val status = connection.responseCode
-                if (status !in 200..299) throw AiApiException(status, connection.getHeaderField("Retry-After")?.toLongOrNull()?.coerceIn(0, 300))
+                if (status !in 200..299) {
+                    val raw = connection.errorStream?.use { streamErrorText(it) }.orEmpty()
+                    OcrDiagnostics.record(provider,path,"HTTP $status",0,key,raw)
+                    val detail = runCatching { org.json.JSONObject(raw).optJSONObject("error")?.optString("message") }.getOrNull()
+                    throw AiApiException(status, connection.getHeaderField("Retry-After")?.toLongOrNull()?.coerceIn(0,300),detail?.let { OcrDiagnostics.redact(it,key).take(500) })
+                }
                 val result = connection.inputStream.use { stream ->
                     val bytes = com.naeemhashmi.pdfeditor.core.document.readDocumentBytes(stream, 16 * 1024 * 1024) {
                         if (!continuation.isActive) throw kotlinx.coroutines.CancellationException()
@@ -47,6 +54,7 @@ internal object ProviderHttp : AiTransport {
                 }
                 if (continuation.isActive) continuation.resume(result)
             } catch (failure: Exception) {
+                OcrDiagnostics.record(provider,path,if (failure is AiApiException) "HTTP ${failure.status}" else failure.javaClass.simpleName,0,key,failure.message)
                 if (continuation.isActive) continuation.resumeWithException(
                     if (failure is java.io.IOException && failure !is AiApiException) AiConnectionException("Couldn’t reach the AI provider. Check your connection and retry. Completed pages are retained.") else failure
                 )
@@ -54,4 +62,11 @@ internal object ProviderHttp : AiTransport {
         }
         continuation.invokeOnCancellation { connection.disconnect(); future.cancel(true) }
     }
+}
+
+private fun streamErrorText(stream: java.io.InputStream): String {
+    val bytes = ByteArray(32_768)
+    var size = 0
+    while (size < bytes.size) { val count = stream.read(bytes,size,bytes.size-size);if (count < 0) break;if (count == 0) continue;size += count }
+    return String(bytes,0,size,Charsets.UTF_8)
 }

@@ -5,7 +5,7 @@ runner=$(cd "$(dirname "$0")/.." && pwd)/run_native_device_tests.sh
 fixture=$(mktemp -d)
 trap 'rm -rf "$fixture"' EXIT
 mkdir -p "$fixture/bin" "$fixture/source/visual"
-for index in {1..17}; do printf '\211PNG\r\n\032\nexample' > "$fixture/source/visual/$index.png"; done
+for index in {1..22}; do printf '\211PNG\r\n\032\nexample' > "$fixture/source/visual/$index.png"; done
 cat > "$fixture/bin/adb" <<'MOCK'
 #!/usr/bin/env bash
 printf '%s\n' "$*" >> "$FIXTURE/adb.log"

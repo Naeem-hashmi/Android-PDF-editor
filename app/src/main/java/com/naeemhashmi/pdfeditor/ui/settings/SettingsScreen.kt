@@ -63,14 +63,18 @@ import com.naeemhashmi.pdfeditor.ui.tools.LabeledSwitch
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-fun SettingsScreen(app: AppViewModel, onPrivacy: () -> Unit, onLicenses: () -> Unit) {
-    var section by rememberSaveable { mutableStateOf<String?>(null) }
+internal fun SettingsScreen(app: AppViewModel, onPrivacy: () -> Unit, onLicenses: () -> Unit, aiClient: com.naeemhashmi.pdfeditor.core.ai.AiOcrClient? = null) {
+    var sections by rememberSaveable { mutableStateOf(listOf<String>()) }
+    val section = sections.lastOrNull()
+    var childBack by remember { mutableStateOf<(() -> Boolean)?>(null) }
+    fun openSection(value: String) { childBack = null; sections = sections + value }
+    fun backSection() { if (childBack?.invoke() != true) { childBack = null; sections = sections.dropLast(1) } }
     var updateRequest by remember { mutableIntStateOf(0) }
     var updateStatus by remember { mutableStateOf<String?>(null) }
     var showNotes by remember { mutableStateOf(false) }
     val scroll = rememberScrollState()
-    LaunchedEffect(section) { scroll.scrollTo(0) }
-    BackHandler(enabled = section != null) { section = null }
+    LaunchedEffect(section,childBack) { scroll.scrollTo(0) }
+    BackHandler(enabled = section != null) { backSection() }
     if (updateRequest > 0) ApkUpdateDialog(checkRequest = updateRequest, onCheckResult = { updateStatus = it })
     if (showNotes) com.naeemhashmi.pdfeditor.ui.common.ActionDialog("What's new in ${BuildConfig.VERSION_NAME}", onClose = { showNotes = false }) {
         Text(BuildConfig.WHATS_NEW)
@@ -100,9 +104,9 @@ fun SettingsScreen(app: AppViewModel, onPrivacy: () -> Unit, onLicenses: () -> U
 
     Scaffold(topBar = {
         TopAppBar(
-            title = { Text(section ?: "Settings", Modifier.semantics { heading() }) },
+            title = { Text(if (childBack != null) "Available models" else section ?: "Settings", Modifier.semantics { heading() }) },
             navigationIcon = {
-                if (section != null) IconButton(onClick = { section = null }) { Icon(Icons.AutoMirrored.Filled.ArrowBack, "Back to settings") }
+                if (section != null) IconButton(onClick = { backSection() }) { Icon(Icons.AutoMirrored.Filled.ArrowBack, if (childBack != null) "Back to model setup" else "Back to ${sections.dropLast(1).lastOrNull() ?: "settings"}") }
             },
         )
     }) { padding ->
@@ -118,11 +122,11 @@ fun SettingsScreen(app: AppViewModel, onPrivacy: () -> Unit, onLicenses: () -> U
                     "Updates and about" to "Check for updates, release notes and app information",
                 ).forEach { (name, description) ->
                     ListItem(
-                        leadingContent = { Icon(com.naeemhashmi.pdfeditor.ui.common.menuIcon(name),null) },
+                        leadingContent = { Icon(com.naeemhashmi.pdfeditor.ui.common.menuIcon(name),null,tint = MaterialTheme.colorScheme.onSurface) },
                         trailingContent = { Icon(androidx.compose.material.icons.Icons.AutoMirrored.Filled.ArrowBack,null,modifier = Modifier.graphicsLayer(rotationZ = 180f)) },
                         headlineContent = { Text(name) },
                         supportingContent = { Text(description) },
-                        modifier = Modifier.clickable(role = Role.Button) { section = name },
+                        modifier = Modifier.clickable(role = Role.Button) { openSection(name) },
                     )
                 }
             }
@@ -148,7 +152,9 @@ fun SettingsScreen(app: AppViewModel, onPrivacy: () -> Unit, onLicenses: () -> U
                 LabeledSwitch("Invert PDF colors",pdfInverted,app.settings::setPdfInverted,"Black pages and light text, including scans")
 
             }
-            if (section == "AI OCR") AiOcrSettings()
+            if (section == "AI OCR") AiOcrOverview({ openSection("AI model setup") },{ openSection("OCR diagnostics") })
+            if (section == "AI model setup") AiOcrSettings(client = aiClient ?: remember { com.naeemhashmi.pdfeditor.core.ai.AiOcrClient() },onChildBackChanged = { childBack = it })
+            if (section == "OCR diagnostics") OcrDiagnosticsSettings()
             if (section == "Scanning") {
                 LabeledSwitch(
                     "Auto capture", autoCapture, app.settings::setAutoCapture,
@@ -164,10 +170,10 @@ fun SettingsScreen(app: AppViewModel, onPrivacy: () -> Unit, onLicenses: () -> U
                 val preferences = remember { com.naeemhashmi.pdfeditor.core.ai.AiPreferences(context) }
                 var aiConfig by remember { mutableStateOf(preferences.activeConfig()) }
                 com.naeemhashmi.pdfeditor.ui.components.SettingSelect("Recognition engine",if (aiConfig == null) "Offline OCR" else "AI OCR",listOf("Offline OCR","AI OCR"),{ choice ->
-                    if (choice == "Offline OCR") { preferences.disable(); aiConfig = null } else section = "AI OCR"
+                    if (choice == "Offline OCR") { preferences.disable(); aiConfig = null } else openSection("AI OCR")
                 }) { it }
-                com.naeemhashmi.pdfeditor.ui.components.SettingActionRow("AI provider and model",aiConfig?.let { "${it.provider.label} · ${it.model}" } ?: "Optional cloud recognition") { section = "AI OCR" }
-                com.naeemhashmi.pdfeditor.ui.components.SettingActionRow("Offline OCR (Tesseract)","Language and recognition quality") { section = "Offline OCR" }
+                com.naeemhashmi.pdfeditor.ui.components.SettingActionRow("AI provider and model",aiConfig?.let { "${it.provider.label} · ${it.model}" } ?: "Optional cloud recognition") { openSection("AI OCR") }
+                com.naeemhashmi.pdfeditor.ui.components.SettingActionRow("Offline OCR (Tesseract)","Language and recognition quality") { openSection("Offline OCR") }
             }
             if (section == "Offline OCR") {
                 com.naeemhashmi.pdfeditor.ui.components.SettingSelect("Default document language",language,OcrLanguage.entries,app.settings::setOcrLanguage) { it.label }

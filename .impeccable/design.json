@@ -712,8 +712,9 @@
       "Fallback UI palette only. Dynamic Material colors vary by wallpaper; near-black dark surfaces, subdued containers and bright paired foreground overrides stay enforced.",
       "Tonal ramps are synthesized OKLCH display metadata, not approved app tokens or an implemented theme scale.",
       "No custom motion tokens were found in the inspected shared controls; preserve native Material interaction behavior.",
-      "Source extraction of 0.21 only. Local build and native capture matrix were still running. No physical TalkBack, live Gemini/provider or current native screenshot validation is claimed. The generated launcher uses a separate non-red palette and a transparent alpha monochrome mask tinted by the system.",
-      "Launcher art: ivory and electric cyan with a tiny mint accent on midnight indigo. The packaged monochrome alpha mask is system-tinted; generated artwork colors are not UI theme tokens."
+      "Source extraction of 0.21 only. See docs/VALIDATION_0_21_0.md for evolving build, test and native capture evidence. No physical TalkBack or live Gemini/provider validation is claimed. The generated launcher uses a separate non-red palette and a transparent alpha monochrome mask tinted by the system.",
+      "Launcher art: ivory and electric cyan with a tiny mint accent on midnight indigo. The packaged monochrome alpha mask is system-tinted; generated artwork colors are not UI theme tokens.",
+      "Model application: Apply model becomes disabled Applied when the draft matches the active configuration, using existing secondaryContainer/onSecondaryContainer colors. It exposes Active for new tasks with a polite live region; draft changes restore Apply model and Not applied."
     ]
   },
   "components": [

@@ -210,6 +210,7 @@ class NativeDocumentSmokeTest {
             compose.waitUntil(20000) { compose.onAllNodesWithText("OCR test passed for 10 pages",substring = true).fetchSemanticsNodes().isNotEmpty() }
             compose.onNodeWithContentDescription("Apply tested OCR model").performScrollTo().performClick()
             compose.waitUntil(5000) { com.naeemhashmi.pdfeditor.core.ai.AiPreferences(context).activeConfig()?.pagesPerRequest == 10 }
+            compose.onNodeWithText("Applied").assertIsDisplayed().assertIsNotEnabled()
             capture("22-model-test-applied")
             compose.runOnIdle { surface.value = "home" }
             val expanded = context.resources.configuration.screenWidthDp >= 600

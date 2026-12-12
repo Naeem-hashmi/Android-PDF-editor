@@ -182,6 +182,7 @@ internal fun AiOcrSettings(client: AiOcrClient = AiOcrClient(), suppliedVault: P
         }) { Text("Test OCR") }
         HorizontalDivider()
         Text("AI OCR sends document page images to your provider. Charges may apply.",style = MaterialTheme.typography.bodySmall)
+        val alreadyApplied = savedKey && keyInput.isBlank() && model != null && applied == configuration()
         Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
             Text("Apply for new tasks", Modifier.weight(1f))
             Button(onClick = {
@@ -194,7 +195,13 @@ internal fun AiOcrSettings(client: AiOcrClient = AiOcrClient(), suppliedVault: P
                     enabled = next; previous = preferences.savedConfig(); applied = preferences.activeConfig()
                     status = if (next) "AI OCR enabled" else "Offline OCR enabled"
                 }
-            }, enabled = !busy && savedKey && model != null && testedAt != null, modifier = Modifier.semantics { contentDescription = "Apply tested OCR model" }) { Text("Apply model") }
+            }, enabled = !busy && savedKey && model != null && testedAt != null && !alreadyApplied,
+                colors = if (alreadyApplied) ButtonDefaults.buttonColors(disabledContainerColor = MaterialTheme.colorScheme.secondaryContainer,disabledContentColor = MaterialTheme.colorScheme.onSecondaryContainer) else ButtonDefaults.buttonColors(),
+                modifier = Modifier.semantics {
+                contentDescription = "Apply tested OCR model"
+                stateDescription = if (alreadyApplied) "Active for new tasks" else "Not applied"
+                liveRegion = LiveRegionMode.Polite
+            }) { Text(if (alreadyApplied) "Applied" else "Apply model") }
         }
 
         if (advanced) {

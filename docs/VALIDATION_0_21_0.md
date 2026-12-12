@@ -1,6 +1,6 @@
 # Pagewell 0.21.0 validation
 
-Status: local implementation checks passed; compressed release payload passed; native matrix is in progress. This file must be updated with actual results before release.
+Status: local implementation checks passed; compressed release payload and six-device native matrix passed; central GitHub verification passed; the independent review requested one applied-state feedback fix, now under final validation. This file must be updated with actual results before release.
 
 ## Local checks
 
@@ -38,9 +38,19 @@ The updater-enabled unsigned 0.21.0 release assembled with R8/resource shrinking
 
 | APK | Bytes | Decimal MB | MiB |
 | --- | ---: | ---: | ---: |
-| arm64-v8a | 27,081,828 | 27.08 | 25.83 |
-| armeabi-v7a | 25,878,292 | 25.88 | 24.68 |
-| x86_64 | 27,418,428 | 27.42 | 26.15 |
-| universal | 50,304,794 | 50.30 | 47.97 |
+| arm64-v8a | 27,081,084 | 27.08 | 25.83 |
+| armeabi-v7a | 25,877,548 | 25.88 | 24.68 |
+| x86_64 | 27,417,684 | 27.42 | 26.15 |
+| universal | 50,304,050 | 50.30 | 47.97 |
 
 These are local unsigned Cloud-fallback sizes; signed GitHub artifacts may differ slightly. The release workflow repeats payload verification using the pinned upstream dependency before protected signing. The ABI-aware updater selects the device APK; universal is larger because it includes all three native architectures.
+
+## Native Android matrix
+
+Run [48942139088](https://github.com/Naeem-hashmi/Android-PDF-editor/actions/runs/48942139088), code commit `0e1489650e19ec01bb08a608c40247d72f5e3f43`, produced 8 passing tests and 22 PNG captures on each of API 33, 34, 35, 36 and 37.0 phones plus the API 37.0 tablet: 48 cases, no failures/errors/skips, 132 captures total. Phones are 1440×2560 light/portrait; tablet is 2560×1600 dark/landscape at font scale 1.3. The 37.0 system images exercise 16 KB page-size native compatibility. Root verified all PNGs decode, opened every device contact sheet and inspected full-size phone editor/test-apply and tablet discovery/menu captures. Independent finish review returned `fix` for one issue: after Apply, completion feedback was offscreen. The correction shows a visible Applied state at the action, uses readable paired tonal colors, retains a polite active-state announcement and prevents redundant Apply. Draft changes restore the action. Focused regression/lint/instrumentation assembly passed in 3m06s; final compressed build and native recapture are pending.
+
+Native checks include actual bundled OCR/model loading, PDFium rendering, Android Keystore, offline local HTML/styles/images and JavaScript isolation; actual tab swipes, per-source folder navigation and active-window accessibility node confinement; normal 10/10/5-page JPEG batches and a rejected group recovered individually before returning to 10/5. The provider transport remains a controlled fixture, not live Gemini recognition.
+
+Central GitHub verification on the baseline refinement commit also passed: 236 cases, zero failures/errors, five intentional skips; debug assembly and lint passed. Native and local reports are reported separately, not added to claim unique test coverage.
+
+The final Applied-state correction passed a second updater-enabled compressed release build and debug lint in 6m17s. All four payload checks and English/Urdu model hashes passed again; sizes in the table reflect this final local build. The four focused AI settings regressions passed with no failures/skips before the paired-color adjustment; the subsequent release/lint compile and upcoming full CI cover the final source.

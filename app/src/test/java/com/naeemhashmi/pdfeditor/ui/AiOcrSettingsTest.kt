@@ -46,6 +46,7 @@ class AiOcrSettingsTest {
         assertEquals(2,calls)
         compose.onNodeWithContentDescription("Apply tested OCR model").performScrollTo().assertIsEnabled().performClick()
         compose.waitUntil(5000) { AiPreferences(compose.activity).activeConfig()?.model == "models/returned-model" }
+        compose.waitUntil(5000) { runCatching { compose.onNodeWithText("Applied").assertIsDisplayed();true }.getOrDefault(false) }
         compose.onNodeWithText("Applied").assertIsDisplayed().assertIsNotEnabled()
         compose.onNodeWithContentDescription("Apply tested OCR model").assert(
             SemanticsMatcher.expectValue(androidx.compose.ui.semantics.SemanticsProperties.StateDescription,"Active for new tasks"))

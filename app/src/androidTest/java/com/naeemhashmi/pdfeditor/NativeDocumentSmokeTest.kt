@@ -191,7 +191,7 @@ class NativeDocumentSmokeTest {
             compose.onNodeWithContentDescription("Back to AI OCR").performClick()
             compose.onNodeWithText("Model setup and testing").performClick()
             capture("05-ai-setup")
-            compose.onNodeWithText("Gemini").performClick()
+            compose.onNodeWithText("Provider").performClick()
             compose.onNodeWithContentDescription("Outside menu. Double tap to close").assertHasClickAction()
             compose.onNodeWithText("OpenRouter").assertExists()
             compose.waitUntil(15000) { "OpenRouter" in activeText() }
@@ -220,6 +220,7 @@ class NativeDocumentSmokeTest {
             compose.waitUntil(20000) { compose.onAllNodesWithText("OCR test passed for 10 pages",substring = true).fetchSemanticsNodes().isNotEmpty() }
             compose.onNodeWithContentDescription("Apply tested OCR model").performScrollTo().performClick()
             compose.waitUntil(15000) { com.naeemhashmi.pdfeditor.core.ai.AiPreferences(context).activeConfig()?.pagesPerRequest == 10 }
+            compose.waitUntil(15000) { runCatching { compose.onNodeWithText("Applied").assertIsDisplayed();true }.getOrDefault(false) }
             compose.onNodeWithText("Applied").assertIsDisplayed().assertIsNotEnabled()
             capture("22-model-test-applied")
             compose.runOnIdle { surface.value = "reader" }

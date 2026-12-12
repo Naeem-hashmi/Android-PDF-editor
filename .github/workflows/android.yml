@@ -42,6 +42,7 @@ jobs:
           "$sdk/build-tools/35.0.0/aapt2" version
       - uses: gradle/actions/setup-gradle@v4
       - run: bash scripts/tests/verify_native_runner.sh
+      - run: python3 scripts/tests/verify_play_submission.py
       - run: ./gradlew --continue assembleDebug testDebugUnitTest lintDebug
       - name: Save verification reports and UI screenshots
         if: always()

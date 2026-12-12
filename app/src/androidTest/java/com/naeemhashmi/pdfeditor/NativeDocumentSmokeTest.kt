@@ -58,6 +58,7 @@ class NativeDocumentSmokeTest {
         val model = com.naeemhashmi.pdfeditor.ui.AppViewModel(app)
         val surface = mutableStateOf("reader")
         val previousSpeech = com.naeemhashmi.pdfeditor.core.speech.SpeechPreferences(context).read()
+        com.naeemhashmi.pdfeditor.core.speech.SpeechPreferences(context).save(com.naeemhashmi.pdfeditor.core.speech.SpeechOptions(engine = InstrumentationRegistry.getInstrumentation().context.packageName,voice = "test-en",language = "en-US"))
         var createdNoteId: String? = null
         val previousAi = com.naeemhashmi.pdfeditor.core.ai.AiPreferences(context).savedConfig()
         val previousAiEnabled = com.naeemhashmi.pdfeditor.core.ai.AiPreferences(context).enabled()
@@ -442,6 +443,7 @@ class NativeDocumentSmokeTest {
 
     @Test fun installedSpeechEngineListsVoicesAndExportsBoundedWavChunks() = runBlocking<Unit> {
         val engine = InstrumentationRegistry.getInstrumentation().context.packageName
+        assertTrue("The requested test engine must be discoverable by Android",com.naeemhashmi.pdfeditor.core.speech.installedSpeechEngines(context).any { it.id == engine })
         val output = File(context.cacheDir,"native-speech.wav")
         var languages = emptySet<String>()
         try {

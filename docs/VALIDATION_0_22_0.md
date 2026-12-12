@@ -40,3 +40,18 @@ All four final local APKs pass the packaged English/Urdu model SHA-256 checks, n
 | universal | 50,411,850 | 50.41 |
 
 The ABI-aware updater selects the device-specific APK; universal contains all native architectures. Signed upstream CI artifacts can differ slightly. The final native-runner regression checks also pass.
+
+## Upgrade identity check
+
+Downloaded the actual published v0.21.0 ARM64 APK. Its SHA-256 matches `pagewell-update-arm64-v8a.json`; AAPT2 confirms the same package and code 22, preceding code 23 in the new local build. `apksigner verify --print-certs` reports signer SHA-256 `2ef6c097b7147eef4449816b160602b336f4101efd209e103c8ab4ce85b37963`. Reading the protected environment's public signer variable through the current integration returns HTTP 403; its value was not read or changed. The protected release job can use the existing configuration, as demonstrated by the successful 0.21 release. Compare the eventual signed 0.22 APK against the published signer before claiming an actual signed in-place upgrade. A physical device update has not been performed here.
+
+## First complete CI run and native diagnosis
+
+[Run 48985796773](https://github.com/Naeem-hashmi/Android-PDF-editor/actions/runs/48985796773) at source `8a6869616e9d3f19a8812dbcb99db609dc71a582` passed central verification: **256 cases, zero failures/errors, five intentional skips**, debug assembly and lint. All six native jobs executed nine cases each, with the same two failures per device. Release jobs were skipped; no 0.22 release was started.
+
+- The reader test tag described the outer Scaffold area including the footer. Its 85%-height swipe landed on page controls rather than empty document space. The tag now describes the inset content area, and gestures cover the content's horizontal padding too. The actual page-change assertion is retained.
+- The test TTS service lacked `android.intent.category.DEFAULT`. Android's `TtsEngines` queries services with `MATCH_DEFAULT_ONLY`, so the requested fixture was not discovered and TextToSpeech silently fell back to Google TTS; its network synthesis failed. The fixture now has the category, the native test explicitly asserts discovery and selects that installed test engine before UI captures. Production discovery uses the same flag, rejects unavailable explicit engines and restricts service binding to the selected engine so a fallback provider cannot receive text. A new binding regression test covers this contract.
+
+Reference: https://android.googlesource.com/platform/frameworks/base/+/refs/heads/main/core/java/android/speech/tts/TtsEngines.java (engine discovery and `MATCH_DEFAULT_ONLY`). Corrections require local checks and another full native run; the failed native run is not a pass and produced no complete UI review evidence.
+
+The native-fix local run passes SpeechTest (10), ReaderHeaderTest (1) and WorkspaceCoreTest (5), with no failures/skips, plus debug lint and updater-enabled compressed release assembly (6m28s). All four regenerated APK payload checks pass. Test-APK DEX inspection showed that its Kotlin runtime is deliberately supplied by the target app and is not packaged in the test APK. The separately launched test service is therefore implemented in Java using platform/Java classes only; its own process cannot rely on the instrumented target app's class loader. Java test-APK assembly and final debug lint also pass (46s and 2m56s). This service remains test-only. Corrected native device execution is still required.

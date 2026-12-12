@@ -18,7 +18,7 @@ internal interface SpeechCallbacks {
     fun error(id: String,message: String)
 }
 internal fun installedSpeechEngines(context: Context): List<SpeechEngineInfo> = runCatching {
-    context.packageManager.queryIntentServices(android.content.Intent(TextToSpeech.Engine.INTENT_ACTION_TTS_SERVICE),0).mapNotNull { info ->
+    context.packageManager.queryIntentServices(android.content.Intent(TextToSpeech.Engine.INTENT_ACTION_TTS_SERVICE),android.content.pm.PackageManager.MATCH_DEFAULT_ONLY).mapNotNull { info ->
         info.serviceInfo?.let { SpeechEngineInfo(it.packageName,info.loadLabel(context.packageManager).toString()) }
     }.distinctBy { it.id }.sortedBy { it.label }
 }.getOrDefault(emptyList())
@@ -37,12 +37,23 @@ internal fun speechError(code: Int): String = when(code) {
     TextToSpeech.ERROR_OUTPUT -> "The speech engine couldn't write or play audio. Check audio output and available storage."
     else -> "The speech engine couldn't complete this sentence. Retry or choose another engine."
 }
+/** An explicit choice must never fall back to a different provider's engine. */
+internal class SelectedSpeechContext(base: Context,private val selected: String?) : android.content.ContextWrapper(base) {
+    override fun getApplicationContext(): Context = this
+    private fun allowed(service: android.content.Intent) = selected == null || (service.`package` ?: service.component?.packageName) == selected
+    override fun bindService(service: android.content.Intent,connection: android.content.ServiceConnection,flags: Int): Boolean =
+        allowed(service) && super.bindService(service,connection,flags)
+    override fun bindService(service: android.content.Intent,flags: Int,executor: java.util.concurrent.Executor,connection: android.content.ServiceConnection): Boolean =
+        allowed(service) && super.bindService(service,flags,executor,connection)
+}
+
 internal class AndroidSpeechBackend(context: Context,engine: String?,private val callbacks: SpeechCallbacks) : SpeechBackend {
     private val main = Handler(Looper.getMainLooper())
     private var closed = false
     private lateinit var tts: TextToSpeech
     init {
-        tts = TextToSpeech(context.applicationContext,{ status -> main.post {
+        require(engine == null || installedSpeechEngines(context).any { it.id == engine }) { "The selected speech engine is unavailable. Choose an installed engine in speech settings." }
+        tts = TextToSpeech(SelectedSpeechContext(context.applicationContext,engine),{ status -> main.post {
             if (!closed) {
                 val engines = tts.engines.orEmpty().map { SpeechEngineInfo(it.name,it.label) }
                 if (status != TextToSpeech.SUCCESS) { callbacks.ready(engine ?: tts.defaultEngine.orEmpty(),engines,emptyList(),null);callbacks.error("init","No usable speech voice is ready. Select an installed engine and language in speech settings.") }

@@ -107,6 +107,26 @@ class SpeechTest {
         assertFalse(empty.state.value.ready)
         assertTrue(empty.state.value.error!!.contains("no available voice"));empty.close()
     }
+    @Test fun explicitEngineBindingCannotFallBackToAnotherProvider() {
+        val requests = mutableListOf<String?>()
+        val base = object : android.content.ContextWrapper(context) {
+            override fun bindService(service: android.content.Intent,connection: android.content.ServiceConnection,flags: Int): Boolean { requests += service.`package`;return true }
+        }
+        val selected = SelectedSpeechContext(base,"chosen.engine")
+        val connection = object : android.content.ServiceConnection {
+            override fun onServiceConnected(name: android.content.ComponentName,binder: android.os.IBinder) {}
+            override fun onServiceDisconnected(name: android.content.ComponentName) {}
+        }
+        assertTrue(selected.bindService(android.content.Intent().setPackage("chosen.engine"),connection,Context.BIND_AUTO_CREATE))
+        assertFalse(selected.bindService(android.content.Intent().setPackage("fallback.engine"),connection,Context.BIND_AUTO_CREATE))
+        assertEquals(listOf("chosen.engine"),requests)
+        try { AndroidSpeechBackend(context,"missing.engine",object : SpeechCallbacks {
+            override fun ready(engineId: String,engines: List<SpeechEngineInfo>,voices: List<SpeechVoiceInfo>,defaultVoice: String?) {}
+            override fun done(id: String) {}
+            override fun range(id: String,start: Int) {}
+            override fun error(id: String,message: String) {}
+        });fail("Missing engine must not silently select another provider") } catch (expected: IllegalArgumentException) { assertTrue(expected.message!!.contains("unavailable")) }
+    }
     @Test fun wavMergeWritesOneHeaderAndRejectsMismatchedOrTruncatedAudio() {
         val first = folder.newFile("one.wav");val second = folder.newFile("two.wav")
         writeWave(first,byteArrayOf(1,0,2,0));writeWave(second,byteArrayOf(3,0,4,0))

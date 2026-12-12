@@ -359,9 +359,9 @@ fun ReaderScreen(app: AppViewModel, taskId: String, initialPage: Int = 0, onBack
         },
     ) { padding ->
         Column(
-            Modifier.fillMaxSize().testTag("reader_content").padding(padding).padding(horizontal = 16.dp)
+            Modifier.fillMaxSize().padding(padding).testTag("reader_content")
                 .horizontalNavigation(index,!editing && index > 0,!editing && index < total-1,
-                    onPrevious = { go(index-1) },onNext = { go(index+1) })
+                    onPrevious = { go(index-1) },onNext = { go(index+1) }).padding(horizontal = 16.dp)
         ) {
             if (running) {
                 val p = task?.progress

@@ -4,6 +4,10 @@ Prepared: **12 December 2026**. Developer: **Naeem Hashmi**. Public support/priv
 
 یہ فائل Play Console میں قدم بہ قدم معلومات بھرنے کے لیے ہے۔ `COPY` والے حصوں کا متن کاپی کریں۔ `OWNER` یا `REVIEW` والی جگہیں حقیقی اکاؤنٹ/پالیسی معلومات کے مطابق مکمل کریں۔ APK کی کامیاب build کا مطلب Play پر اشاعت نہیں؛ signed AAB، declarations، testing اور Google review الگ مراحل ہیں۔ موجودہ app validation کی اصل حالت `VALIDATION_0_22_0.md` میں ہے۔
 
+## Current provider-age decision — required before submitting
+
+The owner initially selected 13+. A later check of Gemini API Additional Terms (effective 23 March 2026) found an explicit 18+ requirement and a prohibition on API clients directed to or likely accessed by under-18s: https://ai.google.dev/gemini-api/terms#age-requirements . **The 13+ audience entries below are on hold, not ready to submit with the current Gemini integration.** The owner is choosing between an 18+ release retaining AI and a 13+ Play variant without cloud AI. Parental permission alone does not override provider age restrictions. Target-audience declarations must match the actual chosen app behavior. Region, billing and other provider terms also need review; changing an audience checkbox is not a certification of provider compliance.
+
 ## 1. What you need before submission
 
 - Play Console developer account with identity, contact and any device/organization verification completed. Public developer name: **Naeem Hashmi**. Legal identity/address must match your verified account; this pack does not invent them.
@@ -214,7 +218,9 @@ Build from the tested release source with your upload signing configuration secu
 ./gradlew clean bundleRelease
 ```
 
-Do **not** pass `-PpagewellGithubUpdates=true`. The optional unsigned validation mode is not an uploadable final AAB. Expected output:
+Do **not** pass `-PpagewellGithubUpdates=true`. The optional unsigned validation mode is not an uploadable final AAB. The Play variant was assembled locally as an **unsigned validation AAB** on 12 December 2026. Its archive has no installer permission or signing certificate; bundled OCR hashes and ARM64 16KB ELF alignment pass. It is not upload-ready and does not replace a final signed bundle/device-APK check.
+
+Expected output:
 
 ```text
 app/build/outputs/bundle/release/app-release.aab
@@ -299,7 +305,7 @@ Optional external integration: User-provided AI OCR API key
 
 ## 16. Hosting status and public URLs
 
-The following publicly readable GitHub document pages were verified anonymously with HTTP200 and readable developer/contact text on12 December2026. They persist beyond the Cloud session.
+The following publicly readable GitHub document pages were verified anonymously with HTTP200 and readable developer/contact text on 12 December 2026. They persist beyond the Cloud session.
 
 **Privacy policy URL — COPY into Console:**
 

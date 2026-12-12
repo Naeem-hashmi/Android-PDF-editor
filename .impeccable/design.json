@@ -1,6 +1,6 @@
 {
   "schemaVersion": 2,
-  "generatedAt": "2026-12-12T06:27:12.914714+00:00",
+  "generatedAt": "2026-12-12T18:18:15.196453+00:00",
   "title": "Design System: Pagewell",
   "extensions": {
     "colorMeta": {
@@ -712,9 +712,14 @@
       "Fallback UI palette only. Dynamic Material colors vary by wallpaper; near-black dark surfaces, subdued containers and bright paired foreground overrides stay enforced.",
       "Tonal ramps are synthesized OKLCH display metadata, not approved app tokens or an implemented theme scale.",
       "No custom motion tokens were found in the inspected shared controls; preserve native Material interaction behavior.",
-      "Source extraction of 0.21 only. See docs/VALIDATION_0_21_0.md for evolving build, test and native capture evidence. No physical TalkBack or live Gemini/provider validation is claimed. The generated launcher uses a separate non-red palette and a transparent alpha monochrome mask tinted by the system.",
+      "Source extraction includes the user-authorized 0.22 incumbent extension. Separate docs/VALIDATION_0_22_0.md records successful CI 49006053990 at 1e4ccd441fc99d6dfa6540542dc178f534349fa9: 257 central cases, zero failures/errors, five intentional skips; 54 native cases across six configurations, no failures/errors/skips, 27 captures per configuration. The primary visual pass inspected all six plus detailed phone/tablet views with no material defect in that bounded pass; independent native visual review remains pending. Source extraction does not certify physical TalkBack, OEM installation, speech quality or live provider accuracy. Earlier 0.21 evidence retains its own scope.",
       "Launcher art: ivory and electric cyan with a tiny mint accent on midnight indigo. The packaged monochrome alpha mask is system-tinted; generated artwork colors are not UI theme tokens.",
-      "Model application: Apply model becomes disabled Applied when the draft matches the active configuration, using existing secondaryContainer/onSecondaryContainer colors. It exposes Active for new tasks with a polite live region; draft changes restore Apply model and Not applied."
+      "Model application: Apply model becomes disabled Applied when the draft matches the active configuration, using existing secondaryContainer/onSecondaryContainer colors. It exposes Active for new tasks with a polite live region; draft changes restore Apply model and Not applied.",
+      "0.22 source patterns: Notes replaces Settings in primary navigation; Settings is a main-header route. Local note editor links saved notes to their source. Compact Android TTS sentence player/settings/WAV export share native controls.",
+      "Recognition method is per document; provider/key setup leads to searchable models with header refresh, then testing/application. Batch and images and Provider usage are dedicated child pages.",
+      "Shared horizontal navigation covers full reader/document content where applicable: 48dp drag, or 16dp with at least 400dp/s same-direction velocity; source provides previous/next accessibility actions and disables reader swipes while editing.",
+      "Legal HTML uses the inherited Read-mode palette, 17px system text, 74ch measure, 48px navigation targets, skip/focus and paired selection colors. Scoped presentation review only; public hosting uses verified GitHub Markdown URLs, not a claimed standalone Pages deployment.",
+      "Release notes are semantic bullet rows. Verified download automation claims one installer handoff per work ID while resumed; Android and the explicit recovery action control installation. Source intent only."
     ]
   },
   "components": [
@@ -738,7 +743,7 @@
       "name": "Setting selector",
       "kind": "input",
       "refersTo": "setting-select",
-      "description": "Read-only Material field with ExposedDropdownMenuBox and native noneditable menuAnchor; opens the shared focusable compact ActionDialog popup with native radio choice rows, accessible outside-close target and labeled X over the 48dp trailing-arrow anchor. This illustrative HTML preview shows the closed field only; Compose is authoritative. OCR hierarchy separates recognition, AI overview, model setup/testing and child model discovery; Back returns one level.",
+      "description": "Read-only Material field with ExposedDropdownMenuBox and native noneditable menuAnchor; opens the shared focusable compact ActionDialog popup with native radio choice rows, accessible outside-close target and labeled X over the 48dp trailing-arrow anchor. This illustrative HTML preview shows the closed field only; Compose is authoritative. OCR hierarchy separates recognition, AI overview, model setup/testing and child model discovery; Back returns one level. Model discovery puts refresh in the header, then Continue to model test returns to setup. Batch/images and provider usage are dedicated children.",
       "html": "<label class=\"ds-select-label\">Theme<select class=\"ds-select\"><option>System default</option><option>Light</option><option>Dark</option></select></label>",
       "css": ".ds-select-label{display:block;color:#534341;font:400 12px/16px sans-serif}.ds-select{display:block;width:100%;min-height:56px;border:1px solid #857371;border-radius:4px;padding:12px 16px;color:#201A19;background:#FFFBFF;font:400 16px/24px sans-serif}.ds-select:hover{border-color:#201A19}.ds-select:focus-visible{outline:2px solid #B3261E;outline-offset:1px}.ds-select:active{background:#FCF0EE}"
     },
@@ -747,7 +752,7 @@
       "kind": "card",
       "refersTo": "choice-selected",
       "description": "Native radio choice card with a selected outline and label. Illustrative HTML preview; Compose is authoritative.",
-      "html": "<button class=\"ds-choice\" role=\"radio\" aria-checked=\"true\"><strong>Accurate</strong><span>Higher resolution for small text</span><span aria-hidden=\"true\">\u2713</span></button>",
+      "html": "<button class=\"ds-choice\" role=\"radio\" aria-checked=\"true\"><strong>Accurate</strong><span>Higher resolution for small text</span><span aria-hidden=\"true\">✓</span></button>",
       "css": ".ds-choice{display:grid;grid-template-columns:1fr auto;width:100%;min-height:48px;text-align:left;border:2px solid #B3261E;border-radius:12px;background:#FFDAD6;color:#410002;padding:16px;font:400 14px/20px sans-serif}.ds-choice strong{font:600 16px/24px sans-serif}.ds-choice span:first-of-type{grid-column:1}.ds-choice:hover{filter:brightness(.98)}.ds-choice:focus-visible{outline:3px solid #857371;outline-offset:3px}.ds-choice:active{filter:brightness(.94)}"
     },
     {
@@ -762,7 +767,7 @@
       "name": "Compact tabs",
       "kind": "nav",
       "refersTo": "action-menu-row",
-      "description": "Scrollable native selected-state tabs; file/task content also offers >64dp horizontal swipes and Next tab/Previous tab accessibility actions. Files preserve per-tab folder stacks. Illustrative HTML preview; Compose is authoritative.",
+      "description": "Scrollable native selected-state tabs; file/task content also offers 48dp horizontal drags or same-direction 16dp flings at ≥400dp/s, plus Next tab/Previous tab accessibility actions. Files preserve per-tab folder stacks. Illustrative HTML preview; Compose is authoritative.",
       "html": "<div class=\"ds-tabs\" role=\"tablist\" aria-label=\"Tasks\"><button role=\"tab\" aria-selected=\"true\">All</button><button role=\"tab\" aria-selected=\"false\">Running</button><button role=\"tab\" aria-selected=\"false\">Completed</button></div>",
       "css": ".ds-tabs{display:flex;overflow-x:auto;background:#FFFBFF}.ds-tabs button{min-height:48px;flex-shrink:0;border:0;border-bottom:3px solid transparent;padding:12px 16px;background:transparent;color:#534341;font:500 14px/20px sans-serif}.ds-tabs button[aria-selected=\"true\"]{color:#B3261E;border-bottom-color:#B3261E}.ds-tabs button:hover{background:#FCF0EE}.ds-tabs button:focus-visible{outline:2px solid #B3261E;outline-offset:-3px}.ds-tabs button:active{background:#FFDAD6}"
     },
@@ -770,8 +775,8 @@
       "name": "Primary navigation",
       "kind": "nav",
       "refersTo": "action-menu-row",
-      "description": "Labeled Material navigation bar below 600dp and rail at wider widths; preview shows a compact subset. Illustrative HTML preview; Compose is authoritative.",
-      "html": "<nav class=\"ds-nav\" aria-label=\"Primary\"><button aria-current=\"page\">Files</button><button>Tasks</button><button>Settings</button></nav>",
+      "description": "Labeled Material Tools/Files/Scan/Tasks/Notes navigation below 600dp, rail above; Scan is an action. Settings opens from main headers. Preview shows a subset; Compose is authoritative.",
+      "html": "<nav class=\"ds-nav\" aria-label=\"Primary\"><button aria-current=\"page\">Files</button><button>Tasks</button><button>Notes</button></nav>",
       "css": ".ds-nav{display:flex;gap:8px;background:#FCF0EE;padding:8px}.ds-nav button{flex:1;min-height:64px;border:0;border-radius:16px;background:transparent;color:#534341;font:500 12px/16px sans-serif}.ds-nav button[aria-current]{background:#FFDAD6;color:#410002}.ds-nav button:hover{background:#F5DDDA}.ds-nav button:focus-visible{outline:2px solid #B3261E;outline-offset:1px}.ds-nav button:active{filter:brightness(.94)}@media(min-width:600px){.ds-nav{flex-direction:column;width:80px}.ds-nav button{flex:auto}}"
     },
     {
@@ -781,11 +786,27 @@
       "description": "Tertiary tonal note for supporting guidance. Illustrative HTML preview; Compose is authoritative.",
       "html": "<aside class=\"ds-note\"><svg aria-hidden=\"true\" viewBox=\"0 0 24 24\" width=\"24\" height=\"24\"><circle cx=\"12\" cy=\"12\" r=\"9\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"2\"/><path d=\"M12 11v6M12 7v2\" stroke=\"currentColor\" stroke-width=\"2\"/></svg><span>AI OCR sends document page images to your provider. Charges may apply.</span></aside>",
       "css": ".ds-note{display:flex;align-items:flex-start;gap:12px;background:#FAE0A6;color:#241A00;border-radius:12px;padding:12px;font:400 14px/20px sans-serif}.ds-note svg{flex-shrink:0}"
+    },
+    {
+      "name": "Settings action row",
+      "kind": "button",
+      "refersTo": "setting-action-row",
+      "description": "Aligned full-row native button, minimum 80dp; 24dp leading icon, title, single-line summary and disclosure. Illustrative preview; Compose is authoritative.",
+      "html": "<button class=\"ds-setting-row\"><svg aria-hidden=\"true\" viewBox=\"0 0 24 24\" width=\"24\" height=\"24\"><path d=\"M4 6h16M4 12h16M4 18h16\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"2\"/></svg><span><strong>Batch and images</strong><small>5 pages · 2400 px</small></span><svg aria-hidden=\"true\" viewBox=\"0 0 24 24\" width=\"24\" height=\"24\"><path d=\"m9 6 6 6-6 6\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"2\"/></svg></button>",
+      "css": ".ds-setting-row{display:flex;align-items:center;gap:16px;width:100%;min-height:80px;padding:12px 16px;border:0;text-align:left;background:#FFFBFF;color:#201A19;font:400 16px/24px sans-serif}.ds-setting-row>span{flex:1;min-width:0}.ds-setting-row strong{display:block;font:inherit}.ds-setting-row small{display:block;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;color:#534341;font:400 12px/16px sans-serif}.ds-setting-row svg{flex-shrink:0}.ds-setting-row:hover{background:#FCF0EE}.ds-setting-row:focus-visible{outline:2px solid #B3261E;outline-offset:-3px}.ds-setting-row:active{background:#FFDAD6}.ds-setting-row:disabled{opacity:.38}"
+    },
+    {
+      "name": "Compact header search",
+      "kind": "input",
+      "refersTo": "search-header-field",
+      "description": "Single-line BasicTextField replaces the title in the native bar, minimum 48dp, labeled hint and primary cursor. Close clears query/focus; illustrative open field only. Compose is authoritative.",
+      "html": "<input class=\"ds-header-search\" aria-label=\"Search notes\" placeholder=\"Search notes\" type=\"search\">",
+      "css": ".ds-header-search{width:100%;min-height:48px;padding:0;border:0;background:#FFFBFF;color:#201A19;caret-color:#B3261E;font:600 16px/24px sans-serif}.ds-header-search::placeholder{color:#534341;opacity:1}.ds-header-search:hover{background:#FCF0EE}.ds-header-search:focus-visible{outline:2px solid #B3261E;outline-offset:2px}"
     }
   ],
   "narrative": {
     "northStar": "Accessible document workspace",
-    "overview": "Pagewell uses native Android controls with a red Material 3 fallback UI accent and a separate midnight-indigo, ivory and cyan launcher identity. The interface serves reading, editing, scanning and document management through compact, labeled actions. Minimalism means reducing competing controls and revealing advanced settings when needed while keeping accessibility intact.\n\nThis is a code-led record of the incumbent system and the approved compact refinement, not a new visual world or an approved visual comp. The direction is recorded in [the compact UX plan](docs/COMPACT_UX_PLAN.md) and [the 0.21 refinement plan](docs/REFINEMENT_0_21_PLAN.md). No PRODUCT.md was present at extraction. The launcher uses generated interlocking document ribbons with a separate cursor, replacing the book/red mark; its generated origin, packaging and transparent monochrome alpha mask are recorded in [logo provenance](docs/LOGO_PROVENANCE.md).",
+    "overview": "Pagewell uses native Android controls with a red Material 3 fallback UI accent and a separate midnight-indigo, ivory and cyan launcher identity. The interface serves reading, editing, scanning and document management through compact, labeled actions. Minimalism means reducing competing controls and revealing advanced settings when needed while keeping accessibility intact.\n\nThis is a code-led record of the incumbent system and the approved compact refinement, not a new visual world or an approved visual comp. The direction is recorded in [the compact UX plan](docs/COMPACT_UX_PLAN.md) and [the 0.21 refinement plan](docs/REFINEMENT_0_21_PLAN.md), extended by the user-authorized 0.22 navigation, notes, speech and recognition patterns below. No PRODUCT.md was present at extraction. The launcher uses generated interlocking document ribbons with a separate cursor, replacing the book/red mark; its generated origin, packaging and transparent monochrome alpha mask are recorded in [logo provenance](docs/LOGO_PROVENANCE.md).",
     "keyCharacteristics": [
       "Native Material 3 controls with red fallback accents and a distinct non-red launcher mark.",
       "Near-black dark cards and containers with bright primary text/icons and differentiated secondary text.",

@@ -1,6 +1,6 @@
 # Pagewell 0.22.0 validation
 
-Status: implementation and verification in progress. Version 0.22.0 / code 23 is not yet published. Public v0.21.0 is the preceding release, not this feature set.
+Status: full central and six-device native CI verification passed. Independent native visual review passed; the Play audience/provider eligibility decision remains pending. Version 0.22.0 / code 23 is not yet published. Public v0.21.0 is the preceding release, not this feature set.
 
 ## Scope and evidence
 
@@ -65,3 +65,20 @@ The owner requested a downloadable Play submission pack and public Privacy/Terms
 The privacy-copy updater-enabled release assembly and lint tasks pass; its initially selected Settings test used the wrong updater-enabled unit-test variant and attempted WorkManager startup, so that command correctly failed overall. The correct default test variant then passes SettingsNavigationTest (1) and AiOcrSettingsTest (5), debug lint and instrumentation assembly in3m20s. All four latest APK payload checks pass. Legal pages pass Chromium heading/contact/overflow/keyboard checks on1440px light desktop and390px dark mobile, including200% root text. The independent legal-page reviewer requested only selection-color theming; after its correction and the same four recaptures plus two selection captures, it scored the sole finding resolved with ship at legal visual/content-presentation scope. This does not certify legal compliance or public hosting. Native review and hosting remain pending.
 
 Public GitHub Markdown pages for Privacy, Terms and the submission pack were fetched anonymously with HTTP200 and verified developer/contact text in the rendered HTML, not only embedded script data. These are durable public document URLs. Enabling standalone GitHub Pages through the integration is blocked by HTTP403 (Resource not accessible by integration); no Pages deployment or predicted Pages URL is claimed. The pack records the verified fallback URLs and the owner's exact one-time Settings → Pages branch/docs setup. The independent HTML-page verdict does not certify GitHub’s surrounding Markdown UI or Play acceptance.
+
+The Play-specific bundle also assembles with the GitHub updater disabled, using explicit unsigned validation mode (4m10s). Archive inspection confirms no `REQUEST_INSTALL_PACKAGES`, no signing certificate, matching bundled English/Urdu model hashes and16KB-aligned ARM64 native load segments. Size:50,979,749 bytes. This is not an upload-ready signed AAB or a claim that bundletool/Play-generated device APKs have been installed. The Play pack clearly distinguishes validation from signing/enrollment and review.
+
+
+## Final complete CI verification
+
+[Run 49006053990](https://github.com/Naeem-hashmi/Android-PDF-editor/actions/runs/49006053990), production source `1e4ccd441fc99d6dfa6540542dc178f534349fa9`, finished with overall **success**. Central verification reports **257 cases, zero failures/errors and five intentional skips**. Each of six native device configurations passes **9 cases**, for **54 native cases with no failures/errors/skips**: API 33, 34, 35, 36 and 37 phones, plus an API 37 dark tablet at font scale 1.3. All six produce 27 readable PNG captures, 162 total.
+
+Two infrastructure problems required unchanged-source reruns: Robolectric SDK downloads initially received Maven HTTP 429, and the first API 37 tablet emulator displayed Android's “Process system isn't responding” overlay. The fresh verification and tablet reruns passed without weakening assertions or changing production code. The successful central artifact is `16631106418`; the successful tablet artifact is `16630474687` (selected by creation time, not numeric ID). Failed-attempt artifacts remain historical failure evidence.
+
+The primary visual pass inspected current captures across all six configurations, with detailed phone and dark-tablet workspace montages. No material visual defect was identified in that bounded pass; the fresh independent native review also returned **SHIP for the scoped native UI finish**, with no material P0/P1/P2 findings and no correction, recapture or rebuild requested. The reviewer inspected all six contact sheets, detailed phone/tablet montages, targeted component source and the six native XML results. The stale failed tablet artifact was excluded. These results do not replace physical TalkBack, real provider requests, signed upgrade installation or Play review.
+
+The latest privacy-source APK payload checks pass at 27,193,628 bytes (arm64), 25,990,092 (armv7), 27,530,228 (x86_64) and 50,416,594 (universal). These supersede the earlier local-size table above and remain unsigned validation artifacts.
+
+## Play eligibility hold
+
+The owner confirmed Free pricing and a personal Play account created after 13 November 2023. A subsequent review of [Gemini API Additional Terms](https://ai.google.dev/gemini-api/terms), effective 23 March 2026, identified an explicit 18+ requirement and restrictions on clients directed to or likely accessed by under-18s. The initially requested 13+ audience is therefore **not ready to submit with the current Gemini integration**. The owner must choose between an 18+ release retaining AI and a 13+ Play variant without cloud AI; associated policy and product changes have not been applied while that choice is pending. Regional, billing and other provider obligations still require review. No Play eligibility certification is claimed.

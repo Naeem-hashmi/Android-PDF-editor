@@ -11,3 +11,5 @@ Preserve the accepted minimal native UI and modal accessibility. User explicitly
 7. New non-red abstract editable-document/cursor launcher mark, generated asset with provenance.
 
 Evidence: regression tests for hierarchy, header modes, diagnostics redaction/bounds, model filtering/schema/error details, configured-size OCR testing, tab gestures/folder context, theme contrast and menu width. Full suite/lint, R8/payload/size check before push, six-device native matrix with current captures and independent bounded review. Live provider key and exact user batch screenshot remain external evidence; do not infer a production cause from controlled tests.
+
+Status (2026-12-12): all seven implementation items completed; final full CI, six-device native matrix, compressed payload and the scored review fix passed. See [actual validation and remaining live-provider limits](VALIDATION_0_21_0.md).

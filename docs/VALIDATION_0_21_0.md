@@ -1,10 +1,12 @@
 # Pagewell 0.21.0 validation
 
-Status: local implementation checks passed; compressed release payload and six-device native matrix passed; central GitHub verification passed; the independent review requested one applied-state feedback fix, now under final validation. This file must be updated with actual results before release.
+Status: requested 0.21 changes implemented and verified. Final code `730847369ad6c994dc014fb15b92cbb855943e13` passed [GitHub run 48944081962](https://github.com/Naeem-hashmi/Android-PDF-editor/actions/runs/48944081962). The independent reviewer scored its single feedback fix resolved (`ship` at that fix scope). Protected release signing still requires the repository owner's existing approval. Live Gemini testing remains optional and unrun without a bound key.
 
-## Local checks
+## Automated checks
 
-On 2026-12-12, the current source passed `testDebugUnitTest lintDebug assembleDebug assembleDebugAndroidTest` in 7m27s using the documented Cloud source fallback. JUnit reports contain 236 cases, zero failures/errors and five intentional skips (four opt-in benchmark checks and one opt-in live Gemini check). Both debug and instrumentation APKs assembled. The native runner regression script passed, including intentional missing-capture failure cases. The earlier native compile mismatch occurred when the test fixture was edited during an already-running build; the clean sequential rerun above compiled both current source and tests successfully. No Gradle invocations run concurrently in the final checks.
+On 2026-12-12 the final GitHub run passed debug assembly, lint and the full unit/Robolectric suite: **236 cases, zero failures/errors, five intentional skips** (four opt-in benchmark checks and one opt-in live Gemini check). All six native jobs also passed: **48 cases, zero failures/errors/skips**. These are separate layers of coverage, not unique-test totals.
+
+Local baseline full suite/lint/debug/instrumentation assembly passed in 7m27s using the documented Cloud source fallback; the final Apply-state functional regressions and instrumentation assembly passed in 3m06s. The final paired-color source was compiled/linted in the release check and covered by the complete final GitHub suite. The native runner regression script passed, including its intentional missing-capture failure cases. Gradle invocations were serialized.
 
 ## Requested changes and evidence
 
@@ -34,7 +36,7 @@ Play Protect's “hasn’t seen this app before / scan recommended” prompt is 
 
 ## Compressed release payload
 
-The updater-enabled unsigned 0.21.0 release assembled with R8/resource shrinking in 4m54s. `verify_apk_payload.py` passed for all four APKs, including OCR/native presence, lossless DEFLATE packaging and ARM64 16 KB alignment. Both bundled English/Urdu model SHA-256 hashes match source assets in every APK. Version metadata is 0.21.0 / code 22.
+The final updater-enabled unsigned 0.21.0 release assembled with R8/resource shrinking and debug lint in 6m17s. `verify_apk_payload.py` passed for all four APKs, including OCR/native presence, lossless DEFLATE packaging and ARM64 16 KB alignment. Both bundled English/Urdu model SHA-256 hashes match source assets in every APK. Version metadata is 0.21.0 / code 22.
 
 | APK | Bytes | Decimal MB | MiB |
 | --- | ---: | ---: | ---: |
@@ -47,10 +49,9 @@ These are local unsigned Cloud-fallback sizes; signed GitHub artifacts may diffe
 
 ## Native Android matrix
 
-Run [48942139088](https://github.com/Naeem-hashmi/Android-PDF-editor/actions/runs/48942139088), code commit `0e1489650e19ec01bb08a608c40247d72f5e3f43`, produced 8 passing tests and 22 PNG captures on each of API 33, 34, 35, 36 and 37.0 phones plus the API 37.0 tablet: 48 cases, no failures/errors/skips, 132 captures total. Phones are 1440×2560 light/portrait; tablet is 2560×1600 dark/landscape at font scale 1.3. The 37.0 system images exercise 16 KB page-size native compatibility. Root verified all PNGs decode, opened every device contact sheet and inspected full-size phone editor/test-apply and tablet discovery/menu captures. Independent finish review returned `fix` for one issue: after Apply, completion feedback was offscreen. The correction shows a visible Applied state at the action, uses readable paired tonal colors, retains a polite active-state announcement and prevents redundant Apply. Draft changes restore the action. Focused regression/lint/instrumentation assembly passed in 3m06s; final compressed build and native recapture are pending.
+Final run [48944081962](https://github.com/Naeem-hashmi/Android-PDF-editor/actions/runs/48944081962) produced 8 passing tests and 22 PNG captures on each of API 33, 34, 35, 36 and 37.0 phones plus the API 37.0 tablet: **132 captures**. Phones are 1440×2560 light/portrait; tablet is 2560×1600 dark/landscape at font scale 1.3. The 37.0 images exercise 16 KB page-size native compatibility. All PNGs decode.
+
+The initial full visual review used all six device contact sheets and full-size phone/tablet editing, menus, settings, model discovery and test/apply captures from [baseline run 48942139088](https://github.com/Naeem-hashmi/Android-PDF-editor/actions/runs/48942139088). It requested one fix: visible Apply completion feedback in a scrolled form. A single correction added Applied state, readable paired tonal colors, redundant-apply prevention and polite active-state semantics; changing the draft restores Apply. Root inspected replacement Applied captures across all six devices and full-size phone/tablet views. The independent reviewer scored that P1 **resolved** with disposition **ship**, limited to the scored fix. No further UI changes followed the verdict. DESIGN.md and its sidecar persist the finished source patterns.
 
 Native checks include actual bundled OCR/model loading, PDFium rendering, Android Keystore, offline local HTML/styles/images and JavaScript isolation; actual tab swipes, per-source folder navigation and active-window accessibility node confinement; normal 10/10/5-page JPEG batches and a rejected group recovered individually before returning to 10/5. The provider transport remains a controlled fixture, not live Gemini recognition.
 
-Central GitHub verification on the baseline refinement commit also passed: 236 cases, zero failures/errors, five intentional skips; debug assembly and lint passed. Native and local reports are reported separately, not added to claim unique test coverage.
-
-The final Applied-state correction passed a second updater-enabled compressed release build and debug lint in 6m17s. All four payload checks and English/Urdu model hashes passed again; sizes in the table reflect this final local build. The four focused AI settings regressions passed with no failures/skips before the paired-color adjustment; the subsequent release/lint compile and upcoming full CI cover the final source.

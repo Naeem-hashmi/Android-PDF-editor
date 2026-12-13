@@ -19,13 +19,12 @@ The 0.23 refinement includes deletion from partial selections, compact page/audi
 <!-- PAGEWELL_LATEST_START -->
 ### Latest published update
 
-**Version 0.23.1** · 2026-12-13
+**Version 0.24.0** · 2026-12-13
 
-- Delete selected tasks from the first selection, including OCR results without output files. Recent files also offer Delete; original imported documents and notes are kept when task data is removed.
-- A compact reading player puts the position slider above centered page and sentence controls, with a larger Play/Pause button. Voice settings, speed and Go to page are in More.
-- Documents remember your reading location. DOCX tables display cells and merged spans with accessible coordinates, without adding row or column labels to the document text.
-- Speech settings show clear language/voice names and a Test voice action. Audio export uses shorter requests, bounded recovery and Retry from completed audio in the open export screen, with readable progress and errors.
-- Pagewell’s website and README provide direct APK downloads. The public site shows real release notes for the last five versions and refreshes download metadata after publication.
+- Open Library from the middle tab on phones and tablets. Scan to PDF is in Tools.
+- Browse and search books without signing in. Read online or save verified pages for offline reading with notes, speech and reading positions.
+- Sign in with Google to publish corrected OCR text, rate quality and authenticity, block publishers or report issues. Similar editions go to review.
+- Administrators get a sixth tab for managing books, users, reports and reviews. Book actions are also available in Library.
 <!-- PAGEWELL_LATEST_END -->
 
 ## App structure

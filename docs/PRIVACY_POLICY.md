@@ -4,7 +4,7 @@ Effective date: 13 December 2026. Pagewell is developed by Naeem Hashmi. Contact
 
 ## What Pagewell does
 
-Pagewell provides PDF and document tools, offline text recognition, optional cloud OCR, document notes and read-aloud/audio export. Pagewell has no user account system, advertising network or developer-operated document-processing server.
+Pagewell provides PDF and document tools, offline text recognition, optional cloud OCR, document notes and read-aloud/audio export. In versions with Community Library, browsing and saving books need no account. Google sign-in through Supabase provides an account identifier and email for publishing, rating and moderation. Supabase processes connection information, published text including corrections, book details, ratings, reports and moderation history in the United States. Text and metadata approved for publication are public. Library publication excludes source PDFs, private notes and API keys. Offline copies stay on your device until removed.
 
 ## Documents and local storage
 
@@ -44,7 +44,7 @@ Optional local OCR diagnostics can record request stages, status, timing and err
 
 ## Retention, deletion and backup
 
-Delete notes from Notes; remove saved exports through Files or your chosen file manager; delete task data to remove its private inputs/results/corrections. Recent-file entries and cache/preferences can be cleared through applicable app or Android settings. Clearing app storage or uninstalling removes app-private data. Pagewell excludes its private data from Android cloud backup/device transfer. This does not remove separately exported files, files backed up by another app, emails you sent or provider-held data. Contact naeemuldeen99@gmail.com for support-data deletion requests; third-party data requests must also be directed to the relevant provider. No Pagewell account exists to delete.
+Delete notes from Notes; remove saved exports through Files or your chosen file manager; delete task data to remove its private inputs/results/corrections. Recent-file entries and cache/preferences can be cleared through applicable app or Android settings. Clearing app storage or uninstalling removes app-private data. Pagewell excludes its private data from Android cloud backup/device transfer. This does not remove separately exported files, files backed up by another app, emails you sent or provider-held data. Contact naeemuldeen99@gmail.com for support-data deletion requests; third-party data requests must also be directed to the relevant provider. In Library, open My books and select Delete library account to remove the account, uploaded books, ratings and associated reports. Alternatively, email naeemuldeen99@gmail.com from your sign-in address with the subject Delete library account. Previously downloaded copies may remain on other devices.
 
 ## Security and passwords
 

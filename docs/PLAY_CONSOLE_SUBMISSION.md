@@ -107,7 +107,7 @@ The policy identifies Naeem Hashmi and the app, gives a real contact, and covers
 | Target audience | Select **13–15**, **16–17**, and **18 and over**, according to the owner’s 13+ decision. Do not select under-13 groups. |
 | Designed for children | The app is not directed to under-13 children. Do not claim Families certification. Follow Console’s actual questions and regional requirements for teens. |
 | In-app purchases | None implemented. If monetization changes, reassess Play billing and listing declarations. |
-| Account deletion | Pagewell has no account creation/login system. A Pagewell account-deletion website is therefore not an implemented feature. Local deletion and provider/support-data requests are explained in the policy. Do not claim a provider account is a Pagewell account. |
+| Account deletion | Library → My books → Delete library account or email as described on the public privacy page. Recheck Google sign-in, user-generated content moderation, reviewer access and Data safety before submission. |
 | News / government / health / financial services | The current app is a document utility, not one of these services. Answer the actual questionnaire; reading user-provided health/financial documents does not make the app a regulated service. |
 
 ### App-access reviewer instructions — COPY

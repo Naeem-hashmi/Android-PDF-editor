@@ -4,7 +4,7 @@ Effective date: 13 December 2026. These terms cover Pagewell by Naeem Hashmi. Co
 
 ## Using Pagewell
 
-You may use its document tools for lawful purposes with files you own or are authorized to process. You do not need a Pagewell account.
+You may use its document tools for lawful purposes with files you own or are authorized to process. Reading public books requires no account. Publishing and rating require Google sign-in. Publish only material you may distribute publicly. Do not upload abusive, unlawful, infringing or deceptive material or manipulate ratings. Use Details and actions to block a publisher or report a book, a user or copyright infringement. You may also email naeemuldeen99@gmail.com with the title, author, evidence and contact information. Moderators may reject or suspend books.
 
 ## Your documents and responsibility
 

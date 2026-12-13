@@ -51,6 +51,58 @@ class LibraryControlsTest {
     }
 
     @Test
+    fun onlineBookOpensInReaderAndReusesPagesOffline() {
+        val app = AppViewModel(ApplicationProvider.getApplicationContext<PdfEditorApp>())
+        val book =
+            LibraryBook(
+                JSONObject(
+                    """{"id":"79262800-052f-4957-a2ad-ed5f151c2559","metadata":{"title":"Oak trees","author":"Example"},"page_count":3}"""
+                )
+            )
+        val dir = book.dir(app)
+        book.prepareOnline(dir)
+        val store = com.naeemhashmi.pdfeditor.core.reader.ReaderStore(dir)
+        assertEquals(book.localId, readerBook(dir)?.localId)
+        assertFalse(File(dir, "library.json").exists())
+        kotlinx.coroutines.runBlocking {
+            LibraryApi.loadReaderPage(store, book, 1) { _, i ->
+                assertEquals(1, i)
+                "A growing oak"
+            }
+            LibraryApi.loadReaderPage(store, book, 1) { _, _ ->
+                error("Unexpected network request")
+            }
+        }
+        assertEquals(1, store.readyPages())
+        kotlinx.coroutines.runBlocking {
+            LibraryApi.loadReaderPage(store, book, 2) { _, _ -> "Acorns" }
+        }
+        com.naeemhashmi.pdfeditor.core.storage.ReadingPositions(compose.activity).save("ocr:${book.localId}",1)
+        var visible by mutableStateOf(true)
+        compose.setContent {
+            PdfEditorTheme(dynamicColor = false) {
+                if (visible) com.naeemhashmi.pdfeditor.ui.reader.ReaderScreen(app, book.localId) {}
+            }
+        }
+        compose.onNodeWithText("Oak trees").assertExists()
+        compose.onNodeWithText("A growing oak").assertExists()
+        compose.onNodeWithContentDescription("Next page").performClick()
+        compose.onNodeWithText("Acorns").assertExists()
+        compose.runOnIdle { visible = false }
+        compose.waitForIdle()
+        File(dir,"library.json").writeText(book.json.toString())
+        compose.runOnIdle { visible = true }
+        compose.onNodeWithText("Acorns").assertExists()
+        compose.onNodeWithContentDescription("Previous page").performClick()
+        compose.onNodeWithText("A growing oak").assertExists()
+        compose.onNodeWithText("Offline OCR").assertDoesNotExist()
+        compose.onNodeWithContentDescription("Reader options").performClick()
+        compose.onNodeWithText("Voice settings").assertExists()
+        compose.onNodeWithText("Recognition method").assertDoesNotExist()
+        compose.onNodeWithText("Page results and retry").assertDoesNotExist()
+    }
+
+    @Test
     fun headerOnlyRevealsFiltersWhileSearching() {
         compose.setContent {
             var query by remember { mutableStateOf("") }
@@ -71,6 +123,7 @@ class LibraryControlsTest {
     @Test
     fun bookActionsAndRatingAreDiscoverableWithoutExpandingTheRow() {
         val app = AppViewModel(ApplicationProvider.getApplicationContext<PdfEditorApp>())
+        val opened = java.util.concurrent.atomic.AtomicReference<String>()
         val choices = libraryTabs(true).values.toList()
         compose.setContent {
             PdfEditorTheme(dynamicColor = false) {
@@ -87,7 +140,7 @@ class LibraryControlsTest {
                                     JSONObject(
                                         """{"id":"79262800-052f-4957-a2ad-ed5f151c255$i","metadata":{"title":"$title","author":"Example author","description":"A walk through the garden across four seasons."},"page_count":100,"votes":10,"quality":4.5,"authenticity":5,"state":"published"}"""
                                     )
-                                BookCard(app, LibraryBook(row), "public", true, {}) {}
+                                BookCard(app, LibraryBook(row), "public", true, opened::set) {}
                             }
                     }
                 }
@@ -99,10 +152,17 @@ class LibraryControlsTest {
         val labels =
             book.fetchSemanticsNode().config[SemanticsActions.CustomActions].map { it.label }
         assertTrue(
-            labels.containsAll(listOf("Rate book", "Save offline", "Read online", "Report book"))
+            labels.containsAll(listOf("Rate book", "Save offline", "Book details", "Report book"))
         )
         assertFalse(labels.contains("Suspend book"))
         book.performClick()
+        compose.waitUntil(5000) { opened.get() != null }
+        assertEquals("test-library-79262800-052f-4957-a2ad-ed5f151c2550", opened.get())
+        val details =
+            book.fetchSemanticsNode().config[SemanticsActions.CustomActions].single {
+                it.label == "Book details"
+            }
+        compose.runOnIdle { details.action() }
         compose.onNodeWithText("About this book").assertExists()
         compose.onNodeWithText("Read online").assertHasClickAction()
         compose.onNodeWithText("Close").performClick()

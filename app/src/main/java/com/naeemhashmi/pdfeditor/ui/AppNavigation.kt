@@ -279,7 +279,7 @@ fun AppNavigation(app: AppViewModel, nav: NavHostController = rememberNavControl
             composable(Routes.NOTES) {
                 com.naeemhashmi.pdfeditor.ui.notes.NotesScreen(onBack = { goTab(Routes.TOOLS) },onSettings = { nav.navigate(Routes.SETTINGS) },onOpenOrigin = { origin ->
                     when {
-                        origin.taskId != null && app.tasks.repo.get(origin.taskId) != null -> nav.navigate(Routes.reader(origin.taskId,origin.page ?: 0))
+                        origin.taskId != null && (app.tasks.repo.get(origin.taskId) != null || readerBook(app.tasks.repo.dir(origin.taskId)) != null) -> nav.navigate(Routes.reader(origin.taskId,origin.page ?: 0))
                         origin.uri != null -> openDocument(DocumentFile(Uri.parse(origin.uri),origin.title,OutputStore.guessMime(origin.title)))
                         else -> android.widget.Toast.makeText(context,"The source document is no longer available.",android.widget.Toast.LENGTH_LONG).show()
                     }

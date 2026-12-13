@@ -110,6 +110,8 @@ import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import java.io.File
+import com.naeemhashmi.pdfeditor.ui.LibraryApi
+import com.naeemhashmi.pdfeditor.ui.readerBook
 
 /** Page text with uncertain OCR words highlighted. */
 private fun annotated(blocks: List<TextBlock>, highlight: Color): AnnotatedString = buildAnnotatedString {
@@ -151,12 +153,14 @@ fun ReaderScreen(app: AppViewModel, taskId: String, initialPage: Int = -1, onBac
     var note by remember { mutableStateOf<com.naeemhashmi.pdfeditor.core.notes.DocumentNote?>(null) }
     note?.let { com.naeemhashmi.pdfeditor.ui.notes.NoteEditorDialog(it,onClose = { note = null }) }
     val store = remember(taskId) { ReaderStore(app.tasks.repo.dir(taskId)) }
+    val book = remember(taskId) { readerBook(app.tasks.repo.dir(taskId)) }
+    val title = book?.meta?.getString("title") ?: task?.spec?.title ?: "Read text"
     var ready by remember { mutableIntStateOf(store.readyPages()) }
     var total by remember { mutableIntStateOf(store.totalPages) }
     val readingPositions = remember { com.naeemhashmi.pdfeditor.core.storage.ReadingPositions(context) }
-    var index by rememberSaveable(taskId) { mutableIntStateOf(if (initialPage >= 0) initialPage else readingPositions.read("ocr:$taskId").index) }
+    var index by rememberSaveable(taskId) { mutableIntStateOf((if (initialPage >= 0) initialPage else readingPositions.read("ocr:$taskId").index).let { if (book == null) it else it.coerceIn(0,book.count-1) }) }
     LaunchedEffect(index,total) { if (total > 0) readingPositions.save("ocr:$taskId",index.coerceIn(0,total-1)) }
-    var editing by rememberSaveable { mutableStateOf(app.settings.openingMode.value == com.naeemhashmi.pdfeditor.core.storage.DocumentOpeningMode.EDIT) }
+    var editing by rememberSaveable { mutableStateOf(book == null && app.settings.openingMode.value == com.naeemhashmi.pdfeditor.core.storage.DocumentOpeningMode.EDIT) }
     val editorMode = remember { com.naeemhashmi.pdfeditor.ui.document.EditorModeState(app.settings.editingUnit.value) }
     var fontSize by rememberSaveable { mutableFloatStateOf(18f) }
     var viewMenu by remember { mutableStateOf(false) }
@@ -178,7 +182,26 @@ fun ReaderScreen(app: AppViewModel, taskId: String, initialPage: Int = -1, onBac
         ready = store.readyPages(); total = store.totalPages.coerceAtLeast(ready)
     }
 
-    val page = remember(index, ready,task?.message,task?.finishedMillis) { store.page(index) }
+    var retry by remember(taskId,index) { mutableIntStateOf(0) }
+    var loadError by remember(taskId,index,retry) { mutableStateOf<String?>(null) }
+    var revision by remember(taskId) { mutableIntStateOf(0) }
+    val page = remember(taskId,index,revision, ready,task?.message,task?.finishedMillis) { store.page(index) }
+    LaunchedEffect(book,index,retry) {
+        if (book == null || page != null) return@LaunchedEffect
+        val target = index
+        try {
+            ready = withContext(Dispatchers.IO) {
+                LibraryApi.loadReaderPage(store,book,target)
+                store.readyPages()
+            }
+            revision++
+        } catch (e: kotlinx.coroutines.CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            loadError = "Could not load page ${target + 1}. " + (e.message ?: "Check your connection and try again.")
+        }
+    }
+    val partial = book != null && ready < total
     var draft by rememberSaveable(taskId, index, page != null) { mutableStateOf(store.edited(index) ?: page?.text.orEmpty()) }
 
     fun commitEdit() {
@@ -208,12 +231,17 @@ fun ReaderScreen(app: AppViewModel, taskId: String, initialPage: Int = -1, onBac
     }
 
     LaunchedEffect(taskId,index,page,editing,draft) {
-        if (editing) speech.pause()
+        if (editing || (book != null && page == null)) speech.pause()
         else speech.load("$taskId:$index",pageText(),if (index < total-1) ({
             var target = index+1
             var outcome = com.naeemhashmi.pdfeditor.core.speech.PageAdvance.FINISHED
             while (target < total) {
                 val next = store.page(target)
+                if (next == null && book != null) {
+                    go(target)
+                    outcome = com.naeemhashmi.pdfeditor.core.speech.PageAdvance.MOVED
+                    break
+                }
                 if (next == null) { outcome = com.naeemhashmi.pdfeditor.core.speech.PageAdvance.NOT_READY;break }
                 if ((store.edited(target) ?: next.text).isNotBlank()) { go(target);outcome = com.naeemhashmi.pdfeditor.core.speech.PageAdvance.MOVED;break }
                 target++
@@ -221,7 +249,7 @@ fun ReaderScreen(app: AppViewModel, taskId: String, initialPage: Int = -1, onBac
             outcome
         }) else null)
     }
-    if (audioExport) com.naeemhashmi.pdfeditor.ui.speech.SpeechExportDialog(task?.spec?.title ?: "Document",pageText(),
+    if (audioExport) com.naeemhashmi.pdfeditor.ui.speech.SpeechExportDialog(title,pageText(),
         wholeDocument = { store.document().pages.joinToString("\n\n") { it.text } },wholeReady = total > 0 && ready >= total && !running,paged = true,
         options = speechState.options,onClose = { audioExport = false })
 
@@ -229,7 +257,7 @@ fun ReaderScreen(app: AppViewModel, taskId: String, initialPage: Int = -1, onBac
         commitEdit()
         scope.launch {
             try {
-                val doc = store.document()
+                val doc = withContext(Dispatchers.IO) { store.document() }
                 val base = (task?.spec as? ExtractTextSpec)?.baseName ?: "text"
                 val out = File(app.fileStore.newWorkDir(), "$base.${format.extension}")
                 withContext(Dispatchers.IO) {
@@ -240,7 +268,7 @@ fun ReaderScreen(app: AppViewModel, taskId: String, initialPage: Int = -1, onBac
                     }
                 }
                 val saved = app.outputStore.publish(out, Folders.TEXT, out.name, format.mimeType)
-                app.tasks.repo.updateNow(taskId) { it.copy(outputs = it.outputs + saved) }
+                if (task != null) app.tasks.repo.updateNow(taskId) { it.copy(outputs = it.outputs + saved) }
                 message = "Saved ${saved.name} to Documents/${app.outputStore.rootRelativePath.removePrefix("Documents/")}${Folders.TEXT}" +
                     if (running) " (pages ready so far: $ready)" else ""
             } catch (e: Throwable) {
@@ -273,7 +301,7 @@ fun ReaderScreen(app: AppViewModel, taskId: String, initialPage: Int = -1, onBac
             commitEdit()
             scope.launch {
                 val text = withContext(Dispatchers.IO) { store.document().pages.joinToString("\n\n") { it.text } }
-                shareText(context, text, task?.spec?.title ?: "Text")
+                shareText(context, text, title)
             }
         })
     }
@@ -316,13 +344,13 @@ fun ReaderScreen(app: AppViewModel, taskId: String, initialPage: Int = -1, onBac
         com.naeemhashmi.pdfeditor.ui.common.MenuAction("Voice settings",{ moreMenu = false;voiceSettings = true })
         com.naeemhashmi.pdfeditor.ui.common.MenuAction("Playback speed",{ moreMenu = false;voiceSettings = true })
         com.naeemhashmi.pdfeditor.ui.common.MenuAction("Export as audio",{ commitEdit();speech.pause();moreMenu = false;audioExport = true },enabled = page != null)
-        com.naeemhashmi.pdfeditor.ui.common.MenuAction("Recognition method",{ moreMenu = false;recognitionMenu = true },enabled = !running)
+        if (task?.spec is ExtractTextSpec) com.naeemhashmi.pdfeditor.ui.common.MenuAction("Recognition method",{ moreMenu = false;recognitionMenu = true },enabled = !running)
         if (running) Text("Pause recognition to change its method.",style = MaterialTheme.typography.bodySmall)
-        com.naeemhashmi.pdfeditor.ui.common.MenuAction(label = if (editing) "Text view" else "Edit file", onClick = { moreMenu = false; if (editing) { commitEdit(); editing = false } else { draft = pageText(); editing = true } })
+        com.naeemhashmi.pdfeditor.ui.common.MenuAction(label = if (editing) "Text view" else "Edit file", enabled = page != null || editing, onClick = { moreMenu = false; if (editing) { commitEdit(); editing = false } else { draft = pageText(); editing = true } })
         if (!editing) com.naeemhashmi.pdfeditor.ui.common.MenuAction(label = "Reading options", onClick = { moreMenu = false; viewMenu = true })
-        com.naeemhashmi.pdfeditor.ui.common.MenuAction(label = "Select and copy text", onClick = { moreMenu = false; commitEdit(); showCopy = true }, enabled = ready > 0)
+        com.naeemhashmi.pdfeditor.ui.common.MenuAction(label = if (partial) "Select and copy loaded pages" else "Select and copy text", onClick = { moreMenu = false; commitEdit(); showCopy = true }, enabled = ready > 0)
         com.naeemhashmi.pdfeditor.ui.common.MenuAction(label = "Share text", onClick = { moreMenu = false; commitEdit(); shareMenu = true }, enabled = ready > 0)
-        com.naeemhashmi.pdfeditor.ui.common.MenuAction(label = "Save as", onClick = { moreMenu = false; saveMenu = true }, enabled = ready > 0)
+        com.naeemhashmi.pdfeditor.ui.common.MenuAction(label = if (partial) "Save loaded pages as" else "Save as", onClick = { moreMenu = false; saveMenu = true }, enabled = ready > 0)
         if (task != null) {
             if (running) com.naeemhashmi.pdfeditor.ui.common.MenuAction(label = "Pause recognition", onClick = { taskAction { app.tasks.cancel(taskId) } })
             else if (task.status != com.naeemhashmi.pdfeditor.core.tasks.TaskStatus.DONE) com.naeemhashmi.pdfeditor.ui.common.MenuAction(label = "Resume unfinished pages", onClick = { taskAction { app.tasks.retry(taskId) }; moreMenu = false })
@@ -333,12 +361,12 @@ fun ReaderScreen(app: AppViewModel, taskId: String, initialPage: Int = -1, onBac
         }
     }
     ToolScaffold(
-        title = task?.spec?.title ?: "Read text",
+        title = title,
         onBack = ::leaveReader,
         message = message,
         onMessageShown = { message = null },
         actions = {
-            if (!editing) IconButton(onClick = { note = com.naeemhashmi.pdfeditor.core.notes.DocumentNote(title = "",body = "",origin = com.naeemhashmi.pdfeditor.core.notes.NoteOrigin(task?.spec?.title.orEmpty(),taskId = taskId,page = index)) }) { Icon(androidx.compose.material.icons.Icons.Outlined.NoteAdd,"Create note") }
+            if (!editing) IconButton(onClick = { note = com.naeemhashmi.pdfeditor.core.notes.DocumentNote(title = "",body = "",origin = com.naeemhashmi.pdfeditor.core.notes.NoteOrigin(title,taskId = taskId,page = index)) }) { Icon(androidx.compose.material.icons.Icons.Outlined.NoteAdd,"Create note") }
             if (!editing) IconButton(onClick = { draft = pageText(); editing = true },enabled = page != null) { Icon(Icons.Outlined.Edit,"Edit file") }
             if (editing) {
                 IconButton(onClick = { commitEdit(); editing = false }) { Icon(Icons.Outlined.Visibility,"Text view") }
@@ -346,13 +374,13 @@ fun ReaderScreen(app: AppViewModel, taskId: String, initialPage: Int = -1, onBac
                 IconButton(onClick = { try { commitEdit(); message = "Changes saved"; announce("Changes saved") } catch (_: Exception) { message = "Couldn't save changes. Check device storage and try again." } }, enabled = page != null) { Icon(Icons.Outlined.Save,"Save changes") }
             }
             if (!editing) IconButton(onClick = { commitEdit(); showFind = true }, enabled = ready > 0) {
-                Icon(Icons.Outlined.Search, "Find in text")
+                Icon(Icons.Outlined.Search, if (partial) "Find in loaded pages" else "Find in text")
             }
             IconButton(onClick = { moreMenu = true }) { Icon(Icons.Outlined.MoreVert, "Reader options") }
         },
         bottomBar = {
             Column(Modifier.windowInsetsPadding(WindowInsets.safeDrawing.only(WindowInsetsSides.Horizontal + WindowInsetsSides.Bottom)).imePadding()) {
-            if (editing) ReaderPageNavigation(index,total,insets = WindowInsets(0),onPage = ::go)
+            if (editing || (book != null && page == null)) ReaderPageNavigation(index,total,insets = WindowInsets(0),onPage = ::go)
             else com.naeemhashmi.pdfeditor.ui.speech.SpeechPlayer(speech,pages = audioPages)
             }
         },
@@ -377,7 +405,13 @@ fun ReaderScreen(app: AppViewModel, taskId: String, initialPage: Int = -1, onBac
             }
             if (page == null) {
                 Column(Modifier.fillMaxWidth().padding(32.dp), horizontalAlignment = Alignment.CenterHorizontally) {
-                    if (running) {
+                    if (book != null) {
+                        if (loadError == null) com.naeemhashmi.pdfeditor.ui.components.LoadingState("Loading page ${index + 1}…")
+                        else {
+                            Text(loadError.orEmpty(),Modifier.semantics { liveRegion = androidx.compose.ui.semantics.LiveRegionMode.Polite })
+                            TextButton(onClick = { retry++ }) { Text("Retry page ${index + 1}") }
+                        }
+                    } else if (running) {
                         if (savedPageError == null) com.naeemhashmi.pdfeditor.ui.components.LoadingState("Recognizing page ${index + 1}…")
                         else {
                             Text("Recognition is running. Pause to retry this page.")
@@ -393,7 +427,8 @@ fun ReaderScreen(app: AppViewModel, taskId: String, initialPage: Int = -1, onBac
             } else {
                 val uncertain = page.blocks.sumOf { (it as? TextBlock.Paragraph)?.uncertain?.size ?: 0 }
                 val label = buildString {
-                    append(when (page.source) { TextSource.OCR -> "Offline OCR"; TextSource.AI -> "AI OCR · Check original"; TextSource.DIGITAL -> "PDF text"; TextSource.EMPTY -> "No readable text" })
+                    if (book != null) append("Page ${index + 1} of $total")
+                    else append(when (page.source) { TextSource.OCR -> "Offline OCR"; TextSource.AI -> "AI OCR · Check original"; TextSource.DIGITAL -> "PDF text"; TextSource.EMPTY -> "No readable text" })
                     if (store.edited(index) != null) append(" · Edited")
                     if (uncertain > 0 && store.edited(index) == null) append(" · $uncertain uncertain word${if (uncertain == 1) "" else "s"}")
                 }

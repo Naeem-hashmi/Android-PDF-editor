@@ -66,6 +66,39 @@ internal data class LibraryBook(val json: JSONObject) {
     fun dir(app: AppViewModel) = File(app.tasks.repo.root, localId)
 }
 
+internal fun readerBook(dir: File): LibraryBook? {
+    val file = File(dir, "library.json").takeIf { it.isFile } ?: File(dir, "online.json")
+    if (!file.isFile) return null
+    return runCatching { LibraryBook(JSONObject(file.readText())) }
+        .getOrNull()
+        ?.takeIf { it.localId == dir.name && it.count > 0 }
+}
+
+internal fun LibraryBook.prepareOnline(dir: File) {
+    require(dir.name == localId && count > 0)
+    ReaderStore(dir).setTotal(count)
+    val tmp = File.createTempFile("online", ".tmp", dir)
+    try {
+        tmp.writeText(
+            JSONObject()
+                .put("id", id)
+                .put("page_count", count)
+                .put(
+                    "metadata",
+                    JSONObject()
+                        .put("title", meta.getString("title"))
+                        .put("author", meta.getString("author")),
+                )
+                .toString()
+        )
+        check(tmp.renameTo(File(dir, "online.json"))) {
+            "Could not open the book. Check device storage."
+        }
+    } finally {
+        tmp.delete()
+    }
+}
+
 internal object LibraryApi {
     private val redirect =
         if (BuildConfig.DEBUG) "pagewell-test://auth/callback" else "pagewell://auth/callback"
@@ -264,24 +297,33 @@ internal object LibraryApi {
         return page(id, index)
     }
 
+    suspend fun loadReaderPage(
+        store: ReaderStore,
+        book: LibraryBook,
+        index: Int,
+        fetch: suspend (String, Int) -> String = ::fetchWithRetry,
+    ) {
+        require(index in 0 until book.count)
+        if (store.page(index) != null) return
+        val text = fetch(book.id, index)
+        currentCoroutineContext().ensureActive()
+        store.save(
+            ExtractedPage(
+                index,
+                text.split("\n\n").map { TextBlock.Paragraph(it) },
+                TextSource.OCR,
+            ),
+            book.count,
+        )
+    }
+
     suspend fun download(app: AppViewModel, book: LibraryBook, progress: (Int) -> Unit) =
         withContext(Dispatchers.IO) {
             val dir = book.dir(app)
             val store = ReaderStore(dir)
             for (i in 0 until book.count) {
                 ensureActive()
-                if (store.page(i) == null) {
-                    val text = fetchWithRetry(book.id, i)
-                    ensureActive()
-                    store.save(
-                        ExtractedPage(
-                            i,
-                            text.split("\n\n").map { TextBlock.Paragraph(it) },
-                            TextSource.OCR,
-                        ),
-                        book.count,
-                    )
-                }
+                loadReaderPage(store, book, i)
                 progress(i + 1)
             }
             val tmp = File(dir, "library.tmp")

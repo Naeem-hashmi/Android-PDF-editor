@@ -8,7 +8,7 @@ Pagewell provides PDF and document tools, offline text recognition, optional clo
 
 ## Documents and local storage
 
-Offline document tools and Tesseract OCR process document content on your device. Pagewell stores working copies, recognition results, corrections, notes, recent-file information and preferences locally. Task inputs/results remain available for recovery until you delete their task data or clear app storage. Temporary working/cache files may be cleaned automatically. Exported files are saved to the destination you choose and may remain after uninstalling the app.
+Offline document tools and Tesseract OCR process document content on your device. Pagewell stores working copies, recognition results, corrections, notes, recent-file information and preferences locally. When you read online, Pagewell stores opened Library pages, your place and any edits on this device. Save offline downloads the whole book. Task inputs/results remain available for recovery until you delete their task data or clear app storage. Temporary working/cache files may be cleaned automatically. Exported files are saved to the destination you choose and may remain after uninstalling the app.
 
 ## Google ML Kit and Play services
 

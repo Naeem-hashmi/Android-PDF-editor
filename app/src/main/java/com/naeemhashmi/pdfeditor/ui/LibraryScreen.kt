@@ -486,8 +486,8 @@ internal fun BookCard(
     refresh: (String) -> Unit,
 ) {
     val scope = rememberCoroutineScope()
-    var online by remember { mutableStateOf<Boolean?>(null) }
-    online?.let { compare -> OnlineReader(book, compare) { online = null } }
+    var comparing by remember { mutableStateOf(false) }
+    if (comparing) CompareVersionsDialog(book) { comparing = false }
     var expanded by remember { mutableStateOf(false) }
     var message by remember { mutableStateOf("") }
     var job by remember { mutableStateOf<Job?>(null) }
@@ -539,7 +539,14 @@ internal fun BookCard(
     val read =
         if (saved)
             ItemAction("Read offline", Icons.AutoMirrored.Outlined.MenuBook) { open(book.localId) }
-        else ItemAction("Read online", Icons.AutoMirrored.Outlined.MenuBook) { online = false }
+        else
+            ItemAction("Read online", Icons.AutoMirrored.Outlined.MenuBook) {
+                if (job == null)
+                    launch {
+                        withContext(Dispatchers.IO) { book.prepareOnline(dir) }
+                        open(book.localId)
+                    }
+            }
     fun download(target: LibraryBook) = launch {
         downloading = true
         try {
@@ -619,7 +626,7 @@ internal fun BookCard(
             }
             if (mode == "admin" || (mode == "public" && isAdmin)) {
                 if (!book.json.isNull("match_id"))
-                    add(ItemAction("Compare versions", Icons.Outlined.Compare) { online = true })
+                    add(ItemAction("Compare versions", Icons.Outlined.Compare) { comparing = true })
                 when (state) {
                     "pending" -> {
                         action("approve", "Approve book", Icons.Outlined.CheckCircle)
@@ -688,7 +695,7 @@ internal fun BookCard(
             state == "suspended" -> Icons.Outlined.Block
             else -> Icons.AutoMirrored.Outlined.MenuBook
         },
-        info,
+        read,
         actions,
         statusText,
         if (downloading) progress.toFloat() / book.count.coerceAtLeast(1) else null,
@@ -1135,7 +1142,7 @@ private fun PublishDialog(
 }
 
 @Composable
-private fun OnlineReader(book: LibraryBook, compare: Boolean, close: () -> Unit) {
+private fun CompareVersionsDialog(book: LibraryBook, close: () -> Unit) {
     var index by rememberSaveable(book.id) { mutableIntStateOf(0) }
     var retry by remember { mutableIntStateOf(0) }
     var text by remember { mutableStateOf("") }
@@ -1148,14 +1155,12 @@ private fun OnlineReader(book: LibraryBook, compare: Boolean, close: () -> Unit)
         original = ""
         try {
             text = LibraryApi.page(book.id, index)
-            if (compare) {
-                original =
-                    try {
-                        LibraryApi.page(book.json.getString("match_id"), index)
-                    } catch (_: org.json.JSONException) {
-                        "No corresponding page."
-                    }
-            }
+            original =
+                try {
+                    LibraryApi.page(book.json.getString("match_id"), index)
+                } catch (_: org.json.JSONException) {
+                    "No corresponding page."
+                }
         } catch (e: CancellationException) {
             throw e
         } catch (_: Exception) {
@@ -1174,13 +1179,11 @@ private fun OnlineReader(book: LibraryBook, compare: Boolean, close: () -> Unit)
                         loading -> Text("Loading page…")
                         failed -> TextButton({ retry++ }) { Text("Could not read page. Retry") }
                         else -> {
-                            if (compare) Text("Submitted version", Modifier.semantics { heading() })
+                            Text("Submitted version", Modifier.semantics { heading() })
                             Text(text.ifBlank { "Blank page" })
-                            if (compare) {
-                                HorizontalDivider(Modifier.padding(vertical = 12.dp))
-                                Text("Original", Modifier.semantics { heading() })
-                                Text(original.ifBlank { "Blank page" })
-                            }
+                            HorizontalDivider(Modifier.padding(vertical = 12.dp))
+                            Text("Original", Modifier.semantics { heading() })
+                            Text(original.ifBlank { "Blank page" })
                         }
                     }
                 }

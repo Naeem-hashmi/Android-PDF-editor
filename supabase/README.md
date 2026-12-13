@@ -11,7 +11,9 @@ In the two Supabase dashboards enable Google with separate web OAuth clients. Re
 | Debug | https://refkyejnsecuyjvmrhhr.supabase.co/auth/v1/callback | pagewell-test://auth/callback |
 | Release | https://jhwsacoscixyydljyzno.supabase.co/auth/v1/callback | pagewell://auth/callback |
 
-The browser flow uses PKCE. Access tokens live in process memory. Sign in again after expiry or a process restart. A trusted project administrator can assign the boolean library_admin flag in the verified moderator's protected app_metadata. Never grant this role from editable user_metadata. No administrator is provisioned by migrations.
+The browser flow uses PKCE. Access tokens live in process memory. Sign in again after expiry or a process restart. A trusted project administrator can assign the boolean library_admin flag in the verified moderator's protected app_metadata. Never grant this role from editable user_metadata. No administrator is provisioned by migrations. A project owner may provision a lowercase address directly in the private library.admin_accounts table for that project. The address must match a confirmed Google identity, the account email and an OAuth session. Removing that row revokes that grant. Manage the separate app_metadata grant independently.
+
+The sixth Admin tab opens Dashboard. Books lists submissions by state with comparison, approval, rejection and suspension actions. Users lists contributors and supports suspending and restoring contributions. Public reading and account deletion remain available. Reports supports resolution and reopening. Reviews shows scores and optional moderator feedback. Hiding a rating excludes it from the public average. Changes require server authorization. Run tests/dashboard.sql on the test project for the moderator and account checks.
 
 ## Database and tests
 

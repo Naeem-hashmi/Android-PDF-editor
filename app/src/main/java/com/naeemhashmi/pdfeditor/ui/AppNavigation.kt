@@ -24,6 +24,8 @@ import androidx.compose.material.icons.outlined.Build
 import androidx.compose.material.icons.outlined.Apps
 import androidx.compose.material.icons.outlined.LocalLibrary
 import androidx.compose.material.icons.filled.LocalLibrary
+import androidx.compose.material.icons.filled.Dashboard
+import androidx.compose.material.icons.outlined.Dashboard
 import androidx.compose.material.icons.outlined.Folder
 import androidx.compose.material.icons.outlined.Settings
 import androidx.compose.material.icons.outlined.StickyNote2
@@ -120,6 +122,7 @@ object Routes {
     const val TASKS = "tab/tasks"
     const val SETTINGS = "settings"
     const val LIBRARY = "tab/library"
+    const val DASHBOARD = "tab/dashboard"
     const val NOTES = "tab/notes"
     fun settings(section: String? = null) = "settings" + (section?.let { "?section=${Uri.encode(it)}" } ?: "")
     const val SCAN = "scan"
@@ -132,6 +135,7 @@ object Routes {
     fun document(uri: Uri, name: String, mime: String, edit: Boolean = false) =
         "document?uri=${Uri.encode(uri.toString())}&name=${Uri.encode(name)}&mime=${Uri.encode(mime)}&edit=$edit"
     val tabs = setOf(TOOLS, FILES, LIBRARY, TASKS, NOTES)
+    fun destinations(admin: Boolean) = if (admin) tabs + DASHBOARD else tabs
 }
 
 private data class Tab(val route: String, val label: String, val icon: ImageVector, val selectedIcon: ImageVector)
@@ -186,13 +190,23 @@ fun AppNavigation(app: AppViewModel, nav: NavHostController = rememberNavControl
         if (backStack != null) openTask?.let { showTask(it); app.requestOpenTask(null) }
     }
 
+    val signedIn by LibraryApi.signedIn.collectAsStateWithLifecycle()
+    val admin by LibraryApi.admin.collectAsStateWithLifecycle()
+    val canManage = signedIn && admin
+    LaunchedEffect(signedIn, route) {
+        if (signedIn && route in Routes.destinations(true)) LibraryApi.refreshRole()
+    }
+    LaunchedEffect(route, canManage) {
+        if (route == Routes.DASHBOARD && !canManage) goTab(Routes.LIBRARY)
+    }
     val tabs = listOf(
         Tab(Routes.TOOLS, "Tools", Icons.Outlined.Apps, Icons.Filled.Apps),
         Tab(Routes.FILES, "Files", Icons.Outlined.Folder, Icons.Filled.Folder),
         Tab(Routes.LIBRARY, "Library", Icons.Outlined.LocalLibrary, Icons.Filled.LocalLibrary),
         Tab(Routes.TASKS, "Tasks", Icons.Outlined.TaskAlt, Icons.Filled.TaskAlt),
         Tab(Routes.NOTES, "Notes", androidx.compose.material.icons.Icons.Outlined.StickyNote2, androidx.compose.material.icons.Icons.Outlined.StickyNote2),
-    )
+        Tab(Routes.DASHBOARD, "Dashboard", Icons.Outlined.Dashboard, Icons.Filled.Dashboard),
+    ).filter { it.route in Routes.destinations(canManage) }
 
     // The outer scaffold only reserves room for the bottom bar. Inner screens handle the status
     // bar themselves, so no insets may be consumed here (that pushed headers under the status bar).
@@ -200,7 +214,7 @@ fun AppNavigation(app: AppViewModel, nav: NavHostController = rememberNavControl
     Scaffold(
         contentWindowInsets = WindowInsets(0, 0, 0, 0),
         bottomBar = {
-            if (route in Routes.tabs && !expandedNavigation) {
+            if (route in Routes.destinations(canManage) && !expandedNavigation) {
                 NavigationBar(Modifier.testTag("primary_navigation_bar")) {
                     tabs.forEach { tab ->
                         val selected = route == tab.route
@@ -211,7 +225,7 @@ fun AppNavigation(app: AppViewModel, nav: NavHostController = rememberNavControl
                                     BadgedBox(badge = { Badge { Text("$running") } }) { Icon(if (selected) tab.selectedIcon else tab.icon, null) }
                                 } else Icon(if (selected) tab.selectedIcon else tab.icon, null)
                             },
-                            label = { Text(tab.label) },
+                            label = { Text(if (tab.route == Routes.DASHBOARD) "Admin" else tab.label, maxLines = 1, overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis) },
                             modifier = if (tab.route == Routes.TASKS && running > 0) Modifier.semantics { contentDescription = "Tasks, $running running" } else Modifier,
                         )
                     }
@@ -220,7 +234,7 @@ fun AppNavigation(app: AppViewModel, nav: NavHostController = rememberNavControl
         },
     ) { outer ->
         Row(Modifier.fillMaxSize()) {
-        if (route in Routes.tabs && expandedNavigation) NavigationRail(Modifier.testTag("primary_navigation_rail")) {
+        if (route in Routes.destinations(canManage) && expandedNavigation) NavigationRail(Modifier.testTag("primary_navigation_rail")) {
             tabs.forEach { tab ->
                 val selected = route == tab.route
                 NavigationRailItem(
@@ -230,7 +244,7 @@ fun AppNavigation(app: AppViewModel, nav: NavHostController = rememberNavControl
                         if (tab.route == Routes.TASKS && running > 0) BadgedBox(badge = { Badge { Text("$running") } }) { Icon(if (selected) tab.selectedIcon else tab.icon,null) }
                         else Icon(if (selected) tab.selectedIcon else tab.icon,null)
                     },
-                    label = { Text(tab.label) },
+                    label = { Text(if (tab.route == Routes.DASHBOARD) "Admin" else tab.label, maxLines = 1, overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis) },
                     modifier = when { tab.route == Routes.TASKS && running > 0 -> Modifier.semantics { contentDescription = "Tasks, $running running" }; else -> Modifier },
                 )
             }
@@ -255,6 +269,9 @@ fun AppNavigation(app: AppViewModel, nav: NavHostController = rememberNavControl
             }
             composable("settings?section={section}",arguments = listOf(navArgument("section") { type = NavType.StringType;nullable = true;defaultValue = null })) { entry ->
                 SettingsScreen(app,onPrivacy = { nav.navigate(Routes.PRIVACY) },onLicenses = { nav.navigate(Routes.LICENSES) },initialSection = entry.arguments?.getString("section"),onBack = { nav.popBackStack() })
+            }
+            composable(Routes.DASHBOARD) {
+                if (canManage) DashboardScreen(app) { id -> nav.navigate(Routes.reader(id, -1)) }
             }
             composable(Routes.LIBRARY) {
                 LibraryScreen(app) { id -> nav.navigate(Routes.reader(id, -1)) }

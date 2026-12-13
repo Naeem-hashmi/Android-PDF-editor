@@ -30,7 +30,7 @@ The 0.23 refinement includes deletion from partial selections, compact page/audi
 
 ## App structure
 
-**Bottom navigation:** Tools · Files · **Library** · Tasks · Notes. Settings stays at the end of primary-screen headers; tablets use the same destinations in a navigation rail.
+**Bottom navigation:** Tools · Files · **Library** · Tasks · Notes. Verified administrators see a sixth Admin tab. Settings stays at the end of primary-screen headers; tablets use the same destinations in a navigation rail.
 
 * **Tools**: 31 tools in six groups, three per row, with search inside the header, plus the tasks currently running. Every tool header has a **?** button with friendly step-by-step help.
 * **Files** and **Tasks**: search lives in the header (a search icon that opens a field). Every filter and sort choice is in one filter menu in the header, so the list starts at the top of the screen.

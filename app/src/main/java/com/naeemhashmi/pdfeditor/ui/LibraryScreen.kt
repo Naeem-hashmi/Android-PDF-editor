@@ -70,15 +70,9 @@ internal fun LibraryScreen(app: AppViewModel, open: (String) -> Unit) {
     var filtersOpen by remember { mutableStateOf(false) }
     val filters = remember { mutableStateMapOf<String, String>() }
     var selected by remember { mutableStateOf<TaskRecord?>(null) }
-    var isAdmin by remember { mutableStateOf(false) }
+    val isAdmin by LibraryApi.admin.collectAsStateWithLifecycle()
     var deleting by remember { mutableStateOf(false) }
     val scope = rememberCoroutineScope()
-    LaunchedEffect(signedIn) {
-        isAdmin =
-            signedIn &&
-                runCatching { LibraryApi.rpc("library_is_admin", JSONObject()).trim() == "true" }
-                    .getOrDefault(false)
-    }
     if (deleting && signedIn)
         AlertDialog(
             onDismissRequest = { deleting = false },
@@ -260,7 +254,7 @@ internal fun LibraryScreen(app: AppViewModel, open: (String) -> Unit) {
 }
 
 @Composable
-private fun BookCard(
+internal fun BookCard(
     app: AppViewModel,
     book: LibraryBook,
     mode: String,
@@ -275,6 +269,7 @@ private fun BookCard(
     var message by remember { mutableStateOf("") }
     var job by remember { mutableStateOf<Job?>(null) }
     var progress by remember { mutableIntStateOf(0) }
+    val isAdmin by LibraryApi.admin.collectAsStateWithLifecycle()
     val dir = book.dir(app)
     var saved by remember(book) { mutableStateOf(File(dir, "library.json").exists()) }
     var update by remember(book) { mutableStateOf<LibraryBook?>(null) }
@@ -302,7 +297,16 @@ private fun BookCard(
             JSONObject()
                 .put("book", book.id)
                 .put("op", op)
-                .put("detail", detail[if (op == "limit") "daily limit" else "reason"].orEmpty())
+                .put(
+                    "detail",
+                    detail[
+                            when (op) {
+                                "limit" -> "daily limit"
+                                "rate" -> "review"
+                                else -> "reason"
+                            }]
+                        .orEmpty(),
+                )
                 .put("quality_score", detail["OCR quality"]?.toIntOrNull())
                 .put("authenticity_score", detail["Content authenticity"]?.toIntOrNull()),
         )
@@ -414,7 +418,11 @@ private fun BookCard(
                                 Text("Save newer edition")
                             }
                     }
-                    if (mode == "admin")
+                    if (isAdmin && mode == "public") {
+                        Text("Administrator", Modifier.semantics { heading() })
+                        OutlinedButton({ confirmAction = "suspend" }) { Text("Suspend book") }
+                    }
+                    if (mode == "admin" || (mode == "public" && isAdmin))
                         TextButton({
                             launch {
                                 val reports =
@@ -452,6 +460,11 @@ private fun BookCard(
                                 }
                             }
                         }
+                        OutlinedTextField(
+                            detail["review"].orEmpty(),
+                            { detail["review"] = it.take(1000) },
+                            label = { Text("Review for moderators (optional)") },
+                        )
                         Button(
                             { act("rate") },
                             enabled =

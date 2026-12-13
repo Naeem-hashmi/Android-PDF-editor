@@ -54,6 +54,23 @@ internal object LibraryApi {
 
     private var verifier: String? = null
     @Volatile private var token: String? = null
+    val admin = MutableStateFlow(false)
+
+    suspend fun refreshRole() {
+        val session = token ?: return
+        try {
+            val allowed = rpc("library_is_admin", JSONObject()).trim() == "true"
+            if (session == token) admin.value = allowed
+        } catch (e: CancellationException) {
+            throw e
+        } catch (_: Exception) {
+            if (session == token) {
+                admin.value = false
+                authMessage.value = "Could not check account permissions. Reopen Library to retry."
+            }
+        }
+    }
+
     val signedIn = MutableStateFlow(false)
     val authMessage = MutableStateFlow("")
 
@@ -72,6 +89,7 @@ internal object LibraryApi {
     }
 
     fun logout() {
+        admin.value = false
         token = null
         signedIn.value = false
         verifier = null
@@ -115,8 +133,7 @@ internal object LibraryApi {
                 c.doOutput = true
                 c.outputStream.use { it.write(data.toString().toByteArray()) }
                 if (c.responseCode == 401) {
-                    token = null
-                    signedIn.value = false
+                    logout()
                     throw IOException("Sign in again.")
                 }
                 if (c.responseCode !in 200..299) {

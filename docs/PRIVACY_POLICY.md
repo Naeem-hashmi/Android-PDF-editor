@@ -4,7 +4,7 @@ Effective date: 13 December 2026. Pagewell is developed by Naeem Hashmi. Contact
 
 ## What Pagewell does
 
-Pagewell provides PDF and document tools, offline text recognition, optional cloud OCR, document notes and read-aloud/audio export. In versions with Community Library, browsing and saving books need no account. Google sign-in through Supabase provides an account identifier and email for publishing, rating and moderation. Supabase processes connection information, published text including corrections, book details, ratings, reports and moderation history in the United States. Text and metadata approved for publication are public. Library publication excludes source PDFs, private notes and API keys. Offline copies stay on your device until removed.
+Pagewell provides PDF and document tools, offline text recognition, optional cloud OCR, document notes and read-aloud/audio export. In versions with Community Library, browsing and saving books need no account. Google sign-in through Supabase provides an account identifier and email for publishing, rating and moderation. Supabase processes connection information, published text including corrections, book details, ratings, reports and moderation history in the United States. Text and metadata approved for publication are public. Library administrators can see account emails, reports, ratings and optional review comments to investigate issues. Review comments are only for moderators. Hiding a rating removes it from the public average. Library publication excludes source PDFs, private notes and API keys. Offline copies stay on your device until removed.
 
 ## Documents and local storage
 

@@ -2,6 +2,36 @@
   "repository": "Naeem-hashmi/Android-PDF-editor",
   "releases": [
     {
+      "version": "0.24.2",
+      "tag": "v0.24.2",
+      "published": "2026-12-13",
+      "url": "https://github.com/Naeem-hashmi/Android-PDF-editor/releases/tag/v0.24.2",
+      "assets": {
+        "arm64-v8a": {
+          "url": "https://github.com/Naeem-hashmi/Android-PDF-editor/releases/download/v0.24.2/pagewell-arm64-v8a.apk",
+          "bytes": 27422127
+        },
+        "armeabi-v7a": {
+          "url": "https://github.com/Naeem-hashmi/Android-PDF-editor/releases/download/v0.24.2/pagewell-armeabi-v7a.apk",
+          "bytes": 26222015
+        },
+        "universal": {
+          "url": "https://github.com/Naeem-hashmi/Android-PDF-editor/releases/download/v0.24.2/pagewell-universal.apk",
+          "bytes": 50644221
+        },
+        "x86_64": {
+          "url": "https://github.com/Naeem-hashmi/Android-PDF-editor/releases/download/v0.24.2/pagewell-x86_64.apk",
+          "bytes": 27757975
+        }
+      },
+      "notes": [
+        "Sign in once after updating. Pagewell saves your encrypted Library session and renews it when needed.",
+        "Browse public books, read Downloads offline and track your submissions in My uploads. Find Publish book and Blocked publishers in Library options.",
+        "Tap a book for its full description and reading options.",
+        "Optionally check author credits and draft an introduction with your configured AI provider. Verify suggestions before publishing."
+      ]
+    },
+    {
       "version": "0.24.1",
       "tag": "v0.24.1",
       "published": "2026-12-13",
@@ -123,39 +153,6 @@
         "Swipe pages and file/task tabs across the full content area, including blank space. Accessible next/previous controls remain available.",
         "Compact header search and aligned settings rows. Save as and PDF tools move to More; task-data deletion is separate from removing history.",
         "What's new appears as readable points. Verified update downloads open Android’s installer automatically once; Android still asks you to confirm installation."
-      ]
-    },
-    {
-      "version": "0.21.0",
-      "tag": "v0.21.0",
-      "published": "2026-12-12",
-      "url": "https://github.com/Naeem-hashmi/Android-PDF-editor/releases/tag/v0.21.0",
-      "assets": {
-        "arm64-v8a": {
-          "url": "https://github.com/Naeem-hashmi/Android-PDF-editor/releases/download/v0.21.0/pagewell-arm64-v8a.apk",
-          "bytes": 27135407
-        },
-        "armeabi-v7a": {
-          "url": "https://github.com/Naeem-hashmi/Android-PDF-editor/releases/download/v0.21.0/pagewell-armeabi-v7a.apk",
-          "bytes": 25931199
-        },
-        "universal": {
-          "url": "https://github.com/Naeem-hashmi/Android-PDF-editor/releases/download/v0.21.0/pagewell-universal.apk",
-          "bytes": 50357501
-        },
-        "x86_64": {
-          "url": "https://github.com/Naeem-hashmi/Android-PDF-editor/releases/download/v0.21.0/pagewell-x86_64.apk",
-          "bytes": 27471255
-        }
-      },
-      "notes": [
-        "Direct Edit action in document/PDF headers. Editing menus offer Text view instead of another Edit action; Office edits can be previewed from a temporary copy while the original and draft are retained.",
-        "Separate AI overview, model discovery and model test/apply screens, with Back returning one level and a visible Applied confirmation at the action. Selected-size sample batch tests, provider-reported output budgets and current compatible candidates; known retired/non-OCR models are filtered.",
-        "Request-local attachment IDs prevent document-page offsets and gaps from confusing response mapping. Optional failed-batch recovery retries only that group individually, preserves recovery progress across pause/resume, then returns to the selected batch size. Key, quota, connection and server errors pause without individual fan-out. Extra recovery requests may be charged.",
-        "Opt-in local OCR diagnostics with Copy/Clear. Keys and request images are omitted; sensitive provider response text requires a separate opt-in. Logs are bounded and excluded from backup.",
-        "Swipe between Tasks/Files tabs, with screen-reader next/previous-tab actions. Folder entry stays in its source tab, and each tab restores its own directory stack.",
-        "Darker cards and tool surfaces, brighter readable text/icons, differentiated action icons and narrower accessible menus.",
-        "A new ivory/cyan document-cursor launcher mark on midnight indigo. Bundled English/Urdu OCR, protected signing, compact update progress and in-app updates remain included."
       ]
     }
   ]

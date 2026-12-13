@@ -14,20 +14,18 @@ Free, Android 10 or later. ARM64 is the smaller download for most current phones
 
 The public website source is in `website/`, including downloads, the last five release notes, Help, FAQs, Support, Privacy and Terms. Its links remain usable without JavaScript; optional live GitHub metadata refresh keeps download details current. The release workflow regenerates the saved download/history pages after publication. Vercel hosting still needs an available authorized deployment connection; no live domain is claimed here. GitHub downloads require a public release source if this code repository becomes private.
 
-The upcoming 0.23 refinement covers deletion from partial selections, compact page/audio controls, saved reading positions, native DOCX table grids, clearer voice labels/testing and resumable audio-export retries. These changes are in development until the matching release is published and verified.
+The 0.23 refinement includes deletion from partial selections, compact page/audio controls, saved reading positions, native DOCX table grids, clearer voice labels/testing and resumable audio-export retries. See the latest published release above for availability.
 
 <!-- PAGEWELL_LATEST_START -->
 ### Latest published update
 
-**Version 0.22.0** · 2026-12-13
+**Version 0.23.1** · 2026-12-13
 
-- Read aloud with installed Android speech engines, actual languages and voices, sentence controls, speed and optional next-page playback. Export available text as WAV audio.
-- Create searchable notes while reading; keep document/page links and access notes from the bottom navigation. Settings moves to main-screen headers.
-- Choose OCR method and a tested AI model per document without changing the app default. AI processes scanned pages with digital footers; saved recognition and user edits are retained on resume.
-- Simpler OCR setup: provider, current model discovery, image test and Apply. Batch/image options and provider usage have their own pages; model refresh is in the model-list header.
-- Swipe pages and file/task tabs across the full content area, including blank space. Accessible next/previous controls remain available.
-- Compact header search and aligned settings rows. Save as and PDF tools move to More; task-data deletion is separate from removing history.
-- What&#x27;s new appears as readable points. Verified update downloads open Android’s installer automatically once; Android still asks you to confirm installation.
+- Delete selected tasks from the first selection, including OCR results without output files. Recent files also offer Delete; original imported documents and notes are kept when task data is removed.
+- A compact reading player puts the position slider above centered page and sentence controls, with a larger Play/Pause button. Voice settings, speed and Go to page are in More.
+- Documents remember your reading location. DOCX tables display cells and merged spans with accessible coordinates, without adding row or column labels to the document text.
+- Speech settings show clear language/voice names and a Test voice action. Audio export uses shorter requests, bounded recovery and Retry from completed audio in the open export screen, with readable progress and errors.
+- Pagewell’s website and README provide direct APK downloads. The public site shows real release notes for the last five versions and refreshes download metadata after publication.
 <!-- PAGEWELL_LATEST_END -->
 
 ## App structure

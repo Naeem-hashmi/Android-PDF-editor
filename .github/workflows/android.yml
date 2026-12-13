@@ -45,6 +45,10 @@ jobs:
       - run: python3 scripts/tests/verify_play_submission.py
       - name: Verify public release metadata
         run: python3 web-tests/test_release_metadata.py
+      - name: Verify Android test runtimes
+        run: |
+          bash scripts/tests/prepare_robolectric.sh "$RUNNER_TEMP/robolectric"
+          echo "PAGEWELL_ROBOLECTRIC_DIR=$RUNNER_TEMP/robolectric" >> "$GITHUB_ENV"
       - run: ./gradlew --continue assembleDebug testDebugUnitTest lintDebug
       - name: Save verification reports and UI screenshots
         if: always()

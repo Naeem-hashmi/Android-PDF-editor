@@ -106,7 +106,9 @@ android {
     testOptions {
         unitTests.isIncludeAndroidResources = true
         unitTests.all { test ->
-            test.systemProperty("robolectric.dependency.repo.url", "https://repo.maven.apache.org/maven2")
+            System.getenv("PAGEWELL_ROBOLECTRIC_DIR")?.let { dir ->
+                test.systemProperty("robolectric.dependency.dir", dir)
+            }
         }
     }
     packaging {

@@ -1,10 +1,10 @@
 # Terms of Use
 
-Effective date: 12 December 2026. These terms cover Pagewell by Naeem Hashmi. Contact: naeemuldeen99@gmail.com.
+Effective date: 13 December 2026. These terms cover Pagewell by Naeem Hashmi. Contact: naeemuldeen99@gmail.com.
 
 ## Using Pagewell
 
-Pagewell is intended for users aged 13 and over. You may use its document tools for lawful purposes with files you own or are authorized to process. Obtain a parent or guardian’s permission when required by local law. You do not need a Pagewell account.
+You may use its document tools for lawful purposes with files you own or are authorized to process. You do not need a Pagewell account.
 
 ## Your documents and responsibility
 

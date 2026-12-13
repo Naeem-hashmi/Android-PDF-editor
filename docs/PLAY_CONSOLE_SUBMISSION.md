@@ -6,7 +6,7 @@ Prepared: **12 December 2026**. Developer: **Naeem Hashmi**. Public support/priv
 
 ## Current provider-age decision — required before submitting
 
-The owner initially selected 13+. A later check of Gemini API Additional Terms (effective 23 March 2026) found an explicit 18+ requirement and a prohibition on API clients directed to or likely accessed by under-18s: https://ai.google.dev/gemini-api/terms#age-requirements . **The 13+ audience entries below are on hold, not ready to submit with the current Gemini integration.** The owner is choosing between an 18+ release retaining AI and a 13+ Play variant without cloud AI. Parental permission alone does not override provider age restrictions. Target-audience declarations must match the actual chosen app behavior. Region, billing and other provider terms also need review; changing an audience checkbox is not a certification of provider compliance.
+The owner initially selected 13+. A later check of Gemini API Additional Terms (effective 23 March 2026) found an explicit 18+ requirement and a prohibition on API clients directed to or likely accessed by under-18s: https://ai.google.dev/gemini-api/terms#age-requirements . **The 13+ audience entries below are on hold, not ready to submit with the current Gemini integration.** The owner has retained the 13+ intended audience and will complete Play Console’s target-audience and content-rating questions personally. Content rating and API eligibility are separate; the current Gemini integration’s eligibility remains unresolved. No Pagewell age-verification workflow has been added. Removing age wording from the public legal pages does not change provider requirements. Parental permission alone does not override provider age restrictions. Target-audience declarations must match the actual chosen app behavior. Region, billing and other provider terms also need review; changing an audience checkbox is not a certification of provider compliance.
 
 ## 1. What you need before submission
 
@@ -96,7 +96,7 @@ Copy-ready policy source: `PRIVACY_POLICY.md`. Terms source: `TERMS_OF_USE.md`. 
 
 Hosting status and verified live links are recorded in **section 16**. Use the confirmed public privacy URL in **App content → Privacy policy** and, where requested, the store listing. The URL must work without sign-in and remain available after this Cloud session. Terms are an additional public document; they do not replace the privacy policy.
 
-The policy identifies Naeem Hashmi and the app, gives a real contact, and covers local files, Google SDK metrics, optional AI OCR, speech engines, web resources, deletion, backup and ages 13+.
+The policy identifies Naeem Hashmi and the app, gives a real contact, and covers local files, Google SDK metrics, optional AI OCR, speech engines, web resources, deletion, backup and support privacy concerns. Age/content-rating declarations are handled separately in Play Console; the public legal pages do not assign a store content rating.
 
 ## 6. App content — routine declarations
 

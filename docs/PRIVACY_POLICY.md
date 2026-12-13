@@ -1,10 +1,10 @@
 # Privacy Policy
 
-Effective date: 12 December 2026. Pagewell is developed by Naeem Hashmi. Contact: naeemuldeen99@gmail.com.
+Effective date: 13 December 2026. Pagewell is developed by Naeem Hashmi. Contact: naeemuldeen99@gmail.com.
 
 ## What Pagewell does
 
-Pagewell provides PDF and document tools, offline text recognition, optional cloud OCR, document notes and read-aloud/audio export. It is intended for users aged 13 and over. Pagewell has no user account system, advertising network or developer-operated document-processing server.
+Pagewell provides PDF and document tools, offline text recognition, optional cloud OCR, document notes and read-aloud/audio export. Pagewell has no user account system, advertising network or developer-operated document-processing server.
 
 ## Documents and local storage
 
@@ -50,9 +50,9 @@ Delete notes from Notes; remove saved exports through Files or your chosen file 
 
 Pagewell uses Android sandboxing, Keystore protection for provider keys and HTTPS for its fixed AI endpoints. PDF protect/unlock passwords are held in memory for their task rather than intentionally saved as credentials. No system is guaranteed risk-free. Protect your device and provider accounts; encryption and transport rules of a separately chosen speech engine or website are governed by that service.
 
-## Young users
+## Privacy concerns
 
-Pagewell is intended for ages 13 and over and is not directed to children under 13. Where required, minors should obtain a parent or guardian’s permission, particularly before sending documents to an online provider. Pagewell does not ask for a date of birth. If you believe a child has provided personal information through support, contact naeemuldeen99@gmail.com.
+If you believe a child has provided personal information through support, contact naeemuldeen99@gmail.com.
 
 ## Changes and contact
 

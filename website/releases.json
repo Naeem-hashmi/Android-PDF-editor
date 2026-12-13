@@ -2,6 +2,36 @@
   "repository": "Naeem-hashmi/Android-PDF-editor",
   "releases": [
     {
+      "version": "0.24.1",
+      "tag": "v0.24.1",
+      "published": "2026-12-13",
+      "url": "https://github.com/Naeem-hashmi/Android-PDF-editor/releases/tag/v0.24.1",
+      "assets": {
+        "arm64-v8a": {
+          "url": "https://github.com/Naeem-hashmi/Android-PDF-editor/releases/download/v0.24.1/pagewell-arm64-v8a.apk",
+          "bytes": 27397551
+        },
+        "armeabi-v7a": {
+          "url": "https://github.com/Naeem-hashmi/Android-PDF-editor/releases/download/v0.24.1/pagewell-armeabi-v7a.apk",
+          "bytes": 26197439
+        },
+        "universal": {
+          "url": "https://github.com/Naeem-hashmi/Android-PDF-editor/releases/download/v0.24.1/pagewell-universal.apk",
+          "bytes": 50619645
+        },
+        "x86_64": {
+          "url": "https://github.com/Naeem-hashmi/Android-PDF-editor/releases/download/v0.24.1/pagewell-x86_64.apk",
+          "bytes": 27733399
+        }
+      },
+      "notes": [
+        "Search the Library and Dashboard from the header. Book filters appear when search is open.",
+        "Tap a book to read it. Open More actions for book details, offline copies, ratings and reports.",
+        "Manage books, users, reports and reviews from compact lists in the administrator Dashboard.",
+        "Use keyboard navigation, labeled rating choices and TalkBack actions on books and users."
+      ]
+    },
+    {
       "version": "0.24.0",
       "tag": "v0.24.0",
       "published": "2026-12-13",
@@ -126,41 +156,6 @@
         "Swipe between Tasks/Files tabs, with screen-reader next/previous-tab actions. Folder entry stays in its source tab, and each tab restores its own directory stack.",
         "Darker cards and tool surfaces, brighter readable text/icons, differentiated action icons and narrower accessible menus.",
         "A new ivory/cyan document-cursor launcher mark on midnight indigo. Bundled English/Urdu OCR, protected signing, compact update progress and in-app updates remain included."
-      ]
-    },
-    {
-      "version": "0.20.0",
-      "tag": "v0.20.0",
-      "published": "2026-12-09",
-      "url": "https://github.com/Naeem-hashmi/Android-PDF-editor/releases/tag/v0.20.0",
-      "assets": {
-        "arm64-v8a": {
-          "url": "https://github.com/Naeem-hashmi/Android-PDF-editor/releases/download/v0.20.0/pagewell-arm64-v8a.apk",
-          "bytes": 27016510
-        },
-        "armeabi-v7a": {
-          "url": "https://github.com/Naeem-hashmi/Android-PDF-editor/releases/download/v0.20.0/pagewell-armeabi-v7a.apk",
-          "bytes": 25812302
-        },
-        "universal": {
-          "url": "https://github.com/Naeem-hashmi/Android-PDF-editor/releases/download/v0.20.0/pagewell-universal.apk",
-          "bytes": 50238604
-        },
-        "x86_64": {
-          "url": "https://github.com/Naeem-hashmi/Android-PDF-editor/releases/download/v0.20.0/pagewell-x86_64.apk",
-          "bytes": 27352358
-        }
-      },
-      "notes": [
-        "Compact accessible action menus with icons, an X at the activating control and an outside-close target. Screen-reader focus stays in the menu window.",
-        "Near-black dark backgrounds, readable foreground colors and a new Pagewell book/document launcher mark.",
-        "Full-width settings selectors for provider, model and document defaults; separate offline Tesseract settings. Tested AI models can be enabled directly, and active batch/image preferences save automatically.",
-        "Continuous configured-size AI OCR batches, image-size budgeting and checkpointed resume. Invalid batches pause with an actionable error instead of silently falling back to one-page requests.",
-        "Saved, failed, pending and no-text filters in OCR page results. Compact status tabs in Tasks and file-source tabs in Files.",
-        "Folder normalization and in-app opening for raw/provider folders, including recent entries. No external app chooser for recognized directories.",
-        "PDF header actions for OCR, tools, contrast and More; saved page-mode/color preferences and a page-mode switch in More. Pinch zoom remains available.",
-        "Direct HTML web-preview action, icon-led reading/editing menus, one-line font controls and reduced document/table spacing. Word print preview respects asymmetric page margins and explicit paragraph spacing; advanced Office layout can still differ.",
-        "Compact update download amount/total and ETA with complete screen-reader downloaded/remaining/time labels. Protected signing, in-app updates and bundled English/Urdu offline OCR remain enabled for GitHub releases."
       ]
     }
   ]

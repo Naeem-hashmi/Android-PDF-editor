@@ -19,12 +19,12 @@ The 0.23 refinement includes deletion from partial selections, compact page/audi
 <!-- PAGEWELL_LATEST_START -->
 ### Latest published update
 
-**Version 0.24.0** · 2026-12-13
+**Version 0.24.1** · 2026-12-13
 
-- Open Library from the middle tab on phones and tablets. Scan to PDF is in Tools.
-- Browse and search books without signing in. Read online or save verified pages for offline reading with notes, speech and reading positions.
-- Sign in with Google to publish corrected OCR text, rate quality and authenticity, block publishers or report issues. Similar editions go to review.
-- Administrators get a sixth tab for managing books, users, reports and reviews. Book actions are also available in Library.
+- Search the Library and Dashboard from the header. Book filters appear when search is open.
+- Tap a book to read it. Open More actions for book details, offline copies, ratings and reports.
+- Manage books, users, reports and reviews from compact lists in the administrator Dashboard.
+- Use keyboard navigation, labeled rating choices and TalkBack actions on books and users.
 <!-- PAGEWELL_LATEST_END -->
 
 ## App structure

@@ -79,7 +79,7 @@ class NativeDocumentSmokeTest {
         compose.setContent {
             com.naeemhashmi.pdfeditor.ui.theme.PdfEditorTheme(dynamicColor = false) {
                 when (surface.value) {
-                    "table" -> androidx.compose.foundation.layout.Column(androidx.compose.ui.Modifier.fillMaxSize().windowInsetsPadding(androidx.compose.foundation.layout.WindowInsets.safeDrawing).padding(16.dp)) {
+                    "table" -> androidx.compose.material3.Surface { androidx.compose.foundation.layout.Column(androidx.compose.ui.Modifier.fillMaxSize().windowInsetsPadding(androidx.compose.foundation.layout.WindowInsets.safeDrawing).padding(16.dp)) {
                         androidx.compose.material3.Text("Document table sample")
                         com.naeemhashmi.pdfeditor.ui.document.DocumentContent(listOf(
                             com.naeemhashmi.pdfeditor.core.document.DocumentBlock("Student",cell = com.naeemhashmi.pdfeditor.core.document.DocumentCell(0,0,0,3,3,header = true)),
@@ -91,6 +91,7 @@ class NativeDocumentSmokeTest {
                             com.naeemhashmi.pdfeditor.core.document.DocumentBlock("English",cell = com.naeemhashmi.pdfeditor.core.document.DocumentCell(0,2,1,3,3)),
                             com.naeemhashmi.pdfeditor.core.document.DocumentBlock("Reviewed",cell = com.naeemhashmi.pdfeditor.core.document.DocumentCell(0,2,2,3,3))
                         ),androidx.compose.ui.Modifier.weight(1f),showControls = false)
+                    }
                     }
                     "reader" -> com.naeemhashmi.pdfeditor.ui.reader.ReaderScreen(model,id) {}
                     "tasks" -> com.naeemhashmi.pdfeditor.ui.tasks.TasksScreen(model,{})

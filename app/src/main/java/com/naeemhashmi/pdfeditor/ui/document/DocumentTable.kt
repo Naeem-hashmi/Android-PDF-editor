@@ -83,7 +83,7 @@ internal fun AccessibleDocumentTable(entries: List<DocumentBlock>,fontSize: Floa
 private fun TableCell(block: DocumentBlock,fontSize: Float,modifier: Modifier) {
     val cell = block.cell!!
     val semantics = modifier.semantics { collectionItemInfo = CollectionItemInfo(cell.row,cell.rowSpan,cell.column,cell.columnSpan);if (cell.header) heading() }
-    val style = MaterialTheme.typography.bodyLarge.copy(fontSize = fontSize.sp,lineHeight = (fontSize*1.5f).sp,fontWeight = if (cell.header) FontWeight.SemiBold else FontWeight.Normal)
+    val style = MaterialTheme.typography.bodyLarge.copy(color = if (cell.header) MaterialTheme.colorScheme.onSurfaceVariant else MaterialTheme.colorScheme.onSurface,fontSize = fontSize.sp,lineHeight = (fontSize*1.5f).sp,fontWeight = if (cell.header) FontWeight.SemiBold else FontWeight.Normal)
     if (block.text.length > 256) {
         val paragraphs = remember(block.text) { com.naeemhashmi.pdfeditor.core.speech.speechChunks(block.text,4096) }
         LazyColumn(semantics.heightIn(max = 360.dp)) { items(paragraphs) { Text(it,style = style) } }

@@ -58,6 +58,16 @@ android {
     }
 
     buildTypes {
+        getByName("debug") {
+            manifestPlaceholders["libraryScheme"] = "pagewell-test"
+            buildConfigField("String", "LIBRARY_URL", "\"https://refkyejnsecuyjvmrhhr.supabase.co\"")
+            buildConfigField("String", "LIBRARY_KEY", "\"sb_publishable_wlowCBsPvMr66JTGb9_l9w_mUe57JIw\"")
+        }
+        getByName("release") {
+            manifestPlaceholders["libraryScheme"] = "pagewell"
+            buildConfigField("String", "LIBRARY_URL", "\"https://jhwsacoscixyydljyzno.supabase.co\"")
+            buildConfigField("String", "LIBRARY_KEY", "\"sb_publishable_eMaObzEkaTy9ahfcYjt3EQ_fn1Ee3Fq\"")
+        }
         release {
             isMinifyEnabled = true
             isShrinkResources = true

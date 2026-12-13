@@ -73,6 +73,7 @@ class MainActivity : ComponentActivity() {
     /** Notification taps open a task; "Open with" / "Share" open the document directly. */
     private fun handleIntent(intent: Intent?) {
         intent ?: return
+        if (com.naeemhashmi.pdfeditor.ui.LibraryApi.callback(intent.data, lifecycleScope)) return
         intent.getStringExtra(TaskManager.EXTRA_OPEN_TASK)?.let { appViewModel.receive(null); appViewModel.requestOpenTask(it); return }
         val uris: List<Uri> = when (intent.action) {
             Intent.ACTION_VIEW -> listOfNotNull(intent.data)

@@ -30,7 +30,7 @@ The 0.23 refinement includes deletion from partial selections, compact page/audi
 
 ## App structure
 
-**Bottom navigation:** Tools · Files · **Scan** (centre button) · Tasks · Notes. Settings stays at the end of primary-screen headers; tablets use the same destinations in a navigation rail.
+**Bottom navigation:** Tools · Files · **Library** · Tasks · Notes. Settings stays at the end of primary-screen headers; tablets use the same destinations in a navigation rail.
 
 * **Tools**: 31 tools in six groups, three per row, with search inside the header, plus the tasks currently running. Every tool header has a **?** button with friendly step-by-step help.
 * **Files** and **Tasks**: search lives in the header (a search icon that opens a field). Every filter and sort choice is in one filter menu in the header, so the list starts at the top of the screen.
@@ -44,7 +44,7 @@ The 0.23 refinement includes deletion from partial selections, compact page/audi
   * every document on the phone (needs optional *All files access*, Android 11+);
   * a folder you choose with Android’s folder picker.
   You can filter by type and folder, sort, search, open, share, rename, delete, or send a file to a tool.
-* **Scan**: Pagewell's own document camera.
+* **Tools → Scan to PDF**: Pagewell's own document camera.
   * The shutter is manual by default. A gallery button beside it adds photos you already have. **Auto capture** is an optional switch (off by default) that takes the photo once the page holds steady.
   * A live green outline marks the detected page, and a spoken status line ("Page found…") guides TalkBack users. Torch included.
   * Each photo is flattened from its detected corners (perspective correction). You can adjust the corners in **Crop** at any time.

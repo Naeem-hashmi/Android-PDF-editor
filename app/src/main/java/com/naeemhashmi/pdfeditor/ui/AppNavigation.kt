@@ -7,15 +7,12 @@ import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.consumeWindowInsets
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Apps
 import androidx.compose.material.icons.filled.Folder
@@ -25,7 +22,8 @@ import androidx.compose.material.icons.outlined.Edit
 import androidx.compose.material.icons.outlined.Description
 import androidx.compose.material.icons.outlined.Build
 import androidx.compose.material.icons.outlined.Apps
-import androidx.compose.material.icons.outlined.DocumentScanner
+import androidx.compose.material.icons.outlined.LocalLibrary
+import androidx.compose.material.icons.filled.LocalLibrary
 import androidx.compose.material.icons.outlined.Folder
 import androidx.compose.material.icons.outlined.Settings
 import androidx.compose.material.icons.outlined.StickyNote2
@@ -42,7 +40,6 @@ import androidx.compose.ui.platform.testTag
 import androidx.compose.material3.NavigationBar
 import androidx.compose.material3.NavigationBarItem
 import androidx.compose.material3.Scaffold
-import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import com.naeemhashmi.pdfeditor.ui.common.MenuTextButton as TextButton
 import androidx.compose.runtime.Composable
@@ -51,7 +48,6 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
-import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.LocalContext
@@ -78,7 +74,6 @@ import com.naeemhashmi.pdfeditor.ui.files.FilesScreen
 import com.naeemhashmi.pdfeditor.ui.home.HomeScreen
 import com.naeemhashmi.pdfeditor.ui.reader.ReaderScreen
 import com.naeemhashmi.pdfeditor.ui.scan.ScanReviewScreen
-import com.naeemhashmi.pdfeditor.ui.theme.LocalCtaColors
 import com.naeemhashmi.pdfeditor.ui.scan.rememberScanLauncher
 import com.naeemhashmi.pdfeditor.ui.scan.ScanBatch
 import com.naeemhashmi.pdfeditor.ui.settings.LicensesScreen
@@ -124,6 +119,7 @@ object Routes {
     const val FILES = "tab/files"
     const val TASKS = "tab/tasks"
     const val SETTINGS = "settings"
+    const val LIBRARY = "tab/library"
     const val NOTES = "tab/notes"
     fun settings(section: String? = null) = "settings" + (section?.let { "?section=${Uri.encode(it)}" } ?: "")
     const val SCAN = "scan"
@@ -135,10 +131,10 @@ object Routes {
     fun viewer(uri: Uri, name: String) = "viewer?uri=${Uri.encode(uri.toString())}&name=${Uri.encode(name)}"
     fun document(uri: Uri, name: String, mime: String, edit: Boolean = false) =
         "document?uri=${Uri.encode(uri.toString())}&name=${Uri.encode(name)}&mime=${Uri.encode(mime)}&edit=$edit"
-    val tabs = setOf(TOOLS, FILES, TASKS, NOTES)
+    val tabs = setOf(TOOLS, FILES, LIBRARY, TASKS, NOTES)
 }
 
-private data class Tab(val route: String?, val label: String, val icon: ImageVector, val selectedIcon: ImageVector)
+private data class Tab(val route: String, val label: String, val icon: ImageVector, val selectedIcon: ImageVector)
 
 @Composable
 fun AppNavigation(app: AppViewModel, nav: NavHostController = rememberNavController()) {
@@ -193,7 +189,7 @@ fun AppNavigation(app: AppViewModel, nav: NavHostController = rememberNavControl
     val tabs = listOf(
         Tab(Routes.TOOLS, "Tools", Icons.Outlined.Apps, Icons.Filled.Apps),
         Tab(Routes.FILES, "Files", Icons.Outlined.Folder, Icons.Filled.Folder),
-        Tab(null, "Scan", Icons.Outlined.DocumentScanner, Icons.Outlined.DocumentScanner),
+        Tab(Routes.LIBRARY, "Library", Icons.Outlined.LocalLibrary, Icons.Filled.LocalLibrary),
         Tab(Routes.TASKS, "Tasks", Icons.Outlined.TaskAlt, Icons.Filled.TaskAlt),
         Tab(Routes.NOTES, "Notes", androidx.compose.material.icons.Icons.Outlined.StickyNote2, androidx.compose.material.icons.Icons.Outlined.StickyNote2),
     )
@@ -207,32 +203,17 @@ fun AppNavigation(app: AppViewModel, nav: NavHostController = rememberNavControl
             if (route in Routes.tabs && !expandedNavigation) {
                 NavigationBar(Modifier.testTag("primary_navigation_bar")) {
                     tabs.forEach { tab ->
-                        if (tab.route == null) {
-                            // Centre scan button: launches the camera scanner directly.
-                            NavigationBarItem(
-                                selected = false, onClick = startScan,
-                                icon = {
-                                    val cta = LocalCtaColors.current
-                                    Surface(shape = RoundedCornerShape(16.dp), color = cta?.container ?: MaterialTheme.colorScheme.primary, modifier = Modifier.size(width = 56.dp, height = 40.dp)) {
-                                        Box(contentAlignment = Alignment.Center) { Icon(tab.icon, null, tint = cta?.content ?: MaterialTheme.colorScheme.onPrimary) }
-                                    }
-                                },
-                                label = { Text(tab.label) },
-                                modifier = Modifier.semantics { contentDescription = "Scan a document with the camera" },
-                            )
-                        } else {
-                            val selected = route == tab.route
-                            NavigationBarItem(
-                                selected = selected, onClick = { goTab(tab.route) },
-                                icon = {
-                                    if (tab.route == Routes.TASKS && running > 0) {
-                                        BadgedBox(badge = { Badge { Text("$running") } }) { Icon(if (selected) tab.selectedIcon else tab.icon, null) }
-                                    } else Icon(if (selected) tab.selectedIcon else tab.icon, null)
-                                },
-                                label = { Text(tab.label) },
-                                modifier = if (tab.route == Routes.TASKS && running > 0) Modifier.semantics { contentDescription = "Tasks, $running running" } else Modifier,
-                            )
-                        }
+                        val selected = route == tab.route
+                        NavigationBarItem(
+                            selected = selected, onClick = { goTab(tab.route) },
+                            icon = {
+                                if (tab.route == Routes.TASKS && running > 0) {
+                                    BadgedBox(badge = { Badge { Text("$running") } }) { Icon(if (selected) tab.selectedIcon else tab.icon, null) }
+                                } else Icon(if (selected) tab.selectedIcon else tab.icon, null)
+                            },
+                            label = { Text(tab.label) },
+                            modifier = if (tab.route == Routes.TASKS && running > 0) Modifier.semantics { contentDescription = "Tasks, $running running" } else Modifier,
+                        )
                     }
                 }
             }
@@ -241,16 +222,16 @@ fun AppNavigation(app: AppViewModel, nav: NavHostController = rememberNavControl
         Row(Modifier.fillMaxSize()) {
         if (route in Routes.tabs && expandedNavigation) NavigationRail(Modifier.testTag("primary_navigation_rail")) {
             tabs.forEach { tab ->
-                val selected = tab.route != null && route == tab.route
+                val selected = route == tab.route
                 NavigationRailItem(
                     selected = selected,
-                    onClick = { if (tab.route == null) startScan() else goTab(tab.route) },
+                    onClick = { goTab(tab.route) },
                     icon = {
                         if (tab.route == Routes.TASKS && running > 0) BadgedBox(badge = { Badge { Text("$running") } }) { Icon(if (selected) tab.selectedIcon else tab.icon,null) }
                         else Icon(if (selected) tab.selectedIcon else tab.icon,null)
                     },
                     label = { Text(tab.label) },
-                    modifier = when { tab.route == null -> Modifier.semantics { contentDescription = "Scan a document with the camera" }; tab.route == Routes.TASKS && running > 0 -> Modifier.semantics { contentDescription = "Tasks, $running running" }; else -> Modifier },
+                    modifier = when { tab.route == Routes.TASKS && running > 0 -> Modifier.semantics { contentDescription = "Tasks, $running running" }; else -> Modifier },
                 )
             }
         }
@@ -274,6 +255,9 @@ fun AppNavigation(app: AppViewModel, nav: NavHostController = rememberNavControl
             }
             composable("settings?section={section}",arguments = listOf(navArgument("section") { type = NavType.StringType;nullable = true;defaultValue = null })) { entry ->
                 SettingsScreen(app,onPrivacy = { nav.navigate(Routes.PRIVACY) },onLicenses = { nav.navigate(Routes.LICENSES) },initialSection = entry.arguments?.getString("section"),onBack = { nav.popBackStack() })
+            }
+            composable(Routes.LIBRARY) {
+                LibraryScreen(app) { id -> nav.navigate(Routes.reader(id, -1)) }
             }
             composable(Routes.NOTES) {
                 com.naeemhashmi.pdfeditor.ui.notes.NotesScreen(onBack = { goTab(Routes.TOOLS) },onSettings = { nav.navigate(Routes.SETTINGS) },onOpenOrigin = { origin ->

@@ -1,0 +1,201 @@
+package com.naeemhashmi.pdfeditor.ui
+
+import android.content.Context
+import android.content.Intent
+import android.net.Uri
+import android.util.Base64
+import com.naeemhashmi.pdfeditor.BuildConfig
+import com.naeemhashmi.pdfeditor.core.reader.ReaderStore
+import com.naeemhashmi.pdfeditor.core.text.ExtractedPage
+import com.naeemhashmi.pdfeditor.core.text.TextBlock
+import com.naeemhashmi.pdfeditor.core.text.TextSource
+import java.io.File
+import java.io.IOException
+import java.net.HttpURLConnection
+import java.net.URL
+import java.security.MessageDigest
+import java.security.SecureRandom
+import java.util.UUID
+import kotlinx.coroutines.*
+import kotlinx.coroutines.flow.MutableStateFlow
+import org.json.JSONArray
+import org.json.JSONObject
+
+internal fun String.digest() = MessageDigest.getInstance("SHA-256").digest(toByteArray())
+
+internal fun String.sha256() = digest().joinToString("") { "%02x".format(it) }
+
+internal fun ReaderStore.publishablePages(): List<String> {
+    val count = totalPages
+    require(count in 1..5000) { "Check the page count." }
+    return List(count) { i ->
+            val page = requireNotNull(page(i)?.takeIf { it.index == i }) { "Missing page ${i + 1}" }
+            edited(i) ?: page.text
+        }
+        .also { pages -> require(pages.any { it.isNotBlank() }) { "All pages are blank." } }
+}
+
+internal data class LibraryBook(val json: JSONObject) {
+    val id = UUID.fromString(json.getString("id")).toString()
+    val meta = json.getJSONObject("metadata")
+    val count = json.getInt("page_count")
+    val label = meta.getString("title") + " · " + meta.getString("author")
+    val localId = (if (BuildConfig.DEBUG) "test-" else "") + "library-$id"
+
+    fun dir(app: AppViewModel) = File(app.tasks.repo.root, localId)
+}
+
+internal object LibraryApi {
+    private val redirect =
+        if (BuildConfig.DEBUG) "pagewell-test://auth/callback" else "pagewell://auth/callback"
+
+    private fun encode(bytes: ByteArray) =
+        Base64.encodeToString(bytes, Base64.URL_SAFE or Base64.NO_WRAP or Base64.NO_PADDING)
+
+    private var verifier: String? = null
+    @Volatile private var token: String? = null
+    val signedIn = MutableStateFlow(false)
+    val authMessage = MutableStateFlow("")
+
+    fun login(context: Context) {
+        val secret = encode(ByteArray(48).also { SecureRandom().nextBytes(it) })
+        verifier = secret
+        val uri =
+            Uri.parse(BuildConfig.LIBRARY_URL + "/auth/v1/authorize")
+                .buildUpon()
+                .appendQueryParameter("provider", "google")
+                .appendQueryParameter("redirect_to", redirect)
+                .appendQueryParameter("code_challenge", encode(secret.digest()))
+                .appendQueryParameter("code_challenge_method", "s256")
+                .build()
+        context.startActivity(Intent(Intent.ACTION_VIEW, uri))
+    }
+
+    fun logout() {
+        token = null
+        signedIn.value = false
+        verifier = null
+        authMessage.value = ""
+    }
+
+    fun callback(uri: Uri?, scope: CoroutineScope): Boolean {
+        if (uri == null || uri.toString().substringBefore('?').substringBefore('#') != redirect)
+            return false
+        val secret = verifier ?: return true
+        verifier = null
+        scope.launch {
+            try {
+                val payload =
+                    JSONObject()
+                        .put("auth_code", requireNotNull(uri.getQueryParameter("code")))
+                        .put("code_verifier", secret)
+                val session = JSONObject(request("/auth/v1/token?grant_type=pkce", payload))
+                token = session.getString("access_token")
+                signedIn.value = true
+                authMessage.value = ""
+            } catch (_: Exception) {
+                authMessage.value = "Sign-in failed. Please try again."
+            }
+        }
+        return true
+    }
+
+    private suspend fun request(path: String, data: JSONObject): String =
+        withContext(Dispatchers.IO) {
+            val c = URL(BuildConfig.LIBRARY_URL + path).openConnection() as HttpURLConnection
+            try {
+                c.connectTimeout = 12000
+                c.readTimeout = 45000
+                c.instanceFollowRedirects = false
+                c.requestMethod = "POST"
+                c.setRequestProperty("apikey", BuildConfig.LIBRARY_KEY)
+                if (path.startsWith("/rest/"))
+                    token?.let { c.setRequestProperty("Authorization", "Bearer $it") }
+                c.setRequestProperty("Content-Type", "application/json")
+                c.doOutput = true
+                c.outputStream.use { it.write(data.toString().toByteArray()) }
+                if (c.responseCode == 401) {
+                    token = null
+                    signedIn.value = false
+                    throw IOException("Sign in again.")
+                }
+                if (c.responseCode !in 200..299) {
+                    val reason =
+                        runCatching {
+                                JSONObject(c.errorStream.bufferedReader().use { it.readText() })
+                                    .optString("message")
+                            }
+                            .getOrNull()
+                    throw IOException(reason ?: "Library unavailable. Try again.")
+                }
+                c.inputStream.bufferedReader().use { it.readText() }
+            } finally {
+                c.disconnect()
+            }
+        }
+
+    suspend fun rpc(name: String, data: JSONObject) = request("/rest/v1/rpc/$name", data)
+
+    suspend fun catalog(
+        mode: String,
+        query: String,
+        offset: Int,
+        filters: JSONObject,
+    ): List<LibraryBook> {
+        val rows =
+            JSONArray(
+                rpc(
+                    "library_catalog",
+                    JSONObject()
+                        .put("mode", mode)
+                        .put("q", query)
+                        .put("skip", offset)
+                        .put("filters", filters),
+                )
+            )
+        return List(rows.length()) { LibraryBook(rows.getJSONObject(it)) }
+    }
+
+    suspend fun page(id: String, index: Int): String {
+        val result = JSONObject(rpc("library_page", JSONObject().put("book", id).put("idx", index)))
+        return result.getString("text").also {
+            check(it.sha256() == result.getString("sha256")) { "Integrity check failed." }
+        }
+    }
+
+    private suspend fun fetchWithRetry(id: String, index: Int): String {
+        repeat(2) { attempt ->
+            try {
+                return page(id, index)
+            } catch (_: IOException) {
+                delay(500L * (attempt + 1))
+            }
+        }
+        return page(id, index)
+    }
+
+    suspend fun download(app: AppViewModel, book: LibraryBook, progress: (Int) -> Unit) =
+        withContext(Dispatchers.IO) {
+            val dir = book.dir(app)
+            val store = ReaderStore(dir)
+            for (i in 0 until book.count) {
+                ensureActive()
+                if (store.page(i) == null) {
+                    val text = fetchWithRetry(book.id, i)
+                    ensureActive()
+                    store.save(
+                        ExtractedPage(
+                            i,
+                            text.split("\n\n").map { TextBlock.Paragraph(it) },
+                            TextSource.OCR,
+                        ),
+                        book.count,
+                    )
+                }
+                progress(i + 1)
+            }
+            val tmp = File(dir, "library.tmp")
+            tmp.writeText(book.json.toString())
+            check(tmp.renameTo(File(dir, "library.json")))
+        }
+}

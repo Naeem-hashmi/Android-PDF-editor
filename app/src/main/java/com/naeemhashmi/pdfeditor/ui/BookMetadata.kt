@@ -11,10 +11,10 @@ internal data class BookDraft(
 )
 
 internal fun bookSample(pages: List<String>): Map<Int, String> =
-    (pages.indices.take(5) + pages.indices.reversed().take(2))
-        .distinct()
-        .associate { it + 1 to pages[it].take(1600) }
-        .filterValues { it.isNotBlank() }
+    pages
+        .take(10)
+        .mapIndexedNotNull { index, text -> if (text.isBlank()) null else index + 1 to text }
+        .toMap()
 
 internal fun metadataPrompt(sample: Map<Int, String>): String =
     """
@@ -29,7 +29,9 @@ internal fun metadataPrompt(sample: Map<Int, String>): String =
         Cross-check title, credits and imprint. Report contradictory credits, possible OCR errors,
         edition differences and missing evidence in concerns. Never claim authenticity, copyright
         clearance or external verification. Do not guess names, dates, identifiers or missing text.
-        Write a factual two to four sentence introduction in the book's language if the subject is clear.
+        In description, summarize the topic and main ideas supported by these opening pages
+        in two to four sentences in the book's language. Only the first ten pages are available.
+        If the excerpt has only front matter, describe only what the title and credits establish.
         Preserve the original script, including Urdu. Do not invent plot, praise or provenance.
         Numbered excerpts follow.
     """
@@ -77,7 +79,11 @@ internal suspend fun suggestBook(
     transport: AiTransport = ProviderHttp,
 ): BookDraft {
     val sample = bookSample(pages)
-    require(sample.isNotEmpty())
+    if (sample.isEmpty())
+        throw PublishProblem(
+            "blank_sample",
+            "The first ten pages have no readable text. Review OCR or enter details manually.",
+        )
     val prompt = metadataPrompt(sample)
     val gemini = config.provider == AiProvider.GEMINI
     val body = JSONObject()
@@ -120,5 +126,11 @@ internal suspend fun suggestBook(
                 .getJSONObject(0)
                 .getJSONObject("message")
                 .getString("content")
-    return parseBookDraft(raw, sample)
+    return parseBookDraft(raw, sample).also {
+        if (it.suggestions.isEmpty())
+            throw PublishProblem(
+                "empty_draft",
+                "The AI found no usable details in the opening pages. Check the text or enter details manually.",
+            )
+    }
 }

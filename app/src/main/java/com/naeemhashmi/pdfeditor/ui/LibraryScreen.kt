@@ -92,10 +92,42 @@ internal fun LibraryScreen(app: AppViewModel, open: (String) -> Unit) {
     var status by remember { mutableStateOf("") }
     var filtersOpen by remember { mutableStateOf(false) }
     val filters = remember { mutableStateMapOf<String, String>() }
-    var selected by remember { mutableStateOf<TaskRecord?>(null) }
+    var selectedId by rememberSaveable { mutableStateOf<String?>(null) }
+    val selected = tasks.firstOrNull { it.id == selectedId }
     var failed by remember { mutableStateOf(false) }
     var deleting by remember { mutableStateOf(false) }
     val scope = rememberCoroutineScope()
+    var importId by rememberSaveable { mutableStateOf<String?>(null) }
+    var importing by remember { mutableStateOf(false) }
+    var importError by remember { mutableStateOf("") }
+    var language by rememberSaveable { mutableStateOf(app.settings.ocrLanguage.value) }
+    val imported = tasks.firstOrNull { it.id == importId }
+    val pickPdf =
+        com.naeemhashmi.pdfeditor.ui.tools.rememberPdfPicker(false) { uris ->
+            uris.firstOrNull()?.let { uri ->
+                importing = true
+                importError = ""
+                importId = null
+                scope.launch {
+                    try {
+                        importId = preparePdf(app, uri, language)
+                    } catch (e: CancellationException) {
+                        throw e
+                    } catch (e: Exception) {
+                        importError = "PDF import failed. " + publishingError(e)
+                    } finally {
+                        importing = false
+                    }
+                }
+            }
+        }
+    LaunchedEffect(imported?.id, imported?.status) {
+        val completed = imported ?: return@LaunchedEffect
+        if (!completed.status.isActive)
+            withContext(Dispatchers.IO) {
+                OcrDiagnostics.record(null, "Library · Offline OCR", completed.status.name, 0, "")
+            }
+    }
     if (deleting && signedIn)
         AlertDialog(
             onDismissRequest = { deleting = false },
@@ -175,8 +207,8 @@ internal fun LibraryScreen(app: AppViewModel, open: (String) -> Unit) {
     }
 
     selected?.let { task ->
-        PublishDialog(app, task, { selected = null }) {
-            selected = null
+        PublishDialog(app, task, { selectedId = null }) {
+            selectedId = null
             message = it
             query = ""
             filters.clear()
@@ -378,16 +410,38 @@ internal fun LibraryScreen(app: AppViewModel, open: (String) -> Unit) {
                         )
                 }
             if (mode == "publish") {
+                if (query.isBlank())
+                    item {
+                        PublishSource(
+                            language,
+                            { language = it },
+                            {
+                                runCatching { pickPdf() }
+                                    .onFailure {
+                                        importError =
+                                            "Cannot open the PDF picker. Check your file manager."
+                                    }
+                            },
+                            importing,
+                            importError,
+                            imported,
+                            { imported?.let { app.tasks.retry(it.id) } },
+                            { imported?.let { open(it.id) } },
+                            { selectedId = importId },
+                        )
+                    }
                 val eligible =
                     tasks.filter {
-                        it.status == TaskStatus.DONE &&
+                        (it.id != importId || query.isNotBlank()) &&
+                            it.status == TaskStatus.DONE &&
                             it.spec is ExtractTextSpec &&
                             it.spec.title.contains(query.trim(), true)
                     }
                 if (eligible.isEmpty())
                     item {
                         LibraryNotice(
-                            if (query.isBlank()) "Use Tools → Recognize text (OCR) first."
+                            if (query.isBlank())
+                                "You can also finish an OCR task in Tools and select it here."
                             else "No matching tasks.",
                             Icons.Outlined.TaskAlt,
                         )
@@ -401,7 +455,7 @@ internal fun LibraryScreen(app: AppViewModel, open: (String) -> Unit) {
                     }
                 items(eligible, key = { it.id }) { task ->
                     val publish =
-                        ItemAction("Publish book", Icons.Outlined.Upload) { selected = task }
+                        ItemAction("Publish book", Icons.Outlined.Upload) { selectedId = task.id }
                     LibraryRow(
                         task.spec.title,
                         "Completed OCR task",
@@ -806,19 +860,58 @@ private fun PublishDialog(
     done: (String) -> Unit,
 ) {
     val scope = rememberCoroutineScope()
-    val values = remember { mutableStateMapOf<String, String>() }
+    val values =
+        rememberSaveable(
+            task.id,
+            saver =
+                androidx.compose.runtime.saveable.mapSaver(
+                    save = { it.toMap() },
+                    restore = { saved ->
+                        mutableStateMapOf<String, String>().apply {
+                            saved.forEach { (k, v) -> put(k, v as String) }
+                        }
+                    },
+                ),
+        ) {
+            mutableStateMapOf<String, String>()
+        }
     var pages by remember { mutableStateOf(emptyList<String>()) }
     var confirmed by remember { mutableStateOf(false) }
     var busy by remember { mutableStateOf(false) }
+    var requestPending by rememberSaveable(task.id) { mutableStateOf(false) }
     var message by remember { mutableStateOf("") }
-    LaunchedEffect(task.id) {
+    var loading by remember { mutableStateOf(true) }
+    var attempt by remember { mutableIntStateOf(0) }
+    var progress by remember { mutableStateOf<Float?>(null) }
+    var stage by remember { mutableStateOf("Checking OCR pages…") }
+    var reasonRequired by rememberSaveable(task.id) { mutableStateOf(false) }
+    LaunchedEffect(task.id, attempt) {
+        loading = true
+        message =
+            if (requestPending) "Upload interrupted. Check My uploads before retrying." else ""
+        requestPending = false
+        progress = null
         try {
             pages =
                 withContext(Dispatchers.IO) {
-                    ReaderStore(app.tasks.repo.dir(task.id)).publishablePages()
+                    publicationStep("Prepare pages") {
+                        val job = coroutineContext.job
+                        ReaderStore(app.tasks.repo.dir(task.id)).publishablePages { n, total ->
+                            job.ensureActive()
+                            if (n == 1 || n == total || n % maxOf(1, total / 50) == 0) {
+                                progress = n.toFloat() / total
+                                stage = "Checking page $n of $total"
+                            }
+                        }
+                    }
                 }
+        } catch (e: CancellationException) {
+            throw e
         } catch (e: Exception) {
-            message = e.message.orEmpty()
+            message = publishingError(e)
+        } finally {
+            loading = false
+            progress = null
         }
     }
     val context = LocalContext.current
@@ -827,141 +920,214 @@ private fun PublishDialog(
     var draft by remember { mutableStateOf<BookDraft?>(null) }
     var aiMessage by remember { mutableStateOf("") }
     val blanks = remember(pages) { pages.indices.filter { pages[it].isBlank() }.map { it + 1 } }
+    val scroll = rememberScrollState()
+    LaunchedEffect(message, aiMessage, draft) {
+        if (message.isNotBlank() || aiMessage.isNotBlank() || draft != null) scroll.scrollTo(0)
+    }
+    val working = loading || analyzing || busy
     AlertDialog(
         onDismissRequest = { if (!busy) close() },
         title = { Text("Publish book") },
         text = {
-            Column(Modifier.verticalScroll(rememberScrollState())) {
-                Text(
-                    "${pages.size} pages · Only text, corrections and metadata will be shared publicly."
-                )
-                Text(
-                    "Check the title page and imprint. Distinguish the author from the translator or editor. Write a short introduction in Description.",
-                    style = MaterialTheme.typography.bodySmall,
-                )
-                if (config == null)
-                    Text(
-                        "Optional book suggestions require a tested model enabled in AI OCR settings.",
-                        style = MaterialTheme.typography.bodySmall,
-                    )
-                else {
-                    Text(
-                        "Optional AI check sends up to 1,600 characters per page from the first five and last two pages to " +
-                            config.provider.label +
-                            ". Charges may apply. Check the credit against the original. AI cannot certify authorship or rights.",
-                        style = MaterialTheme.typography.bodySmall,
-                    )
-                    TextButton(
-                        enabled = !busy && !analyzing && pages.isNotEmpty(),
-                        onClick = {
-                            analyzing = true
-                            aiMessage = ""
-                            draft = null
-                            scope.launch {
-                                try {
-                                    draft =
-                                        withContext(Dispatchers.IO) {
-                                            check(RecognitionModels.usable(context, config))
-                                            val key =
-                                                requireNotNull(
-                                                    ProviderKeyVault(context).read(config.provider)
-                                                )
-                                            suggestBook(config, key, pages)
-                                        }
-                                } catch (e: CancellationException) {
-                                    throw e
-                                } catch (_: Exception) {
-                                    aiMessage =
-                                        "No suggestions available. Check your AI model or enter the details manually."
-                                } finally {
-                                    analyzing = false
-                                }
-                            }
-                        },
-                    ) {
-                        Text(
-                            if (analyzing) "Checking credits…"
-                            else "Send excerpts for AI suggestions"
-                        )
-                    }
-                    LibraryNotice(aiMessage)
-                    draft?.let { result ->
-                        Text("Review suggestions", Modifier.semantics { heading() })
-                        Text(result.evidence)
-                        if (result.concerns.isNotBlank()) Text(result.concerns)
-                        result.suggestions.forEach { (name, value) ->
-                            Text(name.replaceFirstChar { it.uppercase() } + " · " + value)
-                        }
-                        if (result.suggestions.isNotEmpty())
-                            TextButton({
-                                result.suggestions.forEach { (name, value) ->
-                                    if (values[name].isNullOrBlank()) values[name] = value
-                                }
-                                confirmed = false
-                                draft = null
-                                aiMessage =
-                                    "Blank fields filled. Verify the details before publishing."
-                            }) {
-                                Text("Fill empty fields")
-                            }
-                        TextButton({ draft = null }) { Text("Discard suggestions") }
-                    }
-                }
-                Fields(bookFields + "reason", values)
-                if (blanks.isNotEmpty()) Text("Blank pages: " + blanks.joinToString())
-                Row(
-                    Modifier.toggleable(confirmed, role = Role.Checkbox) { confirmed = it }
-                        .heightIn(min = 48.dp),
-                    verticalAlignment = Alignment.CenterVertically,
+            if (working) PublicationProgress(stage, progress)
+            else
+                Column(
+                    Modifier.verticalScroll(scroll),
+                    verticalArrangement = Arrangement.spacedBy(8.dp),
                 ) {
-                    Checkbox(confirmed, null)
-                    Text(
-                        "I have publishing rights and verified all pages, including blanks and corrections."
-                    )
+                    if (message.isNotBlank()) LibraryNotice(message)
+                    if (pages.isEmpty()) {
+                        TextButton({ attempt++ }) { Text("Retry page check") }
+                    } else {
+                        LibraryNotice(aiMessage)
+                        Text(
+                            "${pages.size} pages · Only text, corrections and metadata will be shared publicly."
+                        )
+                        Text(
+                            "Check the title page and imprint. Distinguish the author from the translator or editor. Write a short introduction in Description.",
+                            style = MaterialTheme.typography.bodySmall,
+                        )
+                        if (config == null)
+                            Text(
+                                "Optional book suggestions require a tested model enabled in AI OCR settings.",
+                                style = MaterialTheme.typography.bodySmall,
+                            )
+                        else {
+                            Text(
+                                "Optional AI summary and book details use the corrected text from pages 1–${minOf(10,pages.size)} only. Send this text to " +
+                                    config.provider.label +
+                                    ". Charges may apply. Check the credit against the original. AI cannot certify authorship or rights.",
+                                style = MaterialTheme.typography.bodySmall,
+                            )
+                            TextButton(
+                                enabled = !busy && !analyzing && pages.isNotEmpty(),
+                                onClick = {
+                                    stage =
+                                        "Preparing the first ${minOf(10,pages.size)} pages for " +
+                                            config.provider.label +
+                                            "…"
+                                    progress = null
+                                    analyzing = true
+                                    message = ""
+                                    aiMessage = ""
+                                    draft = null
+                                    scope.launch {
+                                        try {
+                                            draft =
+                                                withContext(Dispatchers.IO) {
+                                                    publicationStep(
+                                                        "AI book summary · first ${minOf(10,pages.size)} pages",
+                                                        config.provider,
+                                                    ) {
+                                                        if (
+                                                            !RecognitionModels.usable(
+                                                                context,
+                                                                config,
+                                                            )
+                                                        )
+                                                            throw PublishProblem(
+                                                                "model_setup",
+                                                                "Test your current API key and model in AI OCR settings, then retry.",
+                                                            )
+                                                        val key =
+                                                            ProviderKeyVault(context)
+                                                                .read(config.provider)
+                                                                ?: throw PublishProblem(
+                                                                    "missing_key",
+                                                                    "Save your API key in AI OCR settings.",
+                                                                )
+                                                        stage =
+                                                            "Waiting for " +
+                                                                config.provider.label +
+                                                                " to summarize the opening pages and extract book details…"
+                                                        suggestBook(config, key, pages)
+                                                    }
+                                                }
+                                        } catch (e: CancellationException) {
+                                            throw e
+                                        } catch (e: Exception) {
+                                            aiMessage =
+                                                "AI suggestions failed. " + publishingError(e)
+                                        } finally {
+                                            analyzing = false
+                                        }
+                                    }
+                                },
+                            ) {
+                                Text(
+                                    if (analyzing) "Checking credits…"
+                                    else "Generate summary and book details"
+                                )
+                            }
+                            draft?.let { result ->
+                                Text("Review suggestions", Modifier.semantics { heading() })
+                                Text(result.evidence)
+                                if (result.concerns.isNotBlank()) Text(result.concerns)
+                                result.suggestions.forEach { (name, value) ->
+                                    Text(name.replaceFirstChar { it.uppercase() } + " · " + value)
+                                }
+                                if (result.suggestions.isNotEmpty())
+                                    TextButton({
+                                        result.suggestions.forEach { (name, value) ->
+                                            if (values[name].isNullOrBlank()) values[name] = value
+                                        }
+                                        confirmed = false
+                                        draft = null
+                                        aiMessage =
+                                            "Blank fields filled. Verify the details before publishing."
+                                    }) {
+                                        Text("Fill empty fields")
+                                    }
+                                TextButton({ draft = null }) { Text("Discard suggestions") }
+                            }
+                        }
+                        Fields(bookFields + "reason", values)
+                        if (blanks.isNotEmpty()) Text("Blank pages: " + blanks.joinToString())
+                        Row(
+                            Modifier.toggleable(confirmed, role = Role.Checkbox) { confirmed = it }
+                                .heightIn(min = 48.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                        ) {
+                            Checkbox(confirmed, null)
+                            Text(
+                                "I have publishing rights and verified all pages, including blanks and corrections."
+                            )
+                        }
+                    }
                 }
-                Text(message)
-            }
         },
         confirmButton = {
             Button(
-                enabled =
-                    confirmed &&
-                        !analyzing &&
-                        draft == null &&
-                        !busy &&
-                        pages.isNotEmpty() &&
-                        !values["author"].isNullOrBlank() &&
-                        !values["title"].isNullOrBlank(),
-                onClick = {
-                    busy = true
-                    scope.launch {
-                        try {
-                            check(app.tasks.repo.get(task.id)?.status == TaskStatus.DONE)
-                            val result =
-                                LibraryApi.rpc(
-                                    "publish_book",
-                                    JSONObject()
-                                        .put("meta", (values - "reason").payload())
-                                        .put("content", JSONArray(pages))
-                                        .put("blank_pages", JSONArray(blanks))
-                                        .put("justification", values["reason"].orEmpty()),
-                                )
-                            when (result.trim('"')) {
-                                "published" -> done("Book published.")
-                                "pending" -> done("Submitted for admin review.")
-                                else ->
-                                    message =
-                                        "Possible duplicate. Explain why this edition should be published in Reason."
-                            }
-                        } catch (e: Exception) {
-                            message = e.message.orEmpty()
-                        } finally {
-                            busy = false
+                enabled = !working && pages.isNotEmpty(),
+                onClick = submit@{
+                        val problem =
+                            publicationValidation(values, confirmed, draft != null, reasonRequired)
+                        if (problem != null) {
+                            message = problem
+                            scope.launch { scroll.scrollTo(0) }
+                            return@submit
                         }
-                    }
-                },
+                        val meta = (values - "reason").payload()
+                        val reason = values["reason"].orEmpty()
+                        busy = true
+                        requestPending = true
+                        stage = "Preparing ${pages.size} pages for upload…"
+                        progress = null
+                        message = ""
+                        scope.launch {
+                            try {
+                                val result =
+                                    withContext(Dispatchers.IO) {
+                                        publicationStep("Publish book · ${pages.size} pages") {
+                                            if (
+                                                app.tasks.repo.get(task.id)?.status !=
+                                                    TaskStatus.DONE
+                                            )
+                                                throw PublishProblem(
+                                                    "task_unavailable",
+                                                    "The OCR task is no longer complete. Check Tasks.",
+                                                )
+                                            val payload =
+                                                JSONObject()
+                                                    .put("meta", meta)
+                                                    .put("content", JSONArray(pages))
+                                                    .put("blank_pages", JSONArray(blanks))
+                                                    .put("justification", reason)
+                                            stage = "Connecting to the library…"
+                                            publicationResult(
+                                                LibraryApi.rpc("publish_book", payload) {
+                                                    sent,
+                                                    total ->
+                                                    if (sent < total) {
+                                                        progress = sent.toFloat() / total
+                                                        stage =
+                                                            "Uploading book · ${sent*100L/total}%"
+                                                    } else {
+                                                        progress = null
+                                                        stage =
+                                                            "Upload sent. Checking for duplicates and saving the book…"
+                                                    }
+                                                }
+                                            )
+                                        }
+                                    }
+                                requestPending = false
+                                done(result)
+                            } catch (e: CancellationException) {
+                                throw e
+                            } catch (e: Exception) {
+                                if (e is PublishProblem && e.kind == "reason_required")
+                                    reasonRequired = true
+                                requestPending = false
+                                message = publishingError(e, true)
+                            } finally {
+                                busy = false
+                                progress = null
+                            }
+                        }
+                    },
             ) {
-                Text("Publish")
+                Text(if (busy) "Publishing…" else "Publish")
             }
         },
         dismissButton = { TextButton(close, enabled = !busy) { Text("Cancel") } },

@@ -1,4 +1,4 @@
-• Sign in once after updating. Pagewell saves your encrypted Library session and renews it when needed.
-• Browse public books, read Downloads offline and track your submissions in My uploads. Find Publish book and Blocked publishers in Library options.
-• Tap a book for its full description and reading options.
-• Optionally check author credits and draft an introduction with your configured AI provider. Verify suggestions before publishing.
+• Choose a scanned PDF in Library → Publish book and run text recognition on your device. Review the text before publishing.
+• Follow page checks, upload progress and server confirmation with accessible status messages and recovery steps.
+• Generate an optional summary and book details from the first ten pages only using your configured AI provider.
+• Find publication stages and error codes in opt-in OCR diagnostics.

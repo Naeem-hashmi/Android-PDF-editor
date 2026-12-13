@@ -24,14 +24,36 @@ internal fun String.digest() = MessageDigest.getInstance("SHA-256").digest(toByt
 
 internal fun String.sha256() = digest().joinToString("") { "%02x".format(it) }
 
-internal fun ReaderStore.publishablePages(): List<String> {
+internal fun ReaderStore.publishablePages(
+    progress: (Int, Int) -> Unit = { _, _ -> }
+): List<String> {
+    var size = 2L
     val count = totalPages
-    require(count in 1..5000) { "Check the page count." }
+    if (count !in 1..5000)
+        throw PublishProblem(
+            "page_count",
+            if (count > 5000) "The library accepts at most 5,000 pages. Split the book."
+            else "OCR pages are unavailable. Run Recognize text again.",
+        )
     return List(count) { i ->
-            val page = requireNotNull(page(i)?.takeIf { it.index == i }) { "Missing page ${i + 1}" }
-            edited(i) ?: page.text
+            val page =
+                page(i)?.takeIf { it.index == i }
+                    ?: throw PublishProblem(
+                        "missing_page",
+                        "Page ${i+1} is missing or unreadable. Retry it in Tasks before publishing.",
+                    )
+            val text = edited(i) ?: page.text
+            size = checkBookPage(text, i + 1, size)
+            progress(i + 1, count)
+            text
         }
-        .also { pages -> require(pages.any { it.isNotBlank() }) { "All pages are blank." } }
+        .also { pages ->
+            if (pages.all { it.isBlank() })
+                throw PublishProblem(
+                    "blank_book",
+                    "All pages are blank. Check the OCR language and run recognition again.",
+                )
+        }
 }
 
 internal data class LibraryBook(val json: JSONObject) {
@@ -144,7 +166,12 @@ internal object LibraryApi {
         return true
     }
 
-    private suspend fun request(path: String, data: JSONObject, bearer: String? = null): String =
+    private suspend fun request(
+        path: String,
+        data: JSONObject,
+        bearer: String? = null,
+        upload: ((Int, Int) -> Unit)? = null,
+    ): String =
         withContext(Dispatchers.IO) {
             val c = URL(BuildConfig.LIBRARY_URL + path).openConnection() as HttpURLConnection
             try {
@@ -156,7 +183,18 @@ internal object LibraryApi {
                 bearer?.let { c.setRequestProperty("Authorization", "Bearer $it") }
                 c.setRequestProperty("Content-Type", "application/json")
                 c.doOutput = true
-                c.outputStream.use { it.write(data.toString().toByteArray()) }
+                val bytes = data.toString().toByteArray()
+                if (upload != null) c.setFixedLengthStreamingMode(bytes.size)
+                c.outputStream.use { stream ->
+                    var sent = 0
+                    while (sent < bytes.size) {
+                        ensureActive()
+                        val length = minOf(bytes.size - sent, 65536)
+                        stream.write(bytes, sent, length)
+                        sent += length
+                        upload?.invoke(sent, bytes.size)
+                    }
+                }
                 if (c.responseCode !in 200..299) {
                     val error =
                         runCatching {
@@ -166,7 +204,9 @@ internal object LibraryApi {
                     val code =
                         error
                             ?.optString("error_code")
-                            ?.ifBlank { error.optString("error") }
+                            ?.ifBlank {
+                                error.optString("code").ifBlank { error.optString("error") }
+                            }
                             .orEmpty()
                     throw LibraryHttpError(
                         c.responseCode,
@@ -181,9 +221,9 @@ internal object LibraryApi {
             }
         }
 
-    suspend fun rpc(name: String, data: JSONObject): String {
+    suspend fun rpc(name: String, data: JSONObject, upload: ((Int, Int) -> Unit)? = null): String {
         ready.join()
-        return session.authorized { request("/rest/v1/rpc/$name", data, it) }
+        return session.authorized { request("/rest/v1/rpc/$name", data, it, upload) }
     }
 
     suspend fun catalog(

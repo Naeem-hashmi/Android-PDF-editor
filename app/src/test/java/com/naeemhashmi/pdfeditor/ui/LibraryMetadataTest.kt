@@ -49,9 +49,9 @@ class LibraryMetadataTest {
 
     @Test
     fun providerGetsOnlySelectedExcerpts() = runBlocking {
-        val pages = List(10) { if (it == 5) "private middle" else "a".repeat(2000) }
-        assertEquals(7, bookSample(pages).size)
-        assertTrue(bookSample(pages).values.all { it.length == 1600 })
+        val pages = List(14) { if (it >= 10) "private tail" else "page-$it-" + "a".repeat(2000) }
+        assertEquals((1..10).toList(), bookSample(pages).keys.toList())
+        assertTrue(bookSample(pages).values.all { it.length > 2000 })
         for (provider in AiProvider.entries) {
             val config =
                 AiOcrConfig(provider, if (provider == AiProvider.GEMINI) "models/test" else "test")
@@ -61,7 +61,8 @@ class LibraryMetadataTest {
                     "fake",
                     pages,
                     AiTransport { _, _, _, body ->
-                        assertFalse(body!!.contains("private middle"))
+                        assertFalse(body!!.contains("private tail"))
+                        assertTrue(body.contains("page-9-"))
                         val json = JSONObject().put("title", "نمونہ").toString()
                         if (provider == AiProvider.GEMINI)
                             """{"candidates":[{"content":{"parts":[{"text":${JSONObject.quote(json)}}]}}]}"""

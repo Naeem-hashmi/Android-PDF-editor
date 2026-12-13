@@ -31,8 +31,8 @@ android {
         applicationId = "com.naeemhashmi.pdfeditor"
         minSdk = 29
         targetSdk = 36
-        versionCode = 28
-        versionName = "0.24.2"
+        versionCode = 29
+        versionName = "0.24.3"
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
         val notes = rootProject.file("docs/RELEASE_NOTES.md").readText()
             .replace("\\", "\\\\").replace("\"", "\\\"").replace("\r", "").replace("\n", "\\n")

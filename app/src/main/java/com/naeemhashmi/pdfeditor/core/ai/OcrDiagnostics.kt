@@ -18,12 +18,12 @@ internal object OcrDiagnostics {
         .replace(Regex("data:image/[^;]+;base64,[A-Za-z0-9+/=]+"),"[IMAGE OMITTED]")
         .replace(Regex("(?i)(Bearer\\s+)[^\\s\"']+"),"$1[REDACTED]")
         .replace(Regex("(?i)((?:api[_-]?key|x-goog-api-key)\\s*[\"']?\\s*[:=]\\s*[\"']?)[^\\s\"'&,}]+"),"$1[REDACTED]")
-    @Synchronized fun record(provider: AiProvider,operation: String,status: String,elapsed: Long,key: String,response: String? = null) {
+    @Synchronized fun record(provider: AiProvider?,operation: String,status: String,elapsed: Long,key: String,response: String? = null) {
         if (!enabled()) return
         runCatching {
             val target = file() ?: return
             target.parentFile?.mkdirs()
-            val entry = JSONObject().put("time",java.time.Instant.now().toString()).put("provider",provider.label)
+            val entry = JSONObject().put("time",java.time.Instant.now().toString()).put("provider",provider?.label ?: "Pagewell")
                 .put("operation",redact(operation,key).take(300)).put("status",redact(status,key).take(1000)).put("elapsedMs",elapsed)
             if (rawResponses() && response != null) {
                 val safe = redact(response,key)

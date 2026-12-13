@@ -29,6 +29,8 @@ class DashboardTest {
             )
         compose.setContent { ModerationRow(DashboardSection.Users, row, {}, {}) }
         compose.onNodeWithText("Active").assertExists()
+        compose.onNodeWithContentDescription("More actions for owner@example.com").performClick()
+        compose.onNodeWithText("View details").assertHasClickAction()
         compose.onNodeWithText("Suspend user").assertDoesNotExist()
     }
 
@@ -43,7 +45,9 @@ class DashboardTest {
         compose.setContent {
             ModerationRow(DashboardSection.Reports, row, { action = true }, { book = true })
         }
+        compose.onNodeWithContentDescription("More actions for Example book").performClick()
         compose.onNodeWithText("Manage book").performClick()
+        compose.onNodeWithContentDescription("More actions for Example book").performClick()
         compose.onNodeWithText("Resolve").performClick()
         compose.runOnIdle { assertTrue(action && book) }
     }
@@ -55,6 +59,7 @@ class DashboardTest {
                 """{"label":"Example book","quality":3,"authenticity":5,"reviewer":"reader@example.com","flagged":true}"""
             )
         compose.setContent { ModerationRow(DashboardSection.Reviews, row, {}, {}) }
+        compose.onNodeWithContentDescription("More actions for Example book").performClick()
         compose.onNodeWithText("Restore review").assertHasClickAction()
         compose.onNodeWithText("Hide review").assertDoesNotExist()
     }

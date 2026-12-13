@@ -4,19 +4,35 @@ import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.selection.selectable
+import androidx.compose.foundation.selection.selectableGroup
+import androidx.compose.foundation.selection.toggleable
 import androidx.compose.foundation.verticalScroll
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.outlined.Login
+import androidx.compose.material.icons.automirrored.outlined.Logout
+import androidx.compose.material.icons.automirrored.outlined.MenuBook
+import androidx.compose.material.icons.outlined.*
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.naeemhashmi.pdfeditor.core.reader.ReaderStore
 import com.naeemhashmi.pdfeditor.core.tasks.*
+import com.naeemhashmi.pdfeditor.ui.common.ItemAction
+import com.naeemhashmi.pdfeditor.ui.common.MenuIconButton
+import com.naeemhashmi.pdfeditor.ui.components.CompactTabs
+import com.naeemhashmi.pdfeditor.ui.components.swipeTabs
 import java.io.File
 import kotlinx.coroutines.*
 import org.json.JSONArray
@@ -64,13 +80,13 @@ internal fun LibraryScreen(app: AppViewModel, open: (String) -> Unit) {
     var query by rememberSaveable { mutableStateOf("") }
     var offset by rememberSaveable { mutableIntStateOf(0) }
     var revision by remember { mutableIntStateOf(0) }
-    var books by remember { mutableStateOf(emptyList<LibraryBook>()) }
+    var books by remember(mode, signedIn) { mutableStateOf(emptyList<LibraryBook>()) }
     var message by remember { mutableStateOf("") }
     var status by remember { mutableStateOf("") }
     var filtersOpen by remember { mutableStateOf(false) }
     val filters = remember { mutableStateMapOf<String, String>() }
     var selected by remember { mutableStateOf<TaskRecord?>(null) }
-    val isAdmin by LibraryApi.admin.collectAsStateWithLifecycle()
+    var failed by remember { mutableStateOf(false) }
     var deleting by remember { mutableStateOf(false) }
     val scope = rememberCoroutineScope()
     if (deleting && signedIn)
@@ -101,13 +117,15 @@ internal fun LibraryScreen(app: AppViewModel, open: (String) -> Unit) {
             dismissButton = { TextButton({ deleting = false }) { Text("Cancel") } },
         )
     val prefix = if (com.naeemhashmi.pdfeditor.BuildConfig.DEBUG) "test-library-" else "library-"
-    LaunchedEffect(mode, offset, revision, signedIn) {
+    LaunchedEffect(mode, offset, revision, signedIn, query) {
+        failed = false
         books = emptyList()
         if (!signedIn && mode !in listOf("public", "offline")) {
             mode = "public"
             return@LaunchedEffect
         }
         status = "Loading…"
+        if (query.isNotBlank() && mode !in listOf("offline", "publish")) delay(350)
         try {
             books =
                 when (mode) {
@@ -125,6 +143,7 @@ internal fun LibraryScreen(app: AppViewModel, open: (String) -> Unit) {
                                         }
                                         .getOrNull()
                                 }
+                                .filter { it.label.contains(query.trim(), true) }
                                 .sortedBy { it.label }
                         }
                     "publish" -> emptyList()
@@ -132,14 +151,16 @@ internal fun LibraryScreen(app: AppViewModel, open: (String) -> Unit) {
                 }
             status =
                 when {
-                    mode == "publish" -> "Choose a completed OCR task."
+                    mode == "publish" -> ""
                     books.isNotEmpty() -> ""
+                    mode == "offline" && query.isNotBlank() -> "No matching saved books."
                     mode == "offline" -> "No books saved on this device."
                     else -> "No books found."
                 }
         } catch (e: CancellationException) {
             throw e
         } catch (_: Exception) {
+            failed = true
             status = "Could not load the library. Check your connection and retry."
         }
     }
@@ -148,108 +169,202 @@ internal fun LibraryScreen(app: AppViewModel, open: (String) -> Unit) {
         PublishDialog(app, task, { selected = null }) {
             selected = null
             message = it
+            query = ""
+            filters.clear()
             mode = "mine"
             offset = 0
             revision++
         }
     }
-    LazyColumn(
-        Modifier.fillMaxSize().statusBarsPadding(),
-        contentPadding = PaddingValues(16.dp),
-        verticalArrangement = Arrangement.spacedBy(10.dp),
-    ) {
-        item {
-            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
-                Text(
-                    "Library",
-                    Modifier.weight(1f).semantics { heading() },
-                    style = MaterialTheme.typography.headlineMedium,
-                )
-                TextButton(
-                    onClick = {
-                        if (signedIn) LibraryApi.logout()
-                        else
-                            runCatching { LibraryApi.login(context) }
-                                .onFailure { message = "No browser available." }
-                    }
+    val modes = linkedMapOf("public" to "Browse", "offline" to "Offline")
+    if (signedIn)
+        modes.putAll(mapOf("mine" to "My books", "publish" to "Publish", "blocked" to "Blocked"))
+    val choices = modes.keys.toList()
+    val remote = mode !in listOf("offline", "publish")
+    fun changeMode(next: String) {
+        mode = next
+        query = ""
+        filters.clear()
+        offset = 0
+        message = ""
+    }
+    val login =
+        ItemAction("Sign in with Google", Icons.AutoMirrored.Outlined.Login) {
+            runCatching { LibraryApi.login(context) }
+                .onFailure { message = "No browser available." }
+        }
+    val menu = buildList {
+        if (!signedIn && mode != "public") add(login)
+        if (signedIn && mode != "publish")
+            add(ItemAction("Publish book", Icons.Outlined.Upload) { changeMode("publish") })
+        add(ItemAction("Refresh", Icons.Outlined.Refresh) { revision++ })
+        if (signedIn) {
+            add(
+                ItemAction("Sign out", Icons.AutoMirrored.Outlined.Logout) {
+                    LibraryApi.logout()
+                    changeMode("public")
+                }
+            )
+            add(
+                ItemAction("Delete library account", Icons.Outlined.DeleteForever, true) {
+                    deleting = true
+                }
+            )
+        }
+    }
+    if (filtersOpen) {
+        val draft = remember { mutableStateMapOf<String, String>().apply { putAll(filters) } }
+        val rating = draft["rating"].orEmpty()
+        AlertDialog(
+            onDismissRequest = { filtersOpen = false },
+            title = { Text("Filter books") },
+            text = {
+                Column(
+                    Modifier.verticalScroll(rememberScrollState()),
+                    verticalArrangement = Arrangement.spacedBy(8.dp),
                 ) {
-                    Text(if (signedIn) "Sign out" else "Sign in with Google")
-                }
-            }
-            Row(
-                Modifier.horizontalScroll(rememberScrollState()),
-                horizontalArrangement = Arrangement.spacedBy(8.dp),
-            ) {
-                val modes = linkedMapOf("public" to "Browse", "offline" to "Offline")
-                if (signedIn)
-                    modes.putAll(
-                        mapOf("publish" to "Publish", "mine" to "My books", "blocked" to "Blocked")
-                    )
-                if (isAdmin) modes["admin"] = "Admin"
-                modes.forEach { (key, label) ->
-                    FilterChip(
-                        mode == key,
-                        {
-                            mode = key
-                            offset = 0
-                            query = ""
-                            filters.clear()
-                            message = ""
-                            revision++
-                        },
-                        { Text(label) },
-                    )
-                }
-            }
-            if (mode !in listOf("offline", "publish")) {
-                OutlinedTextField(
-                    query,
-                    { query = it },
-                    Modifier.fillMaxWidth(),
-                    label = { Text("Title, author or keyword") },
-                    singleLine = true,
-                )
-                if (filtersOpen)
                     Fields(
                         listOf("author", "publisher", "year", "language", "category", "rating"),
-                        filters,
+                        draft,
                     )
-                Row {
-                    TextButton({ filtersOpen = !filtersOpen }) { Text("Filters") }
-                    Button({
+                    Text("Rating is the minimum average, from 1 to 5.")
+                    TextButton({ draft.clear() }) { Text("Clear filters") }
+                }
+            },
+            confirmButton = {
+                TextButton(
+                    enabled = rating.isBlank() || rating.toIntOrNull() in 1..5,
+                    onClick = {
+                        filters.clear()
+                        filters.putAll(draft.filterValues { it.isNotBlank() })
                         offset = 0
+                        filtersOpen = false
                         revision++
-                    }) {
-                        Text("Search")
+                    },
+                ) {
+                    Text("Apply")
+                }
+            },
+            dismissButton = { TextButton({ filtersOpen = false }) { Text("Cancel") } },
+        )
+    }
+    Scaffold(
+        topBar = {
+            key(mode) {
+                LibraryHeader(
+                    "Library",
+                    query,
+                    {
+                        query = it
+                        offset = 0
+                    },
+                    when (mode) {
+                        "offline" -> "Search saved books"
+                        "publish" -> "Search OCR tasks"
+                        else -> "Search books"
+                    },
+                    menu,
+                ) {
+                    if (remote)
+                        MenuIconButton({ filtersOpen = true }) {
+                            Icon(Icons.Outlined.FilterList, "Filter books")
+                        }
+                }
+            }
+        }
+    ) { padding ->
+        val listState = rememberLazyListState()
+        LaunchedEffect(mode, query, offset) { listState.scrollToItem(0) }
+        LazyColumn(
+            Modifier.fillMaxSize().padding(padding).swipeTabs(choices, mode, ::changeMode),
+            state = listState,
+            contentPadding = PaddingValues(start = 16.dp, end = 16.dp, bottom = 16.dp),
+            verticalArrangement = Arrangement.spacedBy(10.dp),
+        ) {
+            item { CompactTabs(choices, mode, ::changeMode) { modes.getValue(it) } }
+            if (!signedIn && mode == "public")
+                item {
+                    TextButton(login.run) {
+                        Icon(login.icon, null)
+                        Spacer(Modifier.width(8.dp))
+                        Text(login.label)
                     }
-                    TextButton({ revision++ }) { Text("Retry") }
+                }
+            if (filters.isNotEmpty())
+                item {
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        Text(
+                            filters.entries.joinToString(" · ") { "${it.key} ${it.value}" },
+                            Modifier.weight(1f),
+                            style = MaterialTheme.typography.bodySmall,
+                        )
+                        TextButton({
+                            filters.clear()
+                            offset = 0
+                            revision++
+                        }) {
+                            Text("Reset")
+                        }
+                    }
+                }
+            if (authMessage.isNotBlank() || message.isNotBlank())
+                item {
+                    LibraryNotice(
+                        listOf(authMessage, message).filter { it.isNotBlank() }.joinToString("\n")
+                    )
+                }
+            if (status.isNotBlank())
+                item {
+                    if (status == "Loading…") LinearProgressIndicator(Modifier.fillMaxWidth())
+                    else
+                        LibraryNotice(
+                            status,
+                            Icons.Outlined.LocalLibrary,
+                            if (failed) ({ revision++ }) else null,
+                        )
+                }
+            if (mode == "publish") {
+                val eligible =
+                    tasks.filter {
+                        it.status == TaskStatus.DONE &&
+                            it.spec is ExtractTextSpec &&
+                            it.spec.title.contains(query.trim(), true)
+                    }
+                if (eligible.isEmpty())
+                    item {
+                        LibraryNotice(
+                            if (query.isBlank()) "Use Tools → Recognize text (OCR) first."
+                            else "No matching tasks.",
+                            Icons.Outlined.TaskAlt,
+                        )
+                    }
+                else
+                    item {
+                        Text(
+                            "Choose a completed OCR task",
+                            style = MaterialTheme.typography.labelLarge,
+                        )
+                    }
+                items(eligible, key = { it.id }) { task ->
+                    val publish =
+                        ItemAction("Publish book", Icons.Outlined.Upload) { selected = task }
+                    LibraryRow(
+                        task.spec.title,
+                        "Completed OCR task",
+                        Icons.Outlined.TaskAlt,
+                        publish,
+                        listOf(publish),
+                    )
                 }
             }
-            if (mode == "mine" && signedIn)
-                TextButton({ deleting = true }) { Text("Delete library account") }
-            listOf(authMessage, message, status).filter { it.isNotEmpty() }.forEach { Text(it) }
-        }
-        if (mode == "publish") {
-            val eligible =
-                tasks.filter { it.status == TaskStatus.DONE && it.spec is ExtractTextSpec }
-            if (eligible.isEmpty()) item { Text("Use Tools → Recognize text (OCR) first.") }
-            items(eligible, key = { it.id }) { task ->
-                OutlinedButton({ selected = task }) { Text(task.spec.title) }
-            }
-        }
-        items(books, key = { it.id }) { book ->
-            BookCard(app, book, mode, signedIn, open) {
-                message = it
-                revision++
-            }
-        }
-        if (mode !in listOf("publish", "offline"))
-            item {
-                Row {
-                    if (offset > 0) TextButton({ offset -= 30 }) { Text("Previous") }
-                    if (books.size == 30) TextButton({ offset += 30 }) { Text("Next") }
+            items(books, key = { it.id }) { book ->
+                BookCard(app, book, mode, signedIn, open) {
+                    message = it
+                    revision++
                 }
             }
+            if (remote) item { LibraryPages(offset, books.size) { offset = it } }
+        }
     }
 }
 
@@ -297,187 +412,295 @@ internal fun BookCard(
             JSONObject()
                 .put("book", book.id)
                 .put("op", op)
-                .put(
-                    "detail",
-                    detail[
-                            when (op) {
-                                "limit" -> "daily limit"
-                                "rate" -> "review"
-                                else -> "reason"
-                            }]
-                        .orEmpty(),
-                )
+                .put("detail", detail[if (op == "rate") "review" else "reason"].orEmpty())
                 .put("quality_score", detail["OCR quality"]?.toIntOrNull())
                 .put("authenticity_score", detail["Content authenticity"]?.toIntOrNull()),
         )
         refresh("Saved.")
     }
+    var reports by remember { mutableStateOf<String?>(null) }
+    var downloading by remember { mutableStateOf(false) }
+    val title = book.meta.getString("title")
+    val author = book.meta.getString("author")
+    val votes = book.json.getInt("votes")
+    val scores =
+        if (votes == 0) ""
+        else
+            "OCR ${book.json.getDouble("quality")}/5 · Authenticity ${book.json.getDouble("authenticity")}/5"
+    val info = ItemAction("Book details", Icons.Outlined.Info) { expanded = true }
+    val read =
+        if (saved)
+            ItemAction("Read offline", Icons.AutoMirrored.Outlined.MenuBook) { open(book.localId) }
+        else ItemAction("Read online", Icons.AutoMirrored.Outlined.MenuBook) { online = false }
+    fun download(target: LibraryBook) = launch {
+        downloading = true
+        try {
+            LibraryApi.download(app, target) { progress = it }
+            if (target.id == book.id) {
+                saved = true
+                open(book.localId)
+            } else refresh("New edition saved. Your previous copy is still available.")
+        } finally {
+            downloading = false
+        }
+    }
+    val actions =
+        buildList<ItemAction> {
+            add(read)
+            add(info)
+            if (job != null) {
+                if (downloading)
+                    add(ItemAction("Pause download", Icons.Outlined.Pause) { job?.cancel() })
+                return@buildList
+            }
+            if (!saved)
+                add(
+                    ItemAction(
+                        if (progress > 0) "Resume download" else "Save offline",
+                        Icons.Outlined.Download,
+                    ) {
+                        download(book)
+                    }
+                )
+            if (mode == "offline") {
+                val newer = update
+                if (newer != null)
+                    add(
+                        ItemAction("Save newer edition", Icons.Outlined.SystemUpdateAlt) {
+                            download(newer)
+                        }
+                    )
+                else
+                    add(
+                        ItemAction("Check for updates", Icons.Outlined.Sync) {
+                            launch {
+                                val id =
+                                    LibraryApi.rpc(
+                                            "library_revision",
+                                            JSONObject().put("previous_id", book.id),
+                                        )
+                                        .trim('"')
+                                if (id.isNotBlank() && id != "null")
+                                    update =
+                                        LibraryApi.catalog(
+                                                "public",
+                                                "",
+                                                0,
+                                                JSONObject().put("id", id),
+                                            )
+                                            .firstOrNull()
+                                message =
+                                    if (update == null) "No newer edition found."
+                                    else "New edition available in More actions."
+                            }
+                        }
+                    )
+            }
+            fun action(
+                op: String,
+                label: String,
+                icon: androidx.compose.ui.graphics.vector.ImageVector,
+                destructive: Boolean = false,
+            ) {
+                add(
+                    ItemAction(label, icon, destructive) {
+                        detail.clear()
+                        confirmAction = op
+                    }
+                )
+            }
+            if (mode == "admin" || (mode == "public" && isAdmin)) {
+                if (!book.json.isNull("match_id"))
+                    add(ItemAction("Compare versions", Icons.Outlined.Compare) { online = true })
+                when (state) {
+                    "pending" -> {
+                        action("approve", "Approve book", Icons.Outlined.CheckCircle)
+                        action("reject", "Reject book", Icons.Outlined.Cancel, true)
+                    }
+                    "published" -> action("suspend", "Suspend book", Icons.Outlined.Block, true)
+                    "suspended" -> action("restore", "Restore book", Icons.Outlined.Restore)
+                }
+                add(
+                    ItemAction("View reports", Icons.Outlined.Flag) {
+                        launch {
+                            val data =
+                                JSONArray(
+                                    LibraryApi.rpc(
+                                        "library_reports",
+                                        JSONObject().put("book_id", book.id),
+                                    )
+                                )
+                            reports =
+                                List(data.length()) { i ->
+                                        val entry = data.getJSONObject(i)
+                                        entry.getString("kind").replace('_', ' ') +
+                                            " · " +
+                                            entry.getString("reason")
+                                    }
+                                    .joinToString("\n\n")
+                                    .ifBlank { "No reports." }
+                        }
+                    }
+                )
+            }
+            if (signedIn && mode == "public")
+                action("rate", "Rate book", Icons.Outlined.StarOutline)
+            if (signedIn && mode in listOf("public", "blocked")) {
+                val block = mode == "public"
+                action(
+                    "block",
+                    if (block) "Block publisher" else "Unblock publisher",
+                    if (block) Icons.Outlined.PersonOff else Icons.Outlined.PersonAdd,
+                    block,
+                )
+                action("report_book", "Report book", Icons.Outlined.Report)
+                action("report_user", "Report user", Icons.Outlined.Person)
+                action("copyright", "Copyright complaint", Icons.Outlined.Copyright)
+            }
+            if (mode == "mine" && state != "removed")
+                action("remove", "Remove publication", Icons.Outlined.DeleteForever, true)
+            if (dir.exists()) action("delete", "Delete local copy", Icons.Outlined.Delete, true)
+        }
+    val statusText =
+        buildList {
+                if (mode == "mine" || mode == "admin")
+                    add(state.replaceFirstChar { it.uppercase() })
+                if (saved && mode != "offline") add("Saved offline")
+                if (downloading) add("$progress / ${book.count} pages")
+                else if (job != null) add("Working…")
+                else if (progress > 0 && !saved) add("Paused · $progress / ${book.count}")
+            }
+            .joinToString(" · ")
+    LibraryRow(
+        title,
+        "$author · ${book.count} pages" + if (scores.isBlank()) "" else "\n$scores",
+        when {
+            saved -> Icons.Outlined.OfflinePin
+            state == "pending" -> Icons.Outlined.Schedule
+            state == "suspended" -> Icons.Outlined.Block
+            else -> Icons.AutoMirrored.Outlined.MenuBook
+        },
+        read,
+        actions,
+        statusText,
+        if (downloading) progress.toFloat() / book.count.coerceAtLeast(1) else null,
+    )
+    if (message.isNotBlank()) LibraryNotice(message)
+    if (expanded)
+        InfoDialog("Book details", { expanded = false }) {
+            fields.forEach { field ->
+                book.meta
+                    .optString(field)
+                    .takeIf { it.isNotBlank() }
+                    ?.let {
+                        Text(
+                            (if (field == "isbn") "ISBN"
+                            else field.replaceFirstChar { c -> c.uppercase() }) + " · " + it
+                        )
+                    }
+            }
+            Text("${book.count} pages")
+            if (scores.isNotBlank()) Text("$scores · $votes ratings")
+            if (mode == "admin" || mode == "mine") {
+                Text(state.replaceFirstChar { it.uppercase() })
+                if (!book.json.isNull("reason")) Text(book.json.getString("reason"))
+            }
+        }
+    reports?.let { InfoDialog("Reports for $title", { reports = null }) { Text(it) } }
     confirmAction?.let { op ->
+        val label =
+            when (op) {
+                "delete" -> "Delete local copy"
+                "remove" -> "Remove publication"
+                "rate" -> "Rate book"
+                "block" -> if (mode == "public") "Block publisher" else "Unblock publisher"
+                "copyright" -> "Copyright complaint"
+                else -> op.replace('_', ' ').replaceFirstChar { it.uppercase() }
+            }
+        val reasonRequired = op in listOf("report_book", "report_user", "copyright", "reject")
+        val categories = listOf("OCR quality", "Content authenticity")
+        val valid =
+            when {
+                reasonRequired -> !detail["reason"].isNullOrBlank()
+                op == "rate" -> categories.all { !detail[it].isNullOrBlank() }
+                else -> true
+            }
         AlertDialog(
             onDismissRequest = { confirmAction = null },
-            title = { Text(if (op == "delete") "Delete downloaded book?" else "Confirm $op?") },
+            properties =
+                androidx.compose.ui.window.DialogProperties(usePlatformDefaultWidth = false),
+            modifier = Modifier.padding(horizontal = 16.dp).widthIn(max = 560.dp).fillMaxWidth(),
+            title = { Text(label) },
             text = {
-                Text(
+                Column(
+                    Modifier.verticalScroll(rememberScrollState()),
+                    verticalArrangement = Arrangement.spacedBy(8.dp),
+                ) {
+                    Text(book.label)
                     if (op == "delete")
-                        "Your local copy and edits will be deleted. Notes will remain."
-                    else book.label
-                )
-            },
-            confirmButton = {
-                TextButton({
-                    confirmAction = null
-                    if (op == "delete")
-                        launch {
-                            check(withContext(Dispatchers.IO) { dir.deleteRecursively() })
-                            saved = false
-                            refresh("Local copy deleted.")
-                        }
-                    else act(op)
-                }) {
-                    Text("Confirm")
-                }
-            },
-            dismissButton = { TextButton({ confirmAction = null }) { Text("Cancel") } },
-        )
-    }
-    OutlinedCard(Modifier.fillMaxWidth()) {
-        Column(Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
-            Text(
-                book.meta.getString("title"),
-                Modifier.semantics { heading() },
-                style = MaterialTheme.typography.titleLarge,
-            )
-            Text(book.meta.getString("author") + " · " + book.count + " pages")
-            if (book.json.getInt("votes") > 0)
-                Text(
-                    "OCR ${book.json.getDouble("quality")}/5 · Authenticity ${book.json.getDouble("authenticity")}/5"
-                )
-            if (mode == "mine" || mode == "admin")
-                Text(state + " " + book.json.optString("reason", ""))
-            if (message.isNotEmpty()) Text(message)
-            if (job != null) {
-                Text("$progress / ${book.count}")
-                TextButton({ job?.cancel() }) { Text("Pause") }
-            } else {
-                if (!saved) TextButton({ online = false }) { Text("Read online") }
-                if (saved) Button({ open(book.localId) }) { Text("Read") }
-                else
-                    Button({
-                        launch {
-                            LibraryApi.download(app, book) { progress = it }
-                            saved = true
-                            open(book.localId)
-                        }
-                    }) {
-                        Text(if (progress > 0) "Resume" else "Save offline & read")
-                    }
-                TextButton({ expanded = !expanded }) {
-                    Text(if (expanded) "Less" else "Details & actions")
-                }
-                if (expanded) {
-                    fields.drop(2).forEach { field ->
-                        book.meta
-                            .optString(field)
-                            .takeIf { it.isNotBlank() }
-                            ?.let { Text("$field · $it") }
-                    }
-                    if (mode == "offline") {
-                        val newer = update
-                        if (newer == null)
-                            TextButton({
-                                launch {
-                                    val id =
-                                        LibraryApi.rpc(
-                                                "library_revision",
-                                                JSONObject().put("previous_id", book.id),
+                        Text("Your local copy and edits will be deleted. Notes will remain.")
+                    if (op == "remove")
+                        Text("This book will no longer be available in the public library.")
+                    if (op == "rate") {
+                        categories.forEach { category ->
+                            Text(category, Modifier.semantics { heading() })
+                            Row(
+                                Modifier.horizontalScroll(rememberScrollState()).selectableGroup()
+                            ) {
+                                (1..5).forEach { value ->
+                                    val selected = detail[category] == "$value"
+                                    Box(
+                                        Modifier.size(48.dp)
+                                            .selectable(
+                                                selected,
+                                                role = Role.RadioButton,
+                                                onClick = { detail[category] = "$value" },
                                             )
-                                            .trim('"')
-                                    if (id.isNotBlank() && id != "null")
-                                        update =
-                                            LibraryApi.catalog(
-                                                    "public",
-                                                    "",
-                                                    0,
-                                                    JSONObject().put("id", id),
-                                                )
-                                                .firstOrNull()
-                                    if (update == null) message = "No newer edition found."
-                                }
-                            }) {
-                                Text("Check for updates")
-                            }
-                        else
-                            Button({
-                                launch {
-                                    LibraryApi.download(app, newer) { progress = it }
-                                    refresh(
-                                        "New edition saved. Your previous copy is still available."
-                                    )
-                                }
-                            }) {
-                                Text("Save newer edition")
-                            }
-                    }
-                    if (isAdmin && mode == "public") {
-                        Text("Administrator", Modifier.semantics { heading() })
-                        OutlinedButton({ confirmAction = "suspend" }) { Text("Suspend book") }
-                    }
-                    if (mode == "admin" || (mode == "public" && isAdmin))
-                        TextButton({
-                            launch {
-                                val reports =
-                                    JSONArray(
-                                        LibraryApi.rpc(
-                                            "library_reports",
-                                            JSONObject().put("book_id", book.id),
+                                            .semantics {
+                                                contentDescription = "$category, $value out of 5"
+                                            },
+                                        contentAlignment = Alignment.Center,
+                                    ) {
+                                        Icon(
+                                            if (value <= (detail[category]?.toIntOrNull() ?: 0))
+                                                Icons.Outlined.Star
+                                            else Icons.Outlined.StarOutline,
+                                            null,
                                         )
-                                    )
-                                message =
-                                    List(reports.length()) {
-                                            val entry = reports.getJSONObject(it)
-                                            entry.getString("kind") +
-                                                " · " +
-                                                entry.getString("reason")
-                                        }
-                                        .joinToString("\n")
-                                        .ifBlank { "No reports." }
-                            }
-                        }) {
-                            Text("View reports")
-                        }
-                    if (dir.exists())
-                        TextButton({ confirmAction = "delete" }) { Text("Delete local copy") }
-                    if (signedIn && mode == "public") {
-                        listOf("OCR quality", "Content authenticity").forEach { field ->
-                            Text(field)
-                            Row(Modifier.horizontalScroll(rememberScrollState())) {
-                                (1..5).forEach { n ->
-                                    FilterChip(
-                                        detail[field] == "$n",
-                                        { detail[field] = "$n" },
-                                        { Text("$n ★") },
-                                    )
+                                    }
                                 }
                             }
                         }
                         OutlinedTextField(
                             detail["review"].orEmpty(),
                             { detail["review"] = it.take(1000) },
-                            label = { Text("Review for moderators (optional)") },
+                            label = { Text("Review (optional)") },
+                            supportingText = { Text("Visible to moderators") },
+                            modifier = Modifier.fillMaxWidth(),
                         )
-                        Button(
-                            { act("rate") },
-                            enabled =
-                                detail.keys.containsAll(
-                                    listOf("OCR quality", "Content authenticity")
-                                ),
-                        ) {
-                            Text("Save rating")
-                        }
                     }
-                    if (signedIn && mode != "offline") {
-                        if (mode == "public" || mode == "blocked")
-                            TextButton({
+                    if (reasonRequired)
+                        OutlinedTextField(
+                            detail["reason"].orEmpty(),
+                            { detail["reason"] = it.take(1000) },
+                            label = { Text("Reason") },
+                        )
+                }
+            },
+            confirmButton = {
+                TextButton(
+                    enabled = valid,
+                    onClick = {
+                        confirmAction = null
+                        when (op) {
+                            "delete" ->
+                                launch {
+                                    check(withContext(Dispatchers.IO) { dir.deleteRecursively() })
+                                    saved = false
+                                    progress = 0
+                                    refresh("Local copy deleted.")
+                                }
+                            "block" ->
                                 launch {
                                     LibraryApi.rpc(
                                         "library_block",
@@ -490,42 +713,15 @@ internal fun BookCard(
                                         else "Publisher unblocked."
                                     )
                                 }
-                            }) {
-                                Text(
-                                    if (mode == "public") "Block publisher" else "Unblock publisher"
-                                )
-                            }
-                        Fields(
-                            if (mode == "admin" && state != "pending") listOf("daily limit")
-                            else listOf("reason"),
-                            detail,
-                        )
-                        val actions =
-                            when (mode) {
-                                "mine" -> listOf("remove")
-                                "admin" ->
-                                    when (state) {
-                                        "pending" -> listOf("approve", "reject")
-                                        "suspended" -> listOf("restore")
-                                        "published" -> listOf("suspend")
-                                        else -> emptyList()
-                                    } + (if (state == "pending") emptyList() else listOf("limit"))
-                                else -> listOf("report_book", "report_user", "copyright")
-                            }
-                        if (mode == "admin" && !book.json.isNull("match_id"))
-                            TextButton({ online = true }) { Text("Compare versions") }
-                        actions.forEach { op ->
-                            TextButton({ confirmAction = op }) {
-                                Text(
-                                    if (op == "limit") "Set daily limit"
-                                    else op.replace('_', ' ').replaceFirstChar { it.uppercase() }
-                                )
-                            }
+                            else -> act(op)
                         }
-                    }
+                    },
+                ) {
+                    Text(if (op == "rate") "Save rating" else "Confirm")
                 }
-            }
-        }
+            },
+            dismissButton = { TextButton({ confirmAction = null }) { Text("Cancel") } },
+        )
     }
 }
 
@@ -563,8 +759,12 @@ private fun PublishDialog(
                 )
                 Fields(fields + "reason", values)
                 if (blanks.isNotEmpty()) Text("Blank pages: " + blanks.joinToString())
-                Row {
-                    Checkbox(confirmed, { confirmed = it })
+                Row(
+                    Modifier.toggleable(confirmed, role = Role.Checkbox) { confirmed = it }
+                        .heightIn(min = 48.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    Checkbox(confirmed, null)
                     Text(
                         "I have publishing rights and verified all pages, including blanks and corrections."
                     )

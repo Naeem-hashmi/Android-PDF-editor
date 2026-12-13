@@ -33,6 +33,7 @@ class PdfEditorApp : Application() {
 
     override fun onCreate() {
         super.onCreate()
+        com.naeemhashmi.pdfeditor.ui.LibraryApi.initialize(this, appScope)
         com.naeemhashmi.pdfeditor.core.ai.OcrDiagnostics.initialize(this)
         PDFBoxResourceLoader.init(applicationContext)
         fileStore = FileStore(this)

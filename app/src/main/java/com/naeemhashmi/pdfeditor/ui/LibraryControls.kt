@@ -71,6 +71,7 @@ internal fun LibraryRow(
     actions: List<ItemAction>,
     status: String = "",
     progress: Float? = null,
+    preview: String = "",
 ) {
     Card(
         Modifier.fillMaxWidth(),
@@ -129,6 +130,14 @@ internal fun LibraryRow(
                         maxLines = 2,
                         overflow = TextOverflow.Ellipsis,
                     )
+                    if (preview.isNotBlank())
+                        Text(
+                            preview,
+                            style = MaterialTheme.typography.bodySmall,
+                            maxLines = 3,
+                            overflow = TextOverflow.Ellipsis,
+                            modifier = Modifier.padding(top = 4.dp),
+                        )
                     if (status.isNotEmpty())
                         Text(
                             status,
@@ -177,6 +186,7 @@ internal fun LibraryNotice(
 internal fun InfoDialog(
     title: String,
     close: () -> Unit,
+    action: ItemAction? = null,
     content: @Composable ColumnScope.() -> Unit,
 ) {
     AlertDialog(
@@ -189,7 +199,23 @@ internal fun InfoDialog(
                 content = content,
             )
         },
-        confirmButton = { TextButton(close) { Text("Close") } },
+        confirmButton = {
+            if (action == null) TextButton(close) { Text("Close") }
+            else
+                Button({
+                    close()
+                    action.run()
+                }) {
+                    Icon(action.icon, null)
+                    Spacer(Modifier.width(8.dp))
+                    Text(action.label)
+                }
+        },
+        dismissButton =
+            if (action == null) null
+            else {
+                { TextButton(close) { Text("Close") } }
+            },
     )
 }
 

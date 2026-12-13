@@ -71,7 +71,7 @@ class LibraryControlsTest {
     @Test
     fun bookActionsAndRatingAreDiscoverableWithoutExpandingTheRow() {
         val app = AppViewModel(ApplicationProvider.getApplicationContext<PdfEditorApp>())
-        val choices = listOf("Browse", "Offline", "My books", "Publish", "Blocked")
+        val choices = libraryTabs(true).values.toList()
         compose.setContent {
             PdfEditorTheme(dynamicColor = false) {
                 Scaffold(topBar = { LibraryHeader("Library", "", {}, "Search books", menu) }) {
@@ -85,7 +85,7 @@ class LibraryControlsTest {
                             .forEachIndexed { i, title ->
                                 val row =
                                     JSONObject(
-                                        """{"id":"79262800-052f-4957-a2ad-ed5f151c255$i","metadata":{"title":"$title","author":"Example author"},"page_count":100,"votes":10,"quality":4.5,"authenticity":5,"state":"published"}"""
+                                        """{"id":"79262800-052f-4957-a2ad-ed5f151c255$i","metadata":{"title":"$title","author":"Example author","description":"A walk through the garden across four seasons."},"page_count":100,"votes":10,"quality":4.5,"authenticity":5,"state":"published"}"""
                                     )
                                 BookCard(app, LibraryBook(row), "public", true, {}) {}
                             }
@@ -99,9 +99,13 @@ class LibraryControlsTest {
         val labels =
             book.fetchSemanticsNode().config[SemanticsActions.CustomActions].map { it.label }
         assertTrue(
-            labels.containsAll(listOf("Rate book", "Save offline", "Book details", "Report book"))
+            labels.containsAll(listOf("Rate book", "Save offline", "Read online", "Report book"))
         )
         assertFalse(labels.contains("Suspend book"))
+        book.performClick()
+        compose.onNodeWithText("About this book").assertExists()
+        compose.onNodeWithText("Read online").assertHasClickAction()
+        compose.onNodeWithText("Close").performClick()
         compose.onNodeWithContentDescription("More actions for The Garden").performClick()
         compose.onNodeWithText("Rate book").assertHasClickAction()
         compose.onNodeWithContentDescription("Close menu").performClick()

@@ -27,6 +27,7 @@ import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import com.naeemhashmi.pdfeditor.core.ai.*
 import com.naeemhashmi.pdfeditor.core.reader.ReaderStore
 import com.naeemhashmi.pdfeditor.core.tasks.*
 import com.naeemhashmi.pdfeditor.ui.common.ItemAction
@@ -38,7 +39,7 @@ import kotlinx.coroutines.*
 import org.json.JSONArray
 import org.json.JSONObject
 
-private val fields =
+internal val bookFields =
     listOf(
         "title",
         "author",
@@ -60,6 +61,7 @@ private fun Fields(names: List<String>, values: MutableMap<String, String>) {
             values[name].orEmpty(),
             { values[name] = it },
             Modifier.fillMaxWidth(),
+            minLines = if (name == "description") 4 else 1,
             label = {
                 Text(if (name == "isbn") "ISBN" else name.replaceFirstChar { it.uppercase() })
             },
@@ -69,6 +71,11 @@ private fun Fields(names: List<String>, values: MutableMap<String, String>) {
 
 private fun Map<String, String>.payload() =
     JSONObject(filterValues { it.isNotBlank() }.mapValues { it.value.trim() })
+
+internal fun libraryTabs(signedIn: Boolean) =
+    linkedMapOf("public" to "Browse", "offline" to "Downloads").apply {
+        if (signedIn) put("mine", "My uploads")
+    }
 
 @Composable
 internal fun LibraryScreen(app: AppViewModel, open: (String) -> Unit) {
@@ -155,6 +162,8 @@ internal fun LibraryScreen(app: AppViewModel, open: (String) -> Unit) {
                     books.isNotEmpty() -> ""
                     mode == "offline" && query.isNotBlank() -> "No matching saved books."
                     mode == "offline" -> "No books saved on this device."
+                    mode == "mine" && query.isBlank() && filters.isEmpty() ->
+                        "You have not submitted any books yet."
                     else -> "No books found."
                 }
         } catch (e: CancellationException) {
@@ -176,18 +185,24 @@ internal fun LibraryScreen(app: AppViewModel, open: (String) -> Unit) {
             revision++
         }
     }
-    val modes = linkedMapOf("public" to "Browse", "offline" to "Offline")
-    if (signedIn)
-        modes.putAll(mapOf("mine" to "My books", "publish" to "Publish", "blocked" to "Blocked"))
+    val modes = libraryTabs(signedIn)
+    val secondary = mode !in modes
+    var returnMode by rememberSaveable { mutableStateOf("public") }
     val choices = modes.keys.toList()
     val remote = mode !in listOf("offline", "publish")
     fun changeMode(next: String) {
+        if (!secondary && next !in modes) returnMode = mode
         mode = next
         query = ""
         filters.clear()
         offset = 0
         message = ""
     }
+    val back = { changeMode(returnMode.takeIf { it in modes } ?: "public") }
+    androidx.activity.compose.BackHandler(
+        enabled = secondary && selected == null && !filtersOpen && !deleting,
+        onBack = back,
+    )
     val login =
         ItemAction("Sign in with Google", Icons.AutoMirrored.Outlined.Login) {
             runCatching { LibraryApi.login(context) }
@@ -197,6 +212,10 @@ internal fun LibraryScreen(app: AppViewModel, open: (String) -> Unit) {
         if (!signedIn && mode != "public") add(login)
         if (signedIn && mode != "publish")
             add(ItemAction("Publish book", Icons.Outlined.Upload) { changeMode("publish") })
+        if (signedIn && mode != "blocked")
+            add(
+                ItemAction("Blocked publishers", Icons.Outlined.PersonOff) { changeMode("blocked") }
+            )
         add(ItemAction("Refresh", Icons.Outlined.Refresh) { revision++ })
         if (signedIn) {
             add(
@@ -252,7 +271,11 @@ internal fun LibraryScreen(app: AppViewModel, open: (String) -> Unit) {
         topBar = {
             key(mode) {
                 LibraryHeader(
-                    "Library",
+                    when (mode) {
+                        "publish" -> "Publish book"
+                        "blocked" -> "Blocked"
+                        else -> "Library"
+                    },
                     query,
                     {
                         query = it
@@ -276,12 +299,43 @@ internal fun LibraryScreen(app: AppViewModel, open: (String) -> Unit) {
         val listState = rememberLazyListState()
         LaunchedEffect(mode, query, offset) { listState.scrollToItem(0) }
         LazyColumn(
-            Modifier.fillMaxSize().padding(padding).swipeTabs(choices, mode, ::changeMode),
+            Modifier.fillMaxSize()
+                .padding(padding)
+                .then(if (secondary) Modifier else Modifier.swipeTabs(choices, mode, ::changeMode)),
             state = listState,
             contentPadding = PaddingValues(start = 16.dp, end = 16.dp, bottom = 16.dp),
             verticalArrangement = Arrangement.spacedBy(10.dp),
         ) {
-            item { CompactTabs(choices, mode, ::changeMode) { modes.getValue(it) } }
+            item {
+                if (secondary) TextButton(back) { Text("Back to library") }
+                else CompactTabs(choices, mode, ::changeMode) { modes.getValue(it) }
+            }
+            if (mode == "mine")
+                item {
+                    Text(
+                        "Books you submitted, including those under review.",
+                        style = MaterialTheme.typography.bodySmall,
+                    )
+                    TextButton({ changeMode("publish") }) {
+                        Icon(Icons.Outlined.Upload, null)
+                        Spacer(Modifier.width(8.dp))
+                        Text("Publish book")
+                    }
+                }
+            if (mode == "offline" && books.isNotEmpty())
+                item {
+                    Text(
+                        "Saved on this device for offline reading.",
+                        style = MaterialTheme.typography.bodySmall,
+                    )
+                }
+            if (mode == "blocked")
+                item {
+                    Text(
+                        "Books from blocked publishers. Use More actions to unblock a publisher.",
+                        style = MaterialTheme.typography.bodySmall,
+                    )
+                }
             if (!signedIn && mode == "public")
                 item {
                     TextButton(login.run) {
@@ -580,25 +634,44 @@ internal fun BookCard(
             state == "suspended" -> Icons.Outlined.Block
             else -> Icons.AutoMirrored.Outlined.MenuBook
         },
-        read,
+        info,
         actions,
         statusText,
         if (downloading) progress.toFloat() / book.count.coerceAtLeast(1) else null,
+        preview = book.meta.optString("description").trim().replace(Regex("\\s+"), " "),
     )
     if (message.isNotBlank()) LibraryNotice(message)
     if (expanded)
-        InfoDialog("Book details", { expanded = false }) {
-            fields.forEach { field ->
-                book.meta
-                    .optString(field)
-                    .takeIf { it.isNotBlank() }
-                    ?.let {
-                        Text(
-                            (if (field == "isbn") "ISBN"
-                            else field.replaceFirstChar { c -> c.uppercase() }) + " · " + it
-                        )
-                    }
-            }
+        InfoDialog("Book details", { expanded = false }, read) {
+            Text(
+                title,
+                style = MaterialTheme.typography.titleLarge,
+                modifier = Modifier.semantics { heading() },
+            )
+            Text("Author · $author")
+            Text(
+                "About this book",
+                style = MaterialTheme.typography.titleMedium,
+                modifier = Modifier.semantics { heading() },
+            )
+            Text(
+                book.meta.optString("description").trim().ifBlank {
+                    "The publisher has not provided a description."
+                }
+            )
+            bookFields
+                .filterNot { it in listOf("title", "author", "description") }
+                .forEach { field ->
+                    book.meta
+                        .optString(field)
+                        .takeIf { it.isNotBlank() }
+                        ?.let {
+                            Text(
+                                (if (field == "isbn") "ISBN"
+                                else field.replaceFirstChar { c -> c.uppercase() }) + " · " + it
+                            )
+                        }
+                }
             Text("${book.count} pages")
             if (scores.isNotBlank()) Text("$scores · $votes ratings")
             if (mode == "admin" || mode == "mine") {
@@ -748,6 +821,11 @@ private fun PublishDialog(
             message = e.message.orEmpty()
         }
     }
+    val context = LocalContext.current
+    val config = remember { AiPreferences(context).activeConfig() }
+    var analyzing by remember { mutableStateOf(false) }
+    var draft by remember { mutableStateOf<BookDraft?>(null) }
+    var aiMessage by remember { mutableStateOf("") }
     val blanks = remember(pages) { pages.indices.filter { pages[it].isBlank() }.map { it + 1 } }
     AlertDialog(
         onDismissRequest = { if (!busy) close() },
@@ -757,7 +835,79 @@ private fun PublishDialog(
                 Text(
                     "${pages.size} pages · Only text, corrections and metadata will be shared publicly."
                 )
-                Fields(fields + "reason", values)
+                Text(
+                    "Check the title page and imprint. Distinguish the author from the translator or editor. Write a short introduction in Description.",
+                    style = MaterialTheme.typography.bodySmall,
+                )
+                if (config == null)
+                    Text(
+                        "Optional book suggestions require a tested model enabled in AI OCR settings.",
+                        style = MaterialTheme.typography.bodySmall,
+                    )
+                else {
+                    Text(
+                        "Optional AI check sends up to 1,600 characters per page from the first five and last two pages to " +
+                            config.provider.label +
+                            ". Charges may apply. Check the credit against the original. AI cannot certify authorship or rights.",
+                        style = MaterialTheme.typography.bodySmall,
+                    )
+                    TextButton(
+                        enabled = !busy && !analyzing && pages.isNotEmpty(),
+                        onClick = {
+                            analyzing = true
+                            aiMessage = ""
+                            draft = null
+                            scope.launch {
+                                try {
+                                    draft =
+                                        withContext(Dispatchers.IO) {
+                                            check(RecognitionModels.usable(context, config))
+                                            val key =
+                                                requireNotNull(
+                                                    ProviderKeyVault(context).read(config.provider)
+                                                )
+                                            suggestBook(config, key, pages)
+                                        }
+                                } catch (e: CancellationException) {
+                                    throw e
+                                } catch (_: Exception) {
+                                    aiMessage =
+                                        "No suggestions available. Check your AI model or enter the details manually."
+                                } finally {
+                                    analyzing = false
+                                }
+                            }
+                        },
+                    ) {
+                        Text(
+                            if (analyzing) "Checking credits…"
+                            else "Send excerpts for AI suggestions"
+                        )
+                    }
+                    LibraryNotice(aiMessage)
+                    draft?.let { result ->
+                        Text("Review suggestions", Modifier.semantics { heading() })
+                        Text(result.evidence)
+                        if (result.concerns.isNotBlank()) Text(result.concerns)
+                        result.suggestions.forEach { (name, value) ->
+                            Text(name.replaceFirstChar { it.uppercase() } + " · " + value)
+                        }
+                        if (result.suggestions.isNotEmpty())
+                            TextButton({
+                                result.suggestions.forEach { (name, value) ->
+                                    if (values[name].isNullOrBlank()) values[name] = value
+                                }
+                                confirmed = false
+                                draft = null
+                                aiMessage =
+                                    "Blank fields filled. Verify the details before publishing."
+                            }) {
+                                Text("Fill empty fields")
+                            }
+                        TextButton({ draft = null }) { Text("Discard suggestions") }
+                    }
+                }
+                Fields(bookFields + "reason", values)
                 if (blanks.isNotEmpty()) Text("Blank pages: " + blanks.joinToString())
                 Row(
                     Modifier.toggleable(confirmed, role = Role.Checkbox) { confirmed = it }
@@ -776,6 +926,8 @@ private fun PublishDialog(
             Button(
                 enabled =
                     confirmed &&
+                        !analyzing &&
+                        draft == null &&
                         !busy &&
                         pages.isNotEmpty() &&
                         !values["author"].isNullOrBlank() &&

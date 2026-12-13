@@ -17,7 +17,6 @@ import java.security.MessageDigest
 import java.security.SecureRandom
 import java.util.UUID
 import kotlinx.coroutines.*
-import kotlinx.coroutines.flow.MutableStateFlow
 import org.json.JSONArray
 import org.json.JSONObject
 
@@ -53,26 +52,51 @@ internal object LibraryApi {
         Base64.encodeToString(bytes, Base64.URL_SAFE or Base64.NO_WRAP or Base64.NO_PADDING)
 
     private var verifier: String? = null
-    @Volatile private var token: String? = null
-    val admin = MutableStateFlow(false)
+    private lateinit var session: LibrarySession
+    private lateinit var appScope: CoroutineScope
+    private lateinit var ready: Job
+    val admin
+        get() = session.admin
+
+    val signedIn
+        get() = session.signedIn
+
+    val authMessage
+        get() = session.message
+
+    fun initialize(context: Context, scope: CoroutineScope) {
+        appScope = scope
+        session =
+            LibrarySession(
+                SessionVault(
+                    File(context.noBackupFilesDir, "library-" + BuildConfig.LIBRARY_URL.sha256())
+                )
+            ) { refresh ->
+                JSONObject(
+                    request(
+                        "/auth/v1/token?grant_type=refresh_token",
+                        JSONObject().put("refresh_token", refresh),
+                    )
+                )
+            }
+        ready = scope.launch(Dispatchers.IO) { session.restore() }
+    }
 
     suspend fun refreshRole() {
-        val session = token ?: return
+        val epoch = session.generation
+        if (!signedIn.value) return
         try {
             val allowed = rpc("library_is_admin", JSONObject()).trim() == "true"
-            if (session == token) admin.value = allowed
+            if (epoch == session.generation) admin.value = allowed
         } catch (e: CancellationException) {
             throw e
         } catch (_: Exception) {
-            if (session == token) {
+            if (epoch == session.generation) {
                 admin.value = false
                 authMessage.value = "Could not check account permissions. Reopen Library to retry."
             }
         }
     }
-
-    val signedIn = MutableStateFlow(false)
-    val authMessage = MutableStateFlow("")
 
     fun login(context: Context) {
         val secret = encode(ByteArray(48).also { SecureRandom().nextBytes(it) })
@@ -89,28 +113,30 @@ internal object LibraryApi {
     }
 
     fun logout() {
-        admin.value = false
-        token = null
-        signedIn.value = false
         verifier = null
-        authMessage.value = ""
+        val bearer = session.clear() ?: return
+        appScope.launch {
+            runCatching { request("/auth/v1/logout?scope=local", JSONObject(), bearer) }
+        }
     }
 
-    fun callback(uri: Uri?, scope: CoroutineScope): Boolean {
+    fun callback(uri: Uri?): Boolean {
         if (uri == null || uri.toString().substringBefore('?').substringBefore('#') != redirect)
             return false
         val secret = verifier ?: return true
         verifier = null
-        scope.launch {
+        val epoch = session.generation
+        appScope.launch(Dispatchers.IO) {
+            ready.join()
             try {
                 val payload =
                     JSONObject()
                         .put("auth_code", requireNotNull(uri.getQueryParameter("code")))
                         .put("code_verifier", secret)
-                val session = JSONObject(request("/auth/v1/token?grant_type=pkce", payload))
-                token = session.getString("access_token")
-                signedIn.value = true
-                authMessage.value = ""
+                session.accept(
+                    JSONObject(request("/auth/v1/token?grant_type=pkce", payload)),
+                    epoch,
+                )
             } catch (_: Exception) {
                 authMessage.value = "Sign-in failed. Please try again."
             }
@@ -118,7 +144,7 @@ internal object LibraryApi {
         return true
     }
 
-    private suspend fun request(path: String, data: JSONObject): String =
+    private suspend fun request(path: String, data: JSONObject, bearer: String? = null): String =
         withContext(Dispatchers.IO) {
             val c = URL(BuildConfig.LIBRARY_URL + path).openConnection() as HttpURLConnection
             try {
@@ -127,23 +153,27 @@ internal object LibraryApi {
                 c.instanceFollowRedirects = false
                 c.requestMethod = "POST"
                 c.setRequestProperty("apikey", BuildConfig.LIBRARY_KEY)
-                if (path.startsWith("/rest/"))
-                    token?.let { c.setRequestProperty("Authorization", "Bearer $it") }
+                bearer?.let { c.setRequestProperty("Authorization", "Bearer $it") }
                 c.setRequestProperty("Content-Type", "application/json")
                 c.doOutput = true
                 c.outputStream.use { it.write(data.toString().toByteArray()) }
-                if (c.responseCode == 401) {
-                    logout()
-                    throw IOException("Sign in again.")
-                }
                 if (c.responseCode !in 200..299) {
-                    val reason =
+                    val error =
                         runCatching {
                                 JSONObject(c.errorStream.bufferedReader().use { it.readText() })
-                                    .optString("message")
                             }
                             .getOrNull()
-                    throw IOException(reason ?: "Library unavailable. Try again.")
+                    val code =
+                        error
+                            ?.optString("error_code")
+                            ?.ifBlank { error.optString("error") }
+                            .orEmpty()
+                    throw LibraryHttpError(
+                        c.responseCode,
+                        code,
+                        error?.optString("message")?.takeIf { it.isNotBlank() }
+                            ?: "Library unavailable. Try again.",
+                    )
                 }
                 c.inputStream.bufferedReader().use { it.readText() }
             } finally {
@@ -151,7 +181,10 @@ internal object LibraryApi {
             }
         }
 
-    suspend fun rpc(name: String, data: JSONObject) = request("/rest/v1/rpc/$name", data)
+    suspend fun rpc(name: String, data: JSONObject): String {
+        ready.join()
+        return session.authorized { request("/rest/v1/rpc/$name", data, it) }
+    }
 
     suspend fun catalog(
         mode: String,

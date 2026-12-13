@@ -82,3 +82,14 @@ The latest privacy-source APK payload checks pass at 27,193,628 bytes (arm64), 2
 ## Play eligibility hold
 
 The owner confirmed Free pricing and a personal Play account created after 13 November 2023. A subsequent review of [Gemini API Additional Terms](https://ai.google.dev/gemini-api/terms), effective 23 March 2026, identified an explicit 18+ requirement and restrictions on clients directed to or likely accessed by under-18s. The initially requested 13+ audience is therefore **not ready to submit with the current Gemini integration**. The owner must choose between an 18+ release retaining AI and a 13+ Play variant without cloud AI; associated policy and product changes have not been applied while that choice is pending. Regional, billing and other provider obligations still require review. No Play eligibility certification is claimed.
+
+
+## Tagged release preparation — 13 December 2026
+
+The owner requested the Android update. Tag `v0.22.0` points to `ae68a3f78abe89c84c99210752193b498b8dc143`. [Release run 49056304069](https://github.com/Naeem-hashmi/Android-PDF-editor/actions/runs/49056304069) passes central verification and all six native configurations. Downloaded XML reports confirm **257 unit/Robolectric cases, zero failures/errors and five intentional skips**, plus **54 native cases, zero failures/errors/skips**. Native production source remains unchanged from the previously reviewed 0.22 implementation; intervening commits add policy, validation and public-site files.
+
+The intervening branch run 49054450958 failed two native jobs: API35's capture shows “Pixel Launcher isn't responding” over the menu, and API34 reported a Compose SlotWriter exception while destroying an Activity. The fresh tagged run passes both configurations without disabling assertions or changing application code. This is fresh-run evidence, not a claimed permanent framework/emulator fix.
+
+`prepare_release` passes. Four unsigned APKs pass actual packaged English/Urdu model hashes, native/model DEFLATE and ARM64 16KB ELF checks. All four have package `com.naeemhashmi.pdfeditor`, version0.22.0/code23, minimum SDK29 and the direct-install updater permission. Release notes match the checked source. Prepared sizes: arm64 27,187,936 bytes; armv7 25,984,516; x86_64 27,523,964; universal 50,407,574.
+
+At this checkpoint, `release` is waiting for the existing `pagewell-release` required reviewer, Naeem-hashmi. The agent has not approved deployment or changed protection. These unsigned preparation artifacts are not the final install/download deliverable. Signing, public assets, updater hashes and certificate continuity must be checked after owner approval. Play submission remains separate; no Play publication or provider-eligibility certification is claimed.

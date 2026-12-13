@@ -56,7 +56,7 @@ If you believe a child has provided personal information through support, contac
 
 ## Public website
 
-The public Pagewell website provides help and release downloads without an account or support form. Its download pages may request public release information from GitHub; GitHub receives normal connection/request information under its policies. Website hosting providers also handle request metadata under their own policies. No Pagewell advertising or analytics script is embedded. Email links open your email application and send only what you choose to write.
+The public Pagewell website provides help and release downloads without an account or support form. Its download pages may request public release information from GitHub; GitHub receives normal connection/request information under its policies. Website hosting providers also handle request metadata under their own policies. No Pagewell advertising or analytics script is embedded. If you choose Light or Dark, the website stores that preference in your browser when local storage is available. Choosing System removes the preference. Email links open your email application and send only what you choose to write.
 
 ## Changes and contact
 

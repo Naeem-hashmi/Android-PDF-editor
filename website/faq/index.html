@@ -1,3 +1,310 @@
 <!doctype html>
-<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="description" content="Answers about Pagewell OCR, document previews, updates, privacy and accessibility."><meta name="color-scheme" content="light dark"><title>Frequently asked questions — Pagewell</title><link rel="stylesheet" href="/site.css"></head>
-<body><a class="skip" href="#content">Skip to content</a><header><a class="brand" href="/" ><img src="/assets/pagewell-mark.webp" width="56" height="56" alt=""><span class="brand-copy">Pagewell<span>Document tools for Android</span></span></a><nav aria-label="Main navigation"><a href="/download/">Download</a><a href="/changelog/">Release notes</a><a href="/help/">Help</a><a href="/faq/" aria-current="page">FAQs</a><a href="/support/">Support</a><a href="/privacy/">Privacy</a><a href="/terms/">Terms</a></nav></header><main id="content" tabindex="-1"><h1>Frequently asked questions</h1><p class="lead">Clear answers to common Pagewell questions.</p><div class="questions"><details><summary>Does offline OCR send my document to an AI provider?</summary><div class="answer"><p>No. Tesseract OCR processes content on your device. Google SDKs may collect technical diagnostics and usage metrics separately; see the <a href="/privacy/">Privacy Policy</a>.</p></div></details><details><summary>Do I need an AI API key?</summary><div class="answer"><p>Only for optional cloud recognition. Offline OCR does not require your own AI key. Cloud providers have their own eligibility, privacy, usage and billing terms.</p></div></details><details><summary>Why can a listed AI model fail?</summary><div class="answer"><p>A provider’s model list is not a guarantee of access or image-recognition support. Test the selected model in Pagewell before applying it. Quota, authentication, request size and provider availability can still cause failures.</p></div></details><details><summary>What happens when an OCR batch fails?</summary><div class="answer"><p>Saved results are retained. Check the error, resolve key/quota/network problems, then resume or retry a failed page. Recovery behavior depends on the task’s selected settings. A request already sent may still be charged.</p></div></details><details><summary>Will a Word or PowerPoint preview look exactly like the original?</summary><div class="answer"><p>Complex layouts, fonts and unsupported features may render differently from the authoring application. Keep the original and verify previews and saved copies before relying on them.</p></div></details><details><summary>Why does Android ask to scan or confirm installation?</summary><div class="answer"><p>Android and Play Protect control installation and security scanning. An unfamiliar-app scan prompt does not by itself mean the app is harmful. Keep device protection enabled; Pagewell cannot suppress those prompts.</p></div></details><details><summary>Can Pagewell silently install an update?</summary><div class="answer"><p>No. A direct APK build can download and verify an update and open Android’s installer. Android controls the final installation confirmation. Play-distributed builds use Google Play updates.</p></div></details><details><summary>Can I listen to documents and export audio?</summary><div class="answer"><p>Pagewell provides read-aloud controls and WAV export using an installed Android speech engine. Availability depends on your installed Pagewell version and the selected engine. Online voices may send text to their provider.</p></div></details><details><summary>Where are my notes and recognized pages stored?</summary><div class="answer"><p>Private working data is stored locally. Exported files stay in the destination you choose. See <a href="/help/#data">data and deletion</a> for details.</p></div></details><details><summary>How do I report an accessibility problem?</summary><div class="answer"><p>Tell us the screen, action, TalkBack behavior and Android version. See <a href="/support/">Support</a>; do not include private document content or credentials.</p></div></details></div><section><h2>Still need a hand?</h2><p><a href="/support/">Contact support</a> with the exact error and your app version.</p></section></main><footer><p>Pagewell by Naeem Hashmi</p><a href="mailto:naeemuldeen99@gmail.com">naeemuldeen99@gmail.com</a><p>Support, privacy and product information.</p></footer></body></html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width,initial-scale=1" />
+    <meta
+      name="description"
+      content="Answers about Pagewell OCR, document previews, updates, privacy and accessibility."
+    />
+    <meta name="color-scheme" content="light dark" />
+    <title>Frequently asked questions — Pagewell</title>
+    <link rel="icon" href="/assets/pagewell-mark.webp" />
+    <script src="/site.js"></script>
+    <link rel="stylesheet" href="/site.css" />
+  </head>
+  <body>
+    <a class="skip" href="#content">Skip to content</a>
+    <header>
+      <div class="bar">
+        <a class="brand" href="/"
+          ><img
+            src="/assets/pagewell-mark.webp"
+            width="44"
+            height="44"
+            alt=""
+          />Pagewell</a
+        >
+        <div class="appearance">
+          <button
+            id="appearance"
+            aria-label="Choose theme"
+            aria-controls="themes"
+            aria-expanded="false"
+          >
+            <svg class="icon" aria-hidden="true" width="24" height="24">
+              <use href="/assets/icons.svg#sun" /></svg
+            ><svg class="icon" aria-hidden="true" width="24" height="24">
+              <use href="/assets/icons.svg#moon" />
+            </svg>
+          </button>
+          <div id="themes" role="group" aria-label="Color theme" hidden>
+            <button data-mode="system">
+              <svg class="icon" aria-hidden="true" width="24" height="24">
+                <use href="/assets/icons.svg#monitor" /></svg
+              >System<svg
+                class="icon"
+                aria-hidden="true"
+                width="24"
+                height="24"
+              >
+                <use href="/assets/icons.svg#check" />
+              </svg></button
+            ><button data-mode="light">
+              <svg class="icon" aria-hidden="true" width="24" height="24">
+                <use href="/assets/icons.svg#sun" /></svg
+              >Light<svg class="icon" aria-hidden="true" width="24" height="24">
+                <use href="/assets/icons.svg#check" />
+              </svg></button
+            ><button data-mode="dark">
+              <svg class="icon" aria-hidden="true" width="24" height="24">
+                <use href="/assets/icons.svg#moon" /></svg
+              >Dark<svg class="icon" aria-hidden="true" width="24" height="24">
+                <use href="/assets/icons.svg#check" />
+              </svg>
+            </button>
+          </div>
+        </div>
+        <button
+          id="menu"
+          aria-label="Menu"
+          aria-expanded="false"
+          aria-controls="navigation"
+        >
+          <svg class="icon" aria-hidden="true" width="24" height="24">
+            <use href="/assets/icons.svg#menu" /></svg
+          ><svg class="icon" aria-hidden="true" width="24" height="24">
+            <use href="/assets/icons.svg#x" />
+          </svg>
+        </button>
+        <nav id="navigation" aria-label="Main navigation">
+          <a href="/download/"
+            ><svg class="icon" aria-hidden="true" width="24" height="24">
+              <use href="/assets/icons.svg#download" /></svg
+            >Download</a
+          ><a href="/help/"
+            ><svg class="icon" aria-hidden="true" width="24" height="24">
+              <use href="/assets/icons.svg#book-open" /></svg
+            >Guide</a
+          ><a href="/faq/" aria-current="page"
+            ><svg class="icon" aria-hidden="true" width="24" height="24">
+              <use href="/assets/icons.svg#circle-help" /></svg
+            >FAQs</a
+          ><a href="/support/"
+            ><svg class="icon" aria-hidden="true" width="24" height="24">
+              <use href="/assets/icons.svg#headphones" /></svg
+            >Support</a
+          ><a href="/changelog/"
+            ><svg class="icon" aria-hidden="true" width="24" height="24">
+              <use href="/assets/icons.svg#history" /></svg
+            >Releases</a
+          ><a href="/privacy/"
+            ><svg class="icon" aria-hidden="true" width="24" height="24">
+              <use href="/assets/icons.svg#shield-check" /></svg
+            >Privacy</a
+          ><a href="/terms/"
+            ><svg class="icon" aria-hidden="true" width="24" height="24">
+              <use href="/assets/icons.svg#file-text" /></svg
+            >Terms</a
+          >
+        </nav>
+      </div>
+    </header>
+    <main id="content" tabindex="-1">
+      <h1>Frequently asked questions</h1>
+      <p class="lead">Choose a question to reveal the answer.</p>
+      <section>
+        <h2>Installing and updating</h2>
+        <details>
+          <summary>Which APK should I choose?</summary>
+          <div class="answer">
+            <p>
+              Most modern Android phones use ARM64. Choose Universal if you are
+              unsure. See <a href="/download/">all downloads</a>.
+            </p>
+          </div>
+        </details>
+        <details>
+          <summary>
+            Why does Android ask to scan or confirm installation?
+          </summary>
+          <div class="answer">
+            <p>
+              Android and Play Protect control installation and security
+              scanning. An unfamiliar-app scan prompt does not by itself mean
+              the app is harmful. Keep device protection enabled; Pagewell
+              cannot suppress those prompts.
+            </p>
+          </div>
+        </details>
+        <details>
+          <summary>Can Pagewell silently install an update?</summary>
+          <div class="answer">
+            <p>
+              No. A direct APK build can download and verify an update and open
+              Android’s installer. Android controls the final installation
+              confirmation. Play-distributed builds use Google Play updates.
+            </p>
+          </div>
+        </details>
+      </section>
+      <section>
+        <h2>Library and publishing</h2>
+        <details>
+          <summary>Do I need a Google account?</summary>
+          <div class="answer">
+            <p>
+              You can browse and read public books without signing in. Sign in
+              with Google to publish, rate or report a book. Your personal files
+              and notes stay separate from public books.
+            </p>
+          </div>
+        </details>
+        <details>
+          <summary>Why is my book missing from Browse?</summary>
+          <div class="answer">
+            <p>
+              Check My books for its status. A similar edition may need review.
+              Open Book details for any reason shown. Check active search
+              filters if the book is already published.
+            </p>
+          </div>
+        </details>
+        <details>
+          <summary>
+            Can I remove a book from my device without unpublishing it?
+          </summary>
+          <div class="answer">
+            <p>
+              Yes. In Offline, use Delete local copy. This removes saved pages
+              and local edits. Remove publication in My books controls public
+              availability. Readers may keep earlier downloads.
+            </p>
+          </div>
+        </details>
+        <details>
+          <summary>How do I flag a copyright problem?</summary>
+          <div class="answer">
+            <p>
+              Sign in, open More actions on the book and select Copyright
+              complaint. Identify the work and describe the issue. For private
+              follow-up use <a href="/support/">Support</a>.
+            </p>
+          </div>
+        </details>
+      </section>
+      <section>
+        <h2>Documents and recognition</h2>
+        <details>
+          <summary>
+            Does offline OCR send my document to an AI provider?
+          </summary>
+          <div class="answer">
+            <p>
+              No. Tesseract OCR processes content on your device. Google SDKs
+              may collect technical diagnostics and usage metrics separately;
+              see the <a href="/privacy/">Privacy Policy</a>.
+            </p>
+          </div>
+        </details>
+        <details>
+          <summary>Do I need an AI API key?</summary>
+          <div class="answer">
+            <p>
+              Only for optional cloud recognition. Offline OCR does not require
+              your own AI key. Cloud providers have their own eligibility,
+              privacy, usage and billing terms.
+            </p>
+          </div>
+        </details>
+        <details>
+          <summary>Why can a listed AI model fail?</summary>
+          <div class="answer">
+            <p>
+              A provider’s model list is not a guarantee of access or
+              image-recognition support. Test the selected model in Pagewell
+              before applying it. Quota, authentication, request size and
+              provider availability can still cause failures.
+            </p>
+          </div>
+        </details>
+        <details>
+          <summary>What happens when an OCR batch fails?</summary>
+          <div class="answer">
+            <p>
+              Saved results are retained. Check the error, resolve
+              key/quota/network problems, then resume or retry a failed page.
+              Recovery behavior depends on the task’s selected settings. A
+              request already sent may still be charged.
+            </p>
+          </div>
+        </details>
+        <details>
+          <summary>
+            Will a Word or PowerPoint preview look exactly like the original?
+          </summary>
+          <div class="answer">
+            <p>
+              Complex layouts, fonts and unsupported features may render
+              differently from the authoring application. Keep the original and
+              verify previews and saved copies before relying on them.
+            </p>
+          </div>
+        </details>
+      </section>
+      <section>
+        <h2>Reading, privacy and accessibility</h2>
+        <details>
+          <summary>Can I listen to documents and export audio?</summary>
+          <div class="answer">
+            <p>
+              Pagewell provides read-aloud controls and WAV export using an
+              installed Android speech engine. Availability depends on your
+              installed Pagewell version and the selected engine. Online voices
+              may send text to their provider.
+            </p>
+          </div>
+        </details>
+        <details>
+          <summary>Where are my notes and recognized pages stored?</summary>
+          <div class="answer">
+            <p>
+              Private working data is stored locally. Exported files stay in the
+              destination you choose. See
+              <a href="/help/#data">data and deletion</a> for details.
+            </p>
+          </div>
+        </details>
+        <details>
+          <summary>How do I report an accessibility problem?</summary>
+          <div class="answer">
+            <p>
+              Tell us the screen, action, TalkBack behavior and Android version.
+              See <a href="/support/">Support</a>; do not include private
+              document content or credentials.
+            </p>
+          </div>
+        </details>
+        <details>
+          <summary>How do I change the website theme?</summary>
+          <div class="answer">
+            <p>
+              Open Choose theme in the header. Light or Dark stays selected in
+              this browser when local storage is available. System follows your
+              device and removes the saved preference.
+            </p>
+          </div>
+        </details>
+      </section>
+      <p>
+        Looking for a walkthrough? <a href="/help/">Read the guide</a> or
+        <a href="/support/">contact support</a>.
+      </p>
+    </main>
+    <footer>
+      <div><strong>Pagewell</strong> by Naeem Hashmi</div>
+      <a href="/help/">Guide</a><a href="/support/">Support</a
+      ><a href="/privacy/">Privacy</a><a href="/terms/">Terms</a>
+    </footer>
+  </body>
+</html>

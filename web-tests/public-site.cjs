@@ -20,7 +20,38 @@ const releaseFixture=snapshot.releases.map(r=>({tag_name:r.tag,published_at:r.pu
    assert.equal(await page.locator('main').count(),1);
    assert.equal(await page.locator('[aria-current="page"]').count(),1);
    assert.equal(await page.locator('html').getAttribute('lang'),'en');
-   assert.equal(await page.locator('form,input,script:not([src="/releases.js"])').count(),0);
+   assert.equal(await page.locator('form,input,script:not([src="/releases.js"]):not([src="/site.js"])').count(),0);
+   if(route==='/'){
+    const color=()=>page.locator('body').evaluate(el=>getComputedStyle(el).backgroundColor);
+    const dark='rgb(5, 5, 6)', light='rgb(255, 251, 255)';
+    assert.equal(await color(),scheme==='dark'?dark:light);
+    const theme=page.locator('#appearance');
+    await theme.click();
+    await page.locator('[data-mode="dark"]').click();
+    assert.equal(await color(),dark);
+    await page.reload();
+    assert.equal(await color(),dark);
+    await theme.click();
+    await page.locator('[data-mode="light"]').click();
+    assert.equal(await color(),light);
+    await theme.click();
+    await page.locator('[data-mode="system"]').click();
+    assert.equal(await color(),scheme==='dark'?dark:light);
+    if(width<=1024){
+     const button=page.locator('#menu'),nav=page.locator('#navigation');
+     assert.equal(await nav.isVisible(),false);
+     await button.focus();await page.keyboard.press('Enter');
+     assert.equal(await nav.isVisible(),true);
+     await page.keyboard.press('Tab');
+     assert.ok(await nav.locator('a').first().evaluate(el=>document.activeElement===el));
+     await page.keyboard.press('Escape');
+     assert.equal(await nav.isVisible(),false);
+     assert.ok(await button.evaluate(el=>document.activeElement===el));
+     await button.click();await nav.locator('a[href="/help/"]').click();
+     await page.waitForURL('**/help/**');
+    }
+    await page.goto(base+'/');
+   }
    if(route==='/'||route==='/download/'){await page.waitForFunction(()=>document.querySelector('[data-abi]'));assert.equal(await page.locator('[data-abi="arm64-v8a"]').getAttribute('href'),snapshot.releases[0].assets['arm64-v8a'].url);}
    if(route==='/privacy/'||route==='/terms/'){
     const file=route==='/privacy/'?'PRIVACY_POLICY.md':'TERMS_OF_USE.md';

@@ -1,8 +1,477 @@
 <!doctype html>
-<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="description" content="Get started with Pagewell, recognize document text, recover tasks and manage your data."><meta name="color-scheme" content="light dark"><title>Help guide — Pagewell</title><link rel="stylesheet" href="/site.css"></head>
-<body><a class="skip" href="#content">Skip to content</a><header><a class="brand" href="/" ><img src="/assets/pagewell-mark.webp" width="56" height="56" alt=""><span class="brand-copy">Pagewell<span>Document tools for Android</span></span></a><nav aria-label="Main navigation"><a href="/download/">Download</a><a href="/changelog/">Release notes</a><a href="/help/" aria-current="page">Help</a><a href="/faq/">FAQs</a><a href="/support/">Support</a><a href="/privacy/">Privacy</a><a href="/terms/">Terms</a></nav></header><main id="content" tabindex="-1"><h1>A guide to Pagewell</h1><p class="lead">Open a document, choose a tool and keep your original safe.</p><p>Controls depend on your installed version. Check Settings → Updates and about for version information. Keep Pagewell updated to access the latest reading controls and fixes.</p><nav class="contents" aria-label="On this page"><a href="#open">Open a file</a><a href="#ocr">Recognize text</a><a href="#recovery">Recover a task</a><a href="#reading">Read and take notes</a><a href="#data">Data and deletion</a></nav>
-<section id="open"><h2>Open and edit a file</h2><ol><li>Use Open file or select Pagewell from Android’s Open with choices.</li><li>Choose an available reading, preview or editing option for that file type.</li><li>Use Save for supported edits, or More → Save as to keep a separate copy.</li></ol><p>Keep a backup. Complex Office previews may differ from the original application. Folder access depends on Android permissions and the folder you selected.</p></section>
-<section id="ocr"><h2>Recognize document text</h2><ol><li>Open Settings → Text recognition (OCR) and choose your default method.</li><li>For offline recognition, use the available English or Urdu OCR settings.</li><li>For optional AI OCR, open AI OCR → Model setup and testing. Choose a provider, save your own key, select a model, test it and apply it.</li><li>Open your PDF and choose Recognize text. Review results against the original.</li></ol><p>AI OCR sends page images to your selected provider and may incur charges. Use only services you are eligible and authorized to use. A successful sample test does not guarantee every document will work.</p></section>
-<section id="recovery"><h2>Recover an interrupted task</h2><p>Check Tasks or the recognized document’s page results. Saved pages are kept. Fix a connection, quota or key problem before resuming; retry failed pages where offered. Smaller batches may help with large pages or limited model output.</p><p>Allow notifications to follow background work. Android force-stop and phone battery restrictions can interrupt processing. Reopen Pagewell to resume saved progress; retrying a sent request may incur another provider charge.</p></section>
-<section id="reading"><h2>Read aloud and take notes</h2><p>The compact reading player uses your installed Android speech engine. Speech settings offers the engine’s available languages and voices, speed and optional next-page playback. Some voices require network access or downloaded voice data.</p><p>More → Export as audio creates WAV using a compatible engine. Keep the screen open during export and choose a destination when Android’s save picker appears. Create note in a reading header saves a local note; find it later in Notes.</p><p>TalkBack uses Android’s own gestures. Labeled page and navigation actions remain available alongside touch swipes.</p></section>
-<section id="data"><h2>Data and deletion</h2><ul><li>Delete notes through Notes.</li><li>Delete task data to remove private inputs, results and corrections; removing a history entry is a separate action.</li><li>Remove exported files through Files or your chosen file manager.</li><li>Remove AI keys in Settings → Text recognition (OCR) → AI OCR.</li><li>Clearing app storage removes app-private data. Exported files and provider-held data need separate deletion.</li></ul><p>For complete details, read the <a href="/privacy/">Privacy Policy</a>. For support information sent by email, <a href="/support/">contact the developer</a>.</p></section></main><footer><p>Pagewell by Naeem Hashmi</p><a href="mailto:naeemuldeen99@gmail.com">naeemuldeen99@gmail.com</a><p>Support, privacy and product information.</p></footer></body></html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width,initial-scale=1" />
+    <meta
+      name="description"
+      content="Get started with Pagewell, recognize document text, recover tasks and manage your data."
+    />
+    <meta name="color-scheme" content="light dark" />
+    <title>Help guide — Pagewell</title>
+    <link rel="icon" href="/assets/pagewell-mark.webp" />
+    <script src="/site.js"></script>
+    <link rel="stylesheet" href="/site.css" />
+  </head>
+  <body>
+    <a class="skip" href="#content">Skip to content</a>
+    <header>
+      <div class="bar">
+        <a class="brand" href="/"
+          ><img
+            src="/assets/pagewell-mark.webp"
+            width="44"
+            height="44"
+            alt=""
+          />Pagewell</a
+        >
+        <div class="appearance">
+          <button
+            id="appearance"
+            aria-label="Choose theme"
+            aria-controls="themes"
+            aria-expanded="false"
+          >
+            <svg class="icon" aria-hidden="true" width="24" height="24">
+              <use href="/assets/icons.svg#sun" /></svg
+            ><svg class="icon" aria-hidden="true" width="24" height="24">
+              <use href="/assets/icons.svg#moon" />
+            </svg>
+          </button>
+          <div id="themes" role="group" aria-label="Color theme" hidden>
+            <button data-mode="system">
+              <svg class="icon" aria-hidden="true" width="24" height="24">
+                <use href="/assets/icons.svg#monitor" /></svg
+              >System<svg
+                class="icon"
+                aria-hidden="true"
+                width="24"
+                height="24"
+              >
+                <use href="/assets/icons.svg#check" />
+              </svg></button
+            ><button data-mode="light">
+              <svg class="icon" aria-hidden="true" width="24" height="24">
+                <use href="/assets/icons.svg#sun" /></svg
+              >Light<svg class="icon" aria-hidden="true" width="24" height="24">
+                <use href="/assets/icons.svg#check" />
+              </svg></button
+            ><button data-mode="dark">
+              <svg class="icon" aria-hidden="true" width="24" height="24">
+                <use href="/assets/icons.svg#moon" /></svg
+              >Dark<svg class="icon" aria-hidden="true" width="24" height="24">
+                <use href="/assets/icons.svg#check" />
+              </svg>
+            </button>
+          </div>
+        </div>
+        <button
+          id="menu"
+          aria-label="Menu"
+          aria-expanded="false"
+          aria-controls="navigation"
+        >
+          <svg class="icon" aria-hidden="true" width="24" height="24">
+            <use href="/assets/icons.svg#menu" /></svg
+          ><svg class="icon" aria-hidden="true" width="24" height="24">
+            <use href="/assets/icons.svg#x" />
+          </svg>
+        </button>
+        <nav id="navigation" aria-label="Main navigation">
+          <a href="/download/"
+            ><svg class="icon" aria-hidden="true" width="24" height="24">
+              <use href="/assets/icons.svg#download" /></svg
+            >Download</a
+          ><a href="/help/" aria-current="page"
+            ><svg class="icon" aria-hidden="true" width="24" height="24">
+              <use href="/assets/icons.svg#book-open" /></svg
+            >Guide</a
+          ><a href="/faq/"
+            ><svg class="icon" aria-hidden="true" width="24" height="24">
+              <use href="/assets/icons.svg#circle-help" /></svg
+            >FAQs</a
+          ><a href="/support/"
+            ><svg class="icon" aria-hidden="true" width="24" height="24">
+              <use href="/assets/icons.svg#headphones" /></svg
+            >Support</a
+          ><a href="/changelog/"
+            ><svg class="icon" aria-hidden="true" width="24" height="24">
+              <use href="/assets/icons.svg#history" /></svg
+            >Releases</a
+          ><a href="/privacy/"
+            ><svg class="icon" aria-hidden="true" width="24" height="24">
+              <use href="/assets/icons.svg#shield-check" /></svg
+            >Privacy</a
+          ><a href="/terms/"
+            ><svg class="icon" aria-hidden="true" width="24" height="24">
+              <use href="/assets/icons.svg#file-text" /></svg
+            >Terms</a
+          >
+        </nav>
+      </div>
+    </header>
+    <main id="content" tabindex="-1">
+      <h1>Pagewell guide</h1>
+      <p class="lead">
+        Step-by-step instructions for Android phones and tablets.
+      </p>
+      <nav class="topics" id="topics" aria-label="Guide topics">
+        <a href="#install"
+          ><svg class="icon" aria-hidden="true" width="24" height="24">
+            <use href="/assets/icons.svg#smartphone" /></svg
+          >Install and update</a
+        ><a href="#open"
+          ><svg class="icon" aria-hidden="true" width="24" height="24">
+            <use href="/assets/icons.svg#files" /></svg
+          >Open and edit documents</a
+        ><a href="#scan"
+          ><svg class="icon" aria-hidden="true" width="24" height="24">
+            <use href="/assets/icons.svg#scan-line" /></svg
+          >Scan paper to PDF</a
+        ><a href="#ocr"
+          ><svg class="icon" aria-hidden="true" width="24" height="24">
+            <use href="/assets/icons.svg#scan-text" /></svg
+          >Recognize English or Urdu text</a
+        ><a href="#recovery"
+          ><svg class="icon" aria-hidden="true" width="24" height="24">
+            <use href="/assets/icons.svg#list-checks" /></svg
+          >Recover a task</a
+        ><a href="#library"
+          ><svg class="icon" aria-hidden="true" width="24" height="24">
+            <use href="/assets/icons.svg#library" /></svg
+          >Find and save a book</a
+        ><a href="#publish"
+          ><svg class="icon" aria-hidden="true" width="24" height="24">
+            <use href="/assets/icons.svg#upload" /></svg
+          >Publish, rate and report</a
+        ><a href="#reading"
+          ><svg class="icon" aria-hidden="true" width="24" height="24">
+            <use href="/assets/icons.svg#audio-lines" /></svg
+          >Listen and take notes</a
+        ><a href="#access"
+          ><svg class="icon" aria-hidden="true" width="24" height="24">
+            <use href="/assets/icons.svg#accessibility" /></svg
+          >Navigate with TalkBack</a
+        ><a href="#admin"
+          ><svg class="icon" aria-hidden="true" width="24" height="24">
+            <use href="/assets/icons.svg#shield-check" /></svg
+          >Manage the Library as an admin</a
+        ><a href="#data"
+          ><svg class="icon" aria-hidden="true" width="24" height="24">
+            <use href="/assets/icons.svg#trash-2" /></svg
+          >Manage data and deletion</a
+        >
+      </nav>
+      <section id="install">
+        <h2>
+          <svg class="icon" aria-hidden="true" width="24" height="24">
+            <use href="/assets/icons.svg#smartphone" /></svg
+          >Install and update
+        </h2>
+        <ol>
+          <li>
+            Open <a href="/download/">Downloads</a> on Android 10 or later. Use
+            ARM64 for most current phones or Universal if you do not know your
+            device architecture.
+          </li>
+          <li>
+            Open the downloaded APK. Review the installer prompt and keep Play
+            Protect enabled. If Android asks for permission to install from this
+            source, review the source before continuing. You can revoke that
+            permission afterwards.
+          </li>
+          <li>
+            Open <strong>Settings → Updates and about</strong> to check the
+            installed version. For direct APK updates, let Pagewell verify the
+            package and confirm the update in Android. If installation fails,
+            keep your existing copy and
+            <a href="/support/">contact support</a> before uninstalling.
+          </li>
+        </ol>
+        <a href="#topics">Back to topics</a>
+      </section>
+      <section id="open">
+        <h2>
+          <svg class="icon" aria-hidden="true" width="24" height="24">
+            <use href="/assets/icons.svg#files" /></svg
+          >Open and edit documents
+        </h2>
+        <ol>
+          <li>
+            Open <strong>Files</strong> and choose Saved, Recent, On phone or
+            Folder. For a specific folder, select it in the Android picker and
+            grant access. You can also use Android’s Open with menu.
+          </li>
+          <li>
+            Tap a file to open it. Use More actions for sharing, renaming or
+            sending a file to a tool. Long-press a row or use Select to work
+            with multiple files.
+          </li>
+          <li>
+            For a PDF, choose <strong>Tools → Organize PDF</strong> to reorder,
+            rotate or add pages. Use Merge PDF for several files or Extract
+            pages for a smaller copy. The question mark in a tool’s header opens
+            its instructions.
+          </li>
+          <li>
+            Keep the original. Choose Save as where available and open the
+            result to verify the page order. Office previews may differ from the
+            original layout.
+          </li>
+        </ol>
+        <a href="#topics">Back to topics</a>
+      </section>
+      <section id="scan">
+        <h2>
+          <svg class="icon" aria-hidden="true" width="24" height="24">
+            <use href="/assets/icons.svg#scan-line" /></svg
+          >Scan paper to PDF
+        </h2>
+        <ol>
+          <li>
+            Choose <strong>Tools → Scan to PDF</strong>. Allow camera access
+            when prompted, or select a photo from your gallery.
+          </li>
+          <li>
+            Place the page on a contrasting surface with even light. Wait for
+            the outline or spoken page status, then press the shutter. Auto
+            capture is optional.
+          </li>
+          <li>
+            Open Crop to adjust the corners. Check the orientation and page
+            order before saving the PDF. Use Add pages in the viewer to insert
+            another scan later.
+          </li>
+        </ol>
+        <a href="#topics">Back to topics</a>
+      </section>
+      <section id="ocr">
+        <h2>
+          <svg class="icon" aria-hidden="true" width="24" height="24">
+            <use href="/assets/icons.svg#scan-text" /></svg
+          >Recognize English or Urdu text
+        </h2>
+        <ol>
+          <li>
+            Open <strong>Settings → Text recognition (OCR)</strong>. Choose
+            local recognition for offline work and select the appropriate
+            language. For a mixed document, test a representative page first.
+          </li>
+          <li>
+            Choose <strong>Tools → Recognize text (OCR)</strong>, select the PDF
+            and start the task. Follow its progress in Tasks.
+          </li>
+          <li>
+            Open the result and check spellings, numbers, punctuation and line
+            breaks against the scan. Correct errors before sharing or
+            publishing.
+          </li>
+          <li>
+            For optional cloud OCR, open AI OCR → Model setup and testing. Set
+            your provider key, select a compatible model, test it and apply it.
+            Selected page images go to that provider and charges may apply. Use
+            only authorized documents and services you are eligible to use.
+          </li>
+        </ol>
+        <a href="#topics">Back to topics</a>
+      </section>
+      <section id="recovery">
+        <h2>
+          <svg class="icon" aria-hidden="true" width="24" height="24">
+            <use href="/assets/icons.svg#list-checks" /></svg
+          >Recover a task
+        </h2>
+        <ol>
+          <li>
+            Open <strong>Tasks</strong> and select the interrupted task. Review
+            the page results to see which pages were saved and which failed.
+          </li>
+          <li>
+            For cloud tasks, check the connection, key, quota and model access.
+            Try a smaller batch for large pages. Battery restrictions and
+            Android force-stop can interrupt background work.
+          </li>
+          <li>
+            Resume or retry failed pages where offered. Repeating a cloud
+            request may incur another charge. Keep saved task data until you
+            have checked the result.
+          </li>
+        </ol>
+        <a href="#topics">Back to topics</a>
+      </section>
+      <section id="library">
+        <h2>
+          <svg class="icon" aria-hidden="true" width="24" height="24">
+            <use href="/assets/icons.svg#library" /></svg
+          >Find and save a book
+        </h2>
+        <ol>
+          <li>
+            Open <strong>Library → Browse</strong>. Tap Search in the header,
+            type a title and use Filter books to narrow the results by author,
+            language, year or minimum rating. Reset active filters to broaden
+            the list.
+          </li>
+          <li>
+            Tap the book to read it. Choose More actions → Book details for
+            metadata or Save offline to download pages. Pause or resume a
+            download from the same menu.
+          </li>
+          <li>
+            Find saved titles under <strong>Offline</strong>. Check for updates
+            from the book menu. Back up your edits before deleting a local copy.
+          </li>
+        </ol>
+        <a href="#topics">Back to topics</a>
+      </section>
+      <section id="publish">
+        <h2>
+          <svg class="icon" aria-hidden="true" width="24" height="24">
+            <use href="/assets/icons.svg#upload" /></svg
+          >Publish, rate and report
+        </h2>
+        <ol>
+          <li>
+            Sign in with Google from Library. Finish an OCR task and check its
+            text. Only publish work you have permission to share.
+          </li>
+          <li>
+            Open <strong>Library → Publish</strong> and select the completed
+            task. Check the title, author and edition, review the rights
+            confirmation and submit. Check My books for the result. A similar
+            edition can require review.
+          </li>
+          <li>
+            To rate a public book, open More actions → Rate book. Choose
+            separate scores for OCR quality and content authenticity, add an
+            optional moderator review and save.
+          </li>
+          <li>
+            Use Report book, Report user or Copyright complaint for a specific
+            concern. Describe the issue without including private information.
+            Unblock a publisher from Blocked.
+          </li>
+        </ol>
+        <a href="#topics">Back to topics</a>
+      </section>
+      <section id="reading">
+        <h2>
+          <svg class="icon" aria-hidden="true" width="24" height="24">
+            <use href="/assets/icons.svg#audio-lines" /></svg
+          >Listen and take notes
+        </h2>
+        <ol>
+          <li>
+            Open recognized text or a saved book. Use the reading player to
+            start and pause. In Speech settings, choose an installed voice,
+            adjust speed and decide whether to continue to the next page.
+          </li>
+          <li>
+            If a language is missing, check the voice data installed for your
+            Android speech engine. Online voices may send text to the engine
+            provider.
+          </li>
+          <li>
+            Choose Create note in the reading header. Find saved notes in
+            <strong>Notes</strong>. To save speech with a compatible engine,
+            choose More → Export as audio, keep the screen open and pick a
+            destination for the WAV file.
+          </li>
+        </ol>
+        <a href="#topics">Back to topics</a>
+      </section>
+      <section id="access">
+        <h2>
+          <svg class="icon" aria-hidden="true" width="24" height="24">
+            <use href="/assets/icons.svg#accessibility" /></svg
+          >Navigate with TalkBack
+        </h2>
+        <ol>
+          <li>
+            Swipe through the header, tabs and rows. On tablets the main
+            destinations appear in a side rail. Double-tap the focused item to
+            open it.
+          </li>
+          <li>
+            Use TalkBack actions on a book or user row, or move to its labeled
+            More actions button. Close menu returns you to the list. With a
+            keyboard, use Tab to move focus and Enter to activate.
+          </li>
+          <li>
+            On this website, the first Tab reveals Skip to content. Use the
+            header’s theme button for System, Light or Dark. Escape closes an
+            open menu.
+          </li>
+        </ol>
+        <a href="#topics">Back to topics</a>
+      </section>
+      <section id="admin">
+        <h2>
+          <svg class="icon" aria-hidden="true" width="24" height="24">
+            <use href="/assets/icons.svg#shield-check" /></svg
+          >Manage the Library as an admin
+        </h2>
+        <ol>
+          <li>
+            Sign in with the Google account that has the administrator role. The
+            sixth destination opens the Dashboard. A regular account has five
+            destinations.
+          </li>
+          <li>
+            Use <strong>Books</strong> and the search filters to find pending or
+            suspended titles. Review details and compare versions when available
+            before approving or rejecting. Published books also have moderation
+            actions in Browse.
+          </li>
+          <li>
+            Use Users to review account activity, Reports to investigate and
+            resolve issues, and Reviews to hide or restore feedback. Check the
+            target and supply the requested reason before confirming. Suspending
+            a publisher does not automatically hide existing books.
+          </li>
+        </ol>
+        <a href="#topics">Back to topics</a>
+      </section>
+      <section id="data">
+        <h2>
+          <svg class="icon" aria-hidden="true" width="24" height="24">
+            <use href="/assets/icons.svg#trash-2" /></svg
+          >Manage data and deletion
+        </h2>
+        <ol>
+          <li>
+            Delete notes in Notes. Removing a history entry and deleting task
+            data have different effects. Export wanted results before clearing
+            private inputs, corrections or task files.
+          </li>
+          <li>
+            Delete exported files in Files or the destination file manager.
+            Remove cloud keys in Settings → Text recognition (OCR) → AI OCR.
+            Provider-held data is subject to the provider’s controls.
+          </li>
+          <li>
+            To withdraw a public title, use My books → More actions → Remove
+            publication. For permanent account removal, use Library options →
+            Delete library account and review the warning. Copies already
+            downloaded by other readers may remain.
+          </li>
+          <li>
+            Clearing Android app storage removes local app data. It does not
+            delete your online account. See the
+            <a href="/privacy/">Privacy Policy</a> for details.
+          </li>
+        </ol>
+        <a href="#topics">Back to topics</a>
+      </section>
+      <p>
+        Still stuck? <a href="/faq/">Check the FAQs</a> or
+        <a href="/support/">contact support</a>.
+      </p>
+    </main>
+    <footer>
+      <div><strong>Pagewell</strong> by Naeem Hashmi</div>
+      <a href="/help/">Guide</a><a href="/support/">Support</a
+      ><a href="/privacy/">Privacy</a><a href="/terms/">Terms</a>
+    </footer>
+  </body>
+</html>

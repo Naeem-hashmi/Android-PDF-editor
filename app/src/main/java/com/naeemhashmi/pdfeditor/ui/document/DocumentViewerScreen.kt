@@ -327,7 +327,15 @@ internal fun DocumentViewerScreen(
         wholeDocument = { speechBlocks.joinToString("\n\n") { it.text } },wholeReady = content != null,paged = format == DocumentFormat.POWERPOINT,
         options = speechState.options,onClose = { audioExport = false })
 
+    var voiceSettings by remember { mutableStateOf(false) }
+    var goToReadingPage by remember { mutableStateOf(false) }
+    val audioPages = if (format == DocumentFormat.POWERPOINT) com.naeemhashmi.pdfeditor.ui.speech.SpeechPages(activeSlide,speechSlides.size,"Slide") { requestedSlide = it } else null
+    if (voiceSettings) com.naeemhashmi.pdfeditor.ui.speech.SpeechSettingsDialog(speech) { voiceSettings = false }
+    if (goToReadingPage && audioPages != null) com.naeemhashmi.pdfeditor.ui.speech.GoToReadingPage(audioPages) { goToReadingPage = false }
     if (more) com.naeemhashmi.pdfeditor.ui.common.ActionDialog("Document options", onClose = { more = false }) {
+        if (audioPages != null) com.naeemhashmi.pdfeditor.ui.common.MenuAction("Go to slide",{ more = false;goToReadingPage = true })
+        com.naeemhashmi.pdfeditor.ui.common.MenuAction("Voice settings",{ more = false;voiceSettings = true })
+        com.naeemhashmi.pdfeditor.ui.common.MenuAction("Playback speed",{ more = false;voiceSettings = true })
         com.naeemhashmi.pdfeditor.ui.common.MenuAction("Export as audio",{ speech.pause();more = false;audioExport = true },enabled = content != null)
         if (!editing) com.naeemhashmi.pdfeditor.ui.common.MenuAction(label = "Edit file", onClick = { more = false; if (format.isOffice) showOfficeEditor = true else editing = true }, enabled = if (format.isOffice) content != null else editable)
         if (editing) com.naeemhashmi.pdfeditor.ui.common.MenuAction(label = "Text view", onClick = { more = false; editing = false })
@@ -351,7 +359,7 @@ internal fun DocumentViewerScreen(
         message = message,
         onMessageShown = { message = null },
         confirmDiscard = hasChanges,
-        bottomBar = { if (!editing) Column(Modifier.windowInsetsPadding(WindowInsets.safeDrawing.only(WindowInsetsSides.Horizontal + WindowInsetsSides.Bottom))) { com.naeemhashmi.pdfeditor.ui.speech.SpeechPlayer(speech) } },
+        bottomBar = { if (!editing) Column(Modifier.windowInsetsPadding(WindowInsets.safeDrawing.only(WindowInsetsSides.Horizontal + WindowInsetsSides.Bottom))) { com.naeemhashmi.pdfeditor.ui.speech.SpeechPlayer(speech,pages = audioPages) } },
         actions = {
             if (!editing) IconButton(onClick = { note = com.naeemhashmi.pdfeditor.core.notes.DocumentNote(title = "",body = "",origin = com.naeemhashmi.pdfeditor.core.notes.NoteOrigin(file.name,file.uri.toString(),page = activeSlide.takeIf { format == DocumentFormat.POWERPOINT })) }) { Icon(Icons.Outlined.NoteAdd,"Create note") }
             if (!editing) IconButton(onClick = { if (format.isOffice) showOfficeEditor = true else editing = true },enabled = if (format.isOffice) documentReady else editable) { Icon(Icons.Outlined.Edit,"Edit file") }
@@ -384,7 +392,7 @@ internal fun DocumentViewerScreen(
                 com.naeemhashmi.pdfeditor.ui.components.LoadingState("Opening ${format.label} document…")
             }
             blocks.isEmpty() -> Text("This document has no readable text.", modifier.padding(16.dp))
-            else -> DocumentContent(blocks, modifier, onLinkError = { message = "Couldn't open this link." }, showControls = false, findRequest = findRequest, sectionsRequest = sectionsRequest, fontSize = documentFontSize, format = format, slideRequest = requestedSlide,onSlideChanged = { activeSlide = it })
+            else -> DocumentContent(blocks, modifier, onLinkError = { message = "Couldn't open this link." }, showControls = false, findRequest = findRequest, sectionsRequest = sectionsRequest, fontSize = documentFontSize, format = format, documentKey = file.uri.toString(), showPageNavigation = false, slideRequest = requestedSlide,onSlideChanged = { activeSlide = it })
         }
     }
 }
@@ -399,6 +407,8 @@ internal fun DocumentContent(
     sectionsRequest: Int = 0,
     format: DocumentFormat = DocumentFormat.TEXT,
     onSlideChanged: (Int) -> Unit = {},
+    documentKey: String? = null,
+    showPageNavigation: Boolean = true,
     slideRequest: Int? = null,
     fontSize: Float = 18f,
 ) {
@@ -411,7 +421,8 @@ internal fun DocumentContent(
     val settings = remember(context) { (context.applicationContext as PdfEditorApp).settings }
     val mode by settings.readingMode.collectAsStateWithLifecycle()
     val list = rememberLazyListState()
-    LaunchedEffect(mode) { list.requestScrollToItem(0) }
+    val positions = remember { com.naeemhashmi.pdfeditor.core.storage.ReadingPositions(context) }
+    var locationRestored by remember(documentKey,mode) { mutableStateOf(false) }
     val slideStarts = remember(blocks, format) {
         if (format == DocumentFormat.POWERPOINT) blocks.indices.filter {
             blocks[it].role == DocumentRole.HEADING && blocks[it].text.matches(Regex("Slide [0-9]+ of [0-9]+.*"))
@@ -419,6 +430,18 @@ internal fun DocumentContent(
     }
     val slides = rememberPagerState { slideStarts.size }
     LaunchedEffect(slideRequest) { slideRequest?.takeIf { it in slideStarts.indices }?.let { slides.animateScrollToPage(it) } }
+    LaunchedEffect(documentKey,mode,blocks.size) {
+        if (!locationRestored && documentKey != null) {
+            val saved = positions.read("document:$documentKey:${mode.name}")
+            if (format == DocumentFormat.POWERPOINT) slides.scrollToPage(saved.index.coerceIn(0,slideStarts.lastIndex))
+            else list.scrollToItem(saved.index.coerceIn(0,if (mode == ReadingMode.FULL_PAGE && blocks.none { it.cell != null } && blocks.sumOf { it.text.length.toLong() } <= 64_000L) 0 else (blocks.indices.count { val c = blocks[it].cell;c == null || c.row == 0 && c.column == 0 }-1).coerceAtLeast(0)),saved.offset)
+            locationRestored = true
+        }
+    }
+    LaunchedEffect(locationRestored,documentKey,mode) {
+        if (locationRestored && documentKey != null) snapshotFlow { if (format == DocumentFormat.POWERPOINT) com.naeemhashmi.pdfeditor.core.storage.ReadingLocation(slides.settledPage) else com.naeemhashmi.pdfeditor.core.storage.ReadingLocation(list.firstVisibleItemIndex,list.firstVisibleItemScrollOffset) }
+            .distinctUntilChanged().collect { positions.save("document:$documentKey:${mode.name}",it.index,it.offset) }
+    }
     val announce = rememberAnnouncer()
     val playPageSound = rememberPageChangeSound()
     val scope = rememberCoroutineScope()
@@ -434,7 +457,7 @@ internal fun DocumentContent(
     val tables = remember(blocks) { blocks.filter { it.cell != null }.groupBy { it.cell!!.table } }
     val visibleIndices = remember(blocks,tables) { blocks.indices.filter { index ->
         val block = blocks[index]
-        (block.text.isNotBlank() || block.cell != null) && (block.cell == null || block.cell.row == 0 && block.cell.column == 0 || tables[block.cell.table].orEmpty().size > 256)
+        (block.text.isNotBlank() || block.cell != null) && (block.cell == null || tables[block.cell.table].orEmpty().firstOrNull() === block)
     } }
     fun jumpToBlock(index: Int) {
         if (format == DocumentFormat.POWERPOINT) {
@@ -447,7 +470,7 @@ internal fun DocumentContent(
         }
     }
     val wholeText = remember(blocks, mode) {
-        if (mode == ReadingMode.FULL_PAGE && blocks.sumOf { it.text.length.toLong() } <= 64_000L)
+        if (mode == ReadingMode.FULL_PAGE && blocks.none { it.cell != null } && blocks.sumOf { it.text.length.toLong() } <= 64_000L)
             blocks.joinToString("\n\n") { it.text } else null
     }
     val headings = remember(blocks) { blocks.withIndex().filter { it.value.role == DocumentRole.HEADING } }
@@ -464,7 +487,7 @@ internal fun DocumentContent(
             }
             IconButton(onClick = { showFind = true }) { Icon(Icons.Outlined.Search, "Find in text") }
         }
-        if (mode == ReadingMode.FULL_PAGE && wholeText == null && format != DocumentFormat.POWERPOINT) {
+        if (mode == ReadingMode.FULL_PAGE && wholeText == null && blocks.none { it.cell != null } && format != DocumentFormat.POWERPOINT) {
             Text("Large document: reading by paragraph.", style = MaterialTheme.typography.bodySmall)
         }
         if (format == DocumentFormat.POWERPOINT) {
@@ -472,7 +495,7 @@ internal fun DocumentContent(
                 val end = slideStarts.getOrNull(slide + 1) ?: blocks.size
                 DocumentContent(blocks.subList(slideStarts[slide], end), Modifier.fillMaxSize(), onLinkError, showControls = false,fontSize = fontSize)
             }
-            ReaderPageNavigation(slides.currentPage, slideStarts.size, insets = WindowInsets(0), pageLabel = "Slide") { target ->
+            if (showPageNavigation) ReaderPageNavigation(slides.currentPage, slideStarts.size, insets = WindowInsets(0), pageLabel = "Slide") { target ->
                 scope.launch { slides.animateScrollToPage(target) }
             }
         } else LazyColumn(
@@ -498,20 +521,8 @@ internal fun DocumentContent(
                     DocumentRole.BODY -> {
                         val cell = block.cell
                         if (cell == null) Text(block.text, style = bodyStyle)
-                        else if (tables[cell.table].orEmpty().size > 256) {
-                            Text(block.text, Modifier.semantics {
-                                collectionItemInfo = CollectionItemInfo(cell.row, 1, cell.column, 1)
-                            }, style = bodyStyle)
-                        } else if (cell.row == 0 && cell.column == 0) {
-                            Column(Modifier.fillMaxWidth().semantics { collectionInfo = CollectionInfo(cell.rows, cell.columns) }) {
-                                tables[cell.table].orEmpty().forEach { entry ->
-                                    val coordinate = entry.cell!!
-                                    Text(entry.text, Modifier.fillMaxWidth().padding(vertical = 6.dp).semantics {
-                                        collectionItemInfo = CollectionItemInfo(coordinate.row, 1, coordinate.column, 1)
-                                    }, style = bodyStyle)
-                                }
-                            }
-                        }
+                        else AccessibleDocumentTable(tables[cell.table].orEmpty(),fontSize)
+
                     }
                 }
             }

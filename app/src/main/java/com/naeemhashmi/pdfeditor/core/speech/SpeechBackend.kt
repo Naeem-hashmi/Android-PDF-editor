@@ -61,6 +61,7 @@ internal class AndroidSpeechBackend(context: Context,engine: String?,private val
                     tts.setAudioAttributes(android.media.AudioAttributes.Builder().setUsage(android.media.AudioAttributes.USAGE_MEDIA).setContentType(android.media.AudioAttributes.CONTENT_TYPE_SPEECH).build())
                     tts.setOnUtteranceProgressListener(object : UtteranceProgressListener() {
                         override fun onStart(id: String) {}
+                        override fun onStop(id: String,interrupted: Boolean) { main.post { if (!closed) callbacks.error(id,"Speech was interrupted. Retry to continue from saved audio.") } }
                         override fun onDone(id: String) { main.post { if (!closed) callbacks.done(id) } }
                         @Deprecated("Deprecated in Java") override fun onError(id: String) { onError(id,TextToSpeech.ERROR) }
                         override fun onError(id: String,code: Int) { main.post { if (!closed) callbacks.error(id,speechError(code)) } }

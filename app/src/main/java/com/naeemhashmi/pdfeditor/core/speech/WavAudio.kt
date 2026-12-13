@@ -29,6 +29,7 @@ internal object WavAudio {
         require(offset >= 0 && bytes > 0 && bytes%short(12) == 0L) { "The speech engine returned empty or incomplete audio." }
         Part(file,fmt,offset,bytes)
     }
+    fun audioFormat(file: File): ByteArray = part(file).format.copyOf()
     fun merge(files: List<File>,output: File,checkCancelled: () -> Unit = {}) {
         require(files.isNotEmpty()) { "No speech audio was produced." }
         val parts = files.map(::part)

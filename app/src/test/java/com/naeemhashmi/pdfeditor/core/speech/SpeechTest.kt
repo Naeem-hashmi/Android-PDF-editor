@@ -127,6 +127,73 @@ class SpeechTest {
             override fun error(id: String,message: String) {}
         });fail("Missing engine must not silently select another provider") } catch (expected: IllegalArgumentException) { assertTrue(expected.message!!.contains("unavailable")) }
     }
+    @Test fun sampleUsesSelectedVoiceAndSpeedWithoutMovingTheDocumentPosition() {
+        lateinit var engine: FakeSpeech
+        val controller = SpeechController(context) { _,callback -> FakeSpeech(callback).also { engine = it } }
+        shadowOf(Looper.getMainLooper()).idle()
+        controller.load("sample","First sentence. Second sentence.");controller.play()
+        engine.callbacks.range(engine.spoken.last().second,6);controller.pause()
+        controller.testVoice();val sample = engine.spoken.last().second
+        assertTrue(controller.state.value.testing)
+        engine.callbacks.range(sample,40);engine.callbacks.done(sample)
+        assertFalse(controller.state.value.testing);assertEquals(0,controller.state.value.sentence)
+        controller.play();assertEquals("sentence.",engine.spoken.last().first);controller.close()
+        assertEquals("Urdu (India)",speechLanguageLabel("ur-IN"))
+        val opaque = SpeechVoiceInfo("ur-in-x-fm","ur-IN","ur-in-x-fm",false)
+        assertEquals("Voice 1 — On-device",speechVoiceLabel(opaque,listOf(opaque)))
+        val microsoft = SpeechVoiceInfo("ur-PK-AsadNeural","ur-PK","ur-PK-AsadNeural",true)
+        assertEquals("Asad — Online",speechVoiceLabel(microsoft,listOf(microsoft)))
+        val silentSample = SpeechController(context) { _,callback -> FakeSpeech(callback) }
+        shadowOf(Looper.getMainLooper()).idle();silentSample.testVoice()
+        shadowOf(Looper.getMainLooper()).idleFor(java.time.Duration.ofSeconds(31))
+        assertFalse(silentSample.state.value.testing)
+        assertTrue(silentSample.state.value.error!!.contains("did not finish"));silentSample.close()
+    }
+
+    @Test fun interruptedExportRetriesOnlyItsFailedChunkAndPreservesTheChosenVoice() = runTest {
+        val seen = mutableListOf<String>();var interrupted = false;var connections = 0
+        val text = "A".repeat(64)+"B".repeat(64)+"C".repeat(20)
+        val out = File(folder.root,"recovered.wav")
+        exportSpeech(context,text,SpeechOptions(voice = "ur",language = "ur-PK",rate = 1.5f),out,onProgress = { _,_ -> }) { _,callback ->
+            connections++
+            val delegate = FakeSpeech(callback)
+            object : SpeechBackend by delegate {
+                override fun configure(voice: SpeechVoiceInfo?,rate: Float): Boolean { assertEquals("ur",voice?.id);assertEquals(1.5f,rate);return true }
+                override fun synthesize(text: String,id: String,file: File): Boolean {
+                    seen += text
+                    if (!interrupted && text.startsWith("B")) { interrupted = true;callback.error(id,"Speech was interrupted");return true }
+                    return delegate.synthesize(text,id,file)
+                }
+            }
+        }
+        assertEquals(2,connections);assertEquals(1,seen.count { it.startsWith("A") });assertEquals(2,seen.count { it.startsWith("B") })
+        assertEquals(56L,out.length())
+    }
+
+    @Test fun silentVoiceHasBoundedRetriesAndManualRetryResumesCompletedAudio() = runTest {
+        val text = "A".repeat(64)+"B".repeat(64)+"C".repeat(20)
+        val session = SpeechExportCheckpoint(context,text,SpeechOptions())
+        val seen = mutableListOf<String>();var connections = 0
+        val out = File(folder.root,"resume.wav")
+        try {
+            try {
+                exportSpeech(context,text,SpeechOptions(),out,onProgress = { _,_ -> },checkpoint = session,timeoutMillis = 100) { _,callback ->
+                    connections++;val delegate = FakeSpeech(callback)
+                    object : SpeechBackend by delegate {
+                        override fun synthesize(text: String,id: String,file: File): Boolean { seen += text;return if (text.startsWith("A")) delegate.synthesize(text,id,file) else true }
+                    }
+                }
+                fail("Silent synthesis must terminate with recovery guidance")
+            } catch (expected: IllegalStateException) { assertTrue(expected.message!!.contains("Retry export")) }
+            assertEquals(3,connections);assertEquals(1,session.files.size);assertTrue(session.files.first().isFile)
+            exportSpeech(context,text,SpeechOptions(),out,onProgress = { _,_ -> },checkpoint = session) { _,callback ->
+                val delegate = FakeSpeech(callback)
+                object : SpeechBackend by delegate { override fun synthesize(text: String,id: String,file: File): Boolean { seen += text;return delegate.synthesize(text,id,file) } }
+            }
+            assertEquals(1,seen.count { it.startsWith("A") });assertEquals(56L,out.length())
+        } finally { session.close() }
+    }
+
     @Test fun wavMergeWritesOneHeaderAndRejectsMismatchedOrTruncatedAudio() {
         val first = folder.newFile("one.wav");val second = folder.newFile("two.wav")
         writeWave(first,byteArrayOf(1,0,2,0));writeWave(second,byteArrayOf(3,0,4,0))

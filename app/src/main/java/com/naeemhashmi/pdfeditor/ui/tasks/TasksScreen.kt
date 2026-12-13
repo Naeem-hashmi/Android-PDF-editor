@@ -141,6 +141,7 @@ fun TasksScreen(
     val scope = rememberCoroutineScope()
     val snackbar = remember { androidx.compose.material3.SnackbarHostState() }
     val selected = remember { androidx.compose.runtime.mutableStateListOf<String>() }
+    var deletionBusy by remember { mutableStateOf(false) }
     var deleting by remember { mutableStateOf<List<TaskRecord>?>(null) }
     val tasks by app.taskList.collectAsStateWithLifecycle()
     var filter by rememberSaveable { mutableStateOf(TaskFilter.ALL) }
@@ -193,7 +194,7 @@ fun TasksScreen(
         if (task.status.isActive) add(ItemAction("Cancel task", Icons.Outlined.Cancel) { app.tasks.cancel(task.id) })
         if (task.status == TaskStatus.FAILED || task.status == TaskStatus.CANCELLED) add(ItemAction("Try again", Icons.Outlined.Refresh) { app.tasks.retry(task.id) })
         if (task.outputs.isNotEmpty()) add(ItemAction("Delete file from phone", Icons.Outlined.Delete, destructive = true) { deleting = listOf(task) })
-        if (!task.status.isActive && task.outputs.isEmpty()) add(ItemAction("Delete task data",Icons.Outlined.Delete,destructive = true) { deleting = listOf(task) })
+        if (task.outputs.isEmpty()) add(ItemAction("Delete task data",Icons.Outlined.Delete,destructive = true) { deleting = listOf(task) })
         if (!task.status.isActive) add(ItemAction("Remove from list (keep file)", Icons.Outlined.PlaylistRemove) { app.tasks.delete(task.id) })
     }
 
@@ -206,12 +207,12 @@ fun TasksScreen(
                     val files = chosen.flatMap { it.outputs }
                     shareFiles(context, files.map { Uri.parse(it.uri) }, files.map { it.mimeType })
                 })
-                if (chosen.any { it.outputs.isNotEmpty() }) add(ItemAction("Delete files from phone", Icons.Outlined.Delete, destructive = true) { deleting = chosen })
+                add(ItemAction("Delete selected tasks", Icons.Outlined.Delete, destructive = true) { deleting = chosen.toList() })
                 add(ItemAction("Remove from list (keep files)", Icons.Outlined.PlaylistRemove) {
                     chosen.filter { !it.status.isActive }.forEach { app.tasks.delete(it.id) }; selected.clear()
                 })
             },
-        ) else SearchHeader("Tasks", query, { query = it }, "Search tasks and files",searchActions = { FilterMenuButton(groups,filtersActive) }) { com.naeemhashmi.pdfeditor.ui.components.SettingsHeaderAction();FilterMenuButton(groups, filtersActive) }
+        ) else SearchHeader("Tasks", query, { query = it }, "Search tasks and files",searchActions = { FilterMenuButton(groups,filtersActive);com.naeemhashmi.pdfeditor.ui.components.SettingsHeaderAction() }) { FilterMenuButton(groups, filtersActive);com.naeemhashmi.pdfeditor.ui.components.SettingsHeaderAction() }
     }) { padding ->
         LazyColumn(
             modifier = Modifier.fillMaxSize().testTag("tasks_content").swipeTabs(TaskFilter.entries,filter,{ selected.clear();filter = it }),
@@ -245,27 +246,40 @@ fun TasksScreen(
     deleting?.let { list ->
         val files = list.flatMap { it.outputs }
         AlertDialog(
-            onDismissRequest = { deleting = null },
+            onDismissRequest = { if (!deletionBusy) deleting = null },
             title = { Text(if (files.isEmpty()) "Delete task data?" else if (files.size == 1) "Delete ${files[0].name}?" else "Delete ${files.size} files?") },
-            text = { Text(if (files.isEmpty()) "Deletes the recognition results, corrections and private input copy. Your original document and notes are kept." else "The saved file${if (files.size == 1) " is" else "s are"} removed from your phone and the task${if (list.size == 1) " is" else "s are"} removed from this list. This cannot be undone.") },
+            text = { Text(if (files.isEmpty()) "Stops the selected tasks and deletes recognition results, corrections and private input copies. Your original documents and notes are kept." else "Stops the selected tasks and deletes their saved files, recognition results and private input copies. Original imported documents and notes are kept. This cannot be undone.") },
             confirmButton = {
-                TextButton(onClick = {
+                TextButton(enabled = !deletionBusy,onClick = {
+                    deletionBusy = true
                     scope.launch {
+                      try {
                         var failed = 0
+                        var reason: String? = null
                         list.forEach { task ->
-                            val remaining = task.outputs.filterNot { app.outputStore.delete(Uri.parse(it.uri)) }
-                            if (remaining.isEmpty() && !task.status.isActive) app.tasks.delete(task.id)
-                            else {
-                                failed += remaining.size
-                                app.tasks.repo.update(task.id) { it.copy(outputs = remaining) }
-                            }
+                            try {
+                                app.tasks.stopForDeletion(task.id)
+                                val remaining = task.outputs.filterNot {
+                                    val removed = app.outputStore.delete(Uri.parse(it.uri))
+                                    if (removed) { app.recentFiles.remove(it.uri);com.naeemhashmi.pdfeditor.core.storage.ReadingPositions(context).forgetFile(it.uri) }
+                                    removed
+                                }
+                                if (remaining.isEmpty()) {
+                                    if (!app.tasks.deleteCompletely(task.id)) failed++
+                                } else {
+                                    failed++
+                                    app.tasks.repo.updateNow(task.id) { it.copy(outputs = remaining) }
+                                }
+                            } catch (cancelled: kotlinx.coroutines.CancellationException) { throw cancelled }
+                            catch (failure: Exception) { failed++;reason = failure.message }
                         }
                         selected.clear(); deleting = null
-                        snackbar.showSnackbar(if (failed == 0) if (files.isEmpty()) "Task data deleted." else "Files deleted." else "$failed files couldn't be deleted. Their tasks remain in the list; check write access and try again.")
+                        snackbar.showSnackbar(if (failed == 0) if (files.isEmpty()) "Task data deleted." else "Files deleted." else "$failed tasks could not be fully deleted. ${reason ?: "Check storage access and retry."}")
+                      } finally { deletionBusy = false }
                     }
-                }) { Text("Delete", color = MaterialTheme.colorScheme.error) }
+                }) { Text(if (deletionBusy) "Deleting…" else "Delete",Modifier.semantics { liveRegion = androidx.compose.ui.semantics.LiveRegionMode.Polite },color = MaterialTheme.colorScheme.error) }
             },
-            dismissButton = { TextButton(onClick = { deleting = null }) { Text("Cancel") } },
+            dismissButton = { TextButton(enabled = !deletionBusy,onClick = { deleting = null }) { Text("Cancel") } },
         )
     }
 }

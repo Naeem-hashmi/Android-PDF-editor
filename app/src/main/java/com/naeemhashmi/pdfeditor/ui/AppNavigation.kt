@@ -304,7 +304,7 @@ fun AppNavigation(app: AppViewModel, nav: NavHostController = rememberNavControl
                     onAddPages = { saved, action -> app.pendingAddPages = action; openTool(Tool.ORGANIZE, listOf(Uri.parse(saved.uri))) },
                 )
             }
-            composable("reader/{id}?page={page}",arguments = listOf(navArgument("page") { type = NavType.IntType;defaultValue = 0 })) { entry -> ReaderScreen(app, entry.arguments?.getString("id") ?: return@composable,initialPage = entry.arguments?.getInt("page") ?: 0) { nav.popBackStack() } }
+            composable("reader/{id}?page={page}",arguments = listOf(navArgument("page") { type = NavType.IntType;defaultValue = -1 })) { entry -> ReaderScreen(app, entry.arguments?.getString("id") ?: return@composable,initialPage = entry.arguments?.getInt("page") ?: -1) { nav.popBackStack() } }
             composable(
                 "document?uri={uri}&name={name}&mime={mime}&edit={edit}",
                 arguments = listOf(

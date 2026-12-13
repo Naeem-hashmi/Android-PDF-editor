@@ -130,7 +130,7 @@ class AccessibilityTest {
         compose.onNode(hasContentDescription("Close page view")).assertHasClickAction()
         compose.onNode(hasContentDescription("Rotate page right")).performClick()
         assertEquals(90, vm.pages[1].rotation)
-        compose.onNode(hasText("Previous")).performClick()
+        compose.onNode(hasContentDescription("Previous page")).performClick()
         compose.onNodeWithText("1 / 2").assertExists()
         // Per-page filters: the strip is a group of radio buttons.
         compose.onNode(hasContentDescription("Filter: Original")).performClick()
@@ -205,7 +205,7 @@ class AccessibilityTest {
         compose.setContent { PdfEditorTheme(dynamicColor = false) { com.naeemhashmi.pdfeditor.ui.tools.ImagesToPdfScreen(host, vm) } }
         compose.onNode(hasText("Notes page.jpg")).performSemanticsAction(SemanticsActions.OnClick)
         compose.onNodeWithText("1 / 2").assertExists()
-        compose.onNode(hasText("Next")).performClick()
+        compose.onNode(hasContentDescription("Next page")).performClick()
         compose.onNodeWithText("2 / 2").assertExists()
         compose.onNode(hasContentDescription("Rotate page right")).performClick()
         assertEquals(90, vm.pages[1].rotation)

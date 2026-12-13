@@ -38,7 +38,7 @@ class OfficeDocumentReaderTest {
                 </w:body></w:document>""",
         )
         assertEquals(
-            listOf(DocumentBlock("Chapter", DocumentRole.HEADING), DocumentBlock("Hello\tworld"), DocumentBlock("Row 1, column 1: Table value", cell = DocumentCell(0, 0, 0, 1, 1))),
+            listOf(DocumentBlock("Chapter", DocumentRole.HEADING), DocumentBlock("Hello\tworld"), DocumentBlock("Table value", cell = DocumentCell(0, 0, 0, 1, 1))),
             blocks,
         )
     }
@@ -74,6 +74,19 @@ class OfficeDocumentReaderTest {
             listOf("Sheet: Budget", "Cell B8: Total due", "Cell D8: 12", "Cell F8: Formula 3+4. No saved result."),
             blocks.map { it.text },
         )
+    }
+
+    @Test fun wordMergedCellsKeepPlainTextAndStructuralSpansIncludingEmptyCells() {
+        val blocks = document(DocumentFormat.WORD,"word/document.xml" to """<w:document xmlns:w="urn:w"><w:body><w:tbl><w:tblPr><w:bidiVisual/></w:tblPr>
+            <w:tr><w:trPr><w:tblHeader/></w:trPr><w:tc><w:tcPr><w:gridSpan w:val="2"/></w:tcPr><w:p><w:r><w:t>Combined heading</w:t></w:r></w:p></w:tc></w:tr>
+            <w:tr><w:tc><w:tcPr><w:vMerge w:val="restart"/></w:tcPr><w:p><w:r><w:t>Long cell</w:t></w:r></w:p></w:tc><w:tc><w:p/></w:tc></w:tr>
+            <w:tr><w:tc><w:tcPr><w:vMerge/></w:tcPr><w:p/></w:tc><w:tc><w:p><w:r><w:t>Last cell</w:t></w:r></w:p></w:tc></w:tr>
+            </w:tbl></w:body></w:document>""")
+        assertEquals(listOf("Combined heading","Long cell","","Last cell"),blocks.map { it.text })
+        assertEquals(2,blocks[0].cell!!.columnSpan);assertTrue(blocks[0].cell!!.header);assertTrue(blocks[0].cell!!.rtl)
+        assertEquals(2,blocks[1].cell!!.rowSpan);assertEquals(3,blocks[1].cell!!.rows)
+        assertEquals(1,blocks.last().cell!!.column);assertEquals(2,blocks.last().cell!!.row)
+        assertTrue(blocks.none { it.text.contains("Row 1,") })
     }
 
     @Test fun presentationFollowsPackageMainPartAndDecodesSlideTargets() {

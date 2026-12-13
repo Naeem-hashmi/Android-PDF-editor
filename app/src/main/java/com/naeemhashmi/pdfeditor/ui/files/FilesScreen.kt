@@ -141,9 +141,14 @@ internal fun FilesScreen(app: AppViewModel, onOpenDocument: (DocumentFile) -> Un
     val scope = rememberCoroutineScope()
     val snackbar = remember { androidx.compose.material3.SnackbarHostState() }
     suspend fun removeFile(uri: Uri): Boolean = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) {
-        if (android.provider.DocumentsContract.isDocumentUri(context, uri)) runCatching {
+        val deleted = if (android.provider.DocumentsContract.isDocumentUri(context, uri)) runCatching {
             android.provider.DocumentsContract.deleteDocument(context.contentResolver, uri)
         }.getOrDefault(false) else app.outputStore.delete(uri)
+        if (deleted) {
+            app.recentFiles.remove(uri.toString())
+            com.naeemhashmi.pdfeditor.core.storage.ReadingPositions(context).forgetFile(uri.toString())
+        }
+        deleted
     }
     suspend fun renameFile(uri: Uri, name: String): Boolean = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) {
         if (android.provider.DocumentsContract.isDocumentUri(context, uri)) runCatching {
@@ -326,14 +331,14 @@ internal fun FilesScreen(app: AppViewModel, onOpenDocument: (DocumentFile) -> Un
                 onClear = { selected.clear() }, onSelectAll = { selected.clear(); selected += shown.map { it.uri } },
                 actions = buildList {
                     add(ItemAction("Share", Icons.Outlined.Share) { shareFiles(context, chosen.map { Uri.parse(it.uri) }, chosen.map { it.mimeType }) })
-                    if (source != Source.RECENT) add(ItemAction("Delete from phone", Icons.Outlined.Delete, destructive = true) { deletingMany = true })
-                    else add(ItemAction("Remove from recent", Icons.Outlined.History) { chosen.forEach { app.recentFiles.remove(it.uri) }; selected.clear() })
+                    add(ItemAction("Delete from phone", Icons.Outlined.Delete, destructive = true) { deletingMany = true })
+                    if (source == Source.RECENT) add(ItemAction("Remove from recent", Icons.Outlined.History) { chosen.forEach { app.recentFiles.remove(it.uri) }; selected.clear() })
                     chosen.singleOrNull()?.let { one -> addAll(actionsFor(one).filter { it.label != "Share" && !it.destructive && it.label != "Remove from recent" }) }
                 },
-            ) else SearchHeader("Files", query, { query = it }, "Search files by name", searchActions = { FilterMenuButton(groups,active = filtersActive || source != Source.APP) }) {
+            ) else SearchHeader("Files", query, { query = it }, "Search files by name", searchActions = { FilterMenuButton(groups,active = filtersActive || source != Source.APP);com.naeemhashmi.pdfeditor.ui.components.SettingsHeaderAction() }) {
                 IconButton(onClick = { openAny.launch(arrayOf("*/*")) }) { Icon(Icons.Outlined.FolderOpen, "Open a file from anywhere") }
-                com.naeemhashmi.pdfeditor.ui.components.SettingsHeaderAction()
                 FilterMenuButton(groups, active = filtersActive || source != Source.APP)
+                com.naeemhashmi.pdfeditor.ui.components.SettingsHeaderAction()
             }
         },
     ) { padding ->

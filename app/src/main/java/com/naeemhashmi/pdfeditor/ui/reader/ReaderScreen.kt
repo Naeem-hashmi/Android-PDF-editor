@@ -136,7 +136,7 @@ private fun annotated(blocks: List<TextBlock>, highlight: Color): AnnotatedStrin
  * background. Each page can be corrected, copied or shared; the whole text can be saved.
  */
 @Composable
-fun ReaderScreen(app: AppViewModel, taskId: String, initialPage: Int = 0, onBack: () -> Unit) {
+fun ReaderScreen(app: AppViewModel, taskId: String, initialPage: Int = -1, onBack: () -> Unit) {
     val speech = com.naeemhashmi.pdfeditor.ui.speech.rememberSpeechController(taskId)
     val speechState by speech.state.collectAsStateWithLifecycle()
     var audioExport by remember { mutableStateOf(false) }
@@ -153,7 +153,9 @@ fun ReaderScreen(app: AppViewModel, taskId: String, initialPage: Int = 0, onBack
     val store = remember(taskId) { ReaderStore(app.tasks.repo.dir(taskId)) }
     var ready by remember { mutableIntStateOf(store.readyPages()) }
     var total by remember { mutableIntStateOf(store.totalPages) }
-    var index by rememberSaveable(taskId) { mutableIntStateOf(initialPage.coerceAtLeast(0)) }
+    val readingPositions = remember { com.naeemhashmi.pdfeditor.core.storage.ReadingPositions(context) }
+    var index by rememberSaveable(taskId) { mutableIntStateOf(if (initialPage >= 0) initialPage else readingPositions.read("ocr:$taskId").index) }
+    LaunchedEffect(index,total) { if (total > 0) readingPositions.save("ocr:$taskId",index.coerceIn(0,total-1)) }
     var editing by rememberSaveable { mutableStateOf(app.settings.openingMode.value == com.naeemhashmi.pdfeditor.core.storage.DocumentOpeningMode.EDIT) }
     val editorMode = remember { com.naeemhashmi.pdfeditor.ui.document.EditorModeState(app.settings.editingUnit.value) }
     var fontSize by rememberSaveable { mutableFloatStateOf(18f) }
@@ -302,9 +304,17 @@ fun ReaderScreen(app: AppViewModel, taskId: String, initialPage: Int = 0, onBack
     if (recognitionMenu) com.naeemhashmi.pdfeditor.ui.settings.RecognitionMethodMenu((task?.spec as? com.naeemhashmi.pdfeditor.core.tasks.ExtractTextSpec)?.ai,onClose = { recognitionMenu = false },onSelect = { config ->
         try { app.tasks.resumeWithRecognition(taskId,config) } catch (failure: Exception) { message = failure.message ?: "Couldn’t change recognition method." }
     })
+    var voiceSettings by remember { mutableStateOf(false) }
+    var goToReadingPage by remember { mutableStateOf(false) }
+    val audioPages = com.naeemhashmi.pdfeditor.ui.speech.SpeechPages(index,total,onPage = ::go)
+    if (voiceSettings) com.naeemhashmi.pdfeditor.ui.speech.SpeechSettingsDialog(speech) { voiceSettings = false }
+    if (goToReadingPage) com.naeemhashmi.pdfeditor.ui.speech.GoToReadingPage(audioPages) { goToReadingPage = false }
     var pageResults by remember { mutableStateOf(false) }
     if (pageResults && task != null) com.naeemhashmi.pdfeditor.ui.tasks.AiPageResults(app,task,anchorToTrigger = false) { pageResults = false }
     if (moreMenu) ActionDialog("Reader options", onClose = { moreMenu = false }) {
+        com.naeemhashmi.pdfeditor.ui.common.MenuAction("Go to page",{ moreMenu = false;goToReadingPage = true },enabled = total > 0)
+        com.naeemhashmi.pdfeditor.ui.common.MenuAction("Voice settings",{ moreMenu = false;voiceSettings = true })
+        com.naeemhashmi.pdfeditor.ui.common.MenuAction("Playback speed",{ moreMenu = false;voiceSettings = true })
         com.naeemhashmi.pdfeditor.ui.common.MenuAction("Export as audio",{ commitEdit();speech.pause();moreMenu = false;audioExport = true },enabled = page != null)
         com.naeemhashmi.pdfeditor.ui.common.MenuAction("Recognition method",{ moreMenu = false;recognitionMenu = true },enabled = !running)
         if (running) Text("Pause recognition to change its method.",style = MaterialTheme.typography.bodySmall)
@@ -342,19 +352,8 @@ fun ReaderScreen(app: AppViewModel, taskId: String, initialPage: Int = 0, onBack
         },
         bottomBar = {
             Column(Modifier.windowInsetsPadding(WindowInsets.safeDrawing.only(WindowInsetsSides.Horizontal + WindowInsetsSides.Bottom)).imePadding()) {
-            ReaderPageNavigation(
-                index,
-                total,
-                insets = WindowInsets(0),
-                mode = readingMode.takeUnless { editing },
-                onToggle = {
-                    app.settings.setReadingMode(
-                        if (readingMode == ReadingMode.FULL_PAGE) ReadingMode.PARAGRAPHS else ReadingMode.FULL_PAGE,
-                    )
-                },
-                onPage = ::go,
-            )
-            if (!editing) com.naeemhashmi.pdfeditor.ui.speech.SpeechPlayer(speech)
+            if (editing) ReaderPageNavigation(index,total,insets = WindowInsets(0),onPage = ::go)
+            else com.naeemhashmi.pdfeditor.ui.speech.SpeechPlayer(speech,pages = audioPages)
             }
         },
     ) { padding ->
@@ -428,7 +427,7 @@ internal fun ReaderPageNavigation(
     onPage: (Int) -> Unit,
 ) {
     var showGoTo by remember { mutableStateOf(false) }
-    val showButtonText = androidx.compose.ui.platform.LocalDensity.current.fontScale <= 1.3f
+    val showButtonText = false
     if (showGoTo) {
         var number by remember { mutableStateOf("") }
         val target = number.toIntOrNull()

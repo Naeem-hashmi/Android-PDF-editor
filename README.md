@@ -2,24 +2,49 @@
 
 *The app name is set in one place (`app/src/main/res/values/strings.xml`) and the output folder follows it.*
 
-An iLovePDF-style PDF toolkit as a **fully native Android app** (Kotlin, Jetpack Compose, Material 3).
+A PDF and document toolkit as a **fully native Android app** (Kotlin, Jetpack Compose, Material 3).
 Offline document tools run **on the phone**. Optional AI OCR sends selected page images to a provider you configure; online HTML resources require an explicit opt-in. It is designed to be
 **screen-reader (TalkBack) friendly** throughout.
 
+## Download Pagewell
+
+[**Download the latest Android APK (ARM64)**](https://github.com/Naeem-hashmi/Android-PDF-editor/releases/latest/download/pagewell-arm64-v8a.apk) · [Older 32-bit phones (ARMv7)](https://github.com/Naeem-hashmi/Android-PDF-editor/releases/latest/download/pagewell-armeabi-v7a.apk) · [Universal APK](https://github.com/Naeem-hashmi/Android-PDF-editor/releases/latest/download/pagewell-universal.apk)
+
+Free, Android 10 or later. ARM64 is the smaller download for most current phones; choose Universal if unsure. [Latest release and changes](https://github.com/Naeem-hashmi/Android-PDF-editor/releases/latest). Direct-install builds support verified in-app updates; Android confirms installation. Keep Play Protect enabled.
+
+The public website source is in `website/`, including downloads, the last five release notes, Help, FAQs, Support, Privacy and Terms. Its links remain usable without JavaScript; optional live GitHub metadata refresh keeps download details current. The release workflow regenerates the saved download/history pages after publication. Vercel hosting still needs an available authorized deployment connection; no live domain is claimed here. GitHub downloads require a public release source if this code repository becomes private.
+
+The upcoming 0.23 refinement covers deletion from partial selections, compact page/audio controls, saved reading positions, native DOCX table grids, clearer voice labels/testing and resumable audio-export retries. These changes are in development until the matching release is published and verified.
+
+<!-- PAGEWELL_LATEST_START -->
+### Latest published update
+
+**Version 0.22.0** · 2026-12-13
+
+- Read aloud with installed Android speech engines, actual languages and voices, sentence controls, speed and optional next-page playback. Export available text as WAV audio.
+- Create searchable notes while reading; keep document/page links and access notes from the bottom navigation. Settings moves to main-screen headers.
+- Choose OCR method and a tested AI model per document without changing the app default. AI processes scanned pages with digital footers; saved recognition and user edits are retained on resume.
+- Simpler OCR setup: provider, current model discovery, image test and Apply. Batch/image options and provider usage have their own pages; model refresh is in the model-list header.
+- Swipe pages and file/task tabs across the full content area, including blank space. Accessible next/previous controls remain available.
+- Compact header search and aligned settings rows. Save as and PDF tools move to More; task-data deletion is separate from removing history.
+- What&#x27;s new appears as readable points. Verified update downloads open Android’s installer automatically once; Android still asks you to confirm installation.
+<!-- PAGEWELL_LATEST_END -->
+
 ## App structure
 
-**Bottom navigation:** Tools · Files · **Scan** (centre button) · Tasks · Notes. Settings is in primary-screen headers; tablets use the same destinations in a navigation rail.
+**Bottom navigation:** Tools · Files · **Scan** (centre button) · Tasks · Notes. Settings stays at the end of primary-screen headers; tablets use the same destinations in a navigation rail.
 
 * **Tools**: 31 tools in six groups, three per row, with search inside the header, plus the tasks currently running. Every tool header has a **?** button with friendly step-by-step help.
 * **Files** and **Tasks**: search lives in the header (a search icon that opens a field). Every filter and sort choice is in one filter menu in the header, so the list starts at the top of the screen.
-  * Each row has a ⋮ menu: Open with another app, Share, Add or arrange pages, Use a tool, Rename, Delete from phone. The same actions are TalkBack actions on the row.
+  * Each row has a ⋮ menu: Open with another app, Share, Add or arrange pages, Use a tool, Rename, Delete from phone. Available actions are also TalkBack actions on the row.
   * Long-press (or the Select action) starts multi-select. The header then offers Select all, Share and Delete.
   * Tapping a finished task opens its PDF straight away. Deleting a task's file removes it from the phone, not just from the list.
 * **PDF viewer**: an **Add pages** button is fixed at the bottom right.
-* **Files**: a small file manager. It has three sources:
+* **Files**: a small file manager. It has four sources:
   * files this app saved;
   * recently opened files;
-  * every document on the phone (needs optional *All files access*, Android 11+).
+  * every document on the phone (needs optional *All files access*, Android 11+);
+  * a folder you choose with Android’s folder picker.
   You can filter by type and folder, sort, search, open, share, rename, delete, or send a file to a tool.
 * **Scan**: Pagewell's own document camera.
   * The shutter is manual by default. A gallery button beside it adds photos you already have. **Auto capture** is an optional switch (off by default) that takes the photo once the page holds steady.

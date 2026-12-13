@@ -14,7 +14,7 @@ class SpeechPreferences(context: Context) {
     fun save(value: SpeechOptions) { check(prefs.edit().putString("engine",value.engine).putString("voice",value.voice).putString("language",value.language).putFloat("rate",value.rate.coerceIn(0.25f,3f)).putBoolean("autoPage",value.autoPage).commit()) { "Couldn't save speech settings." } }
 }
 data class SpeechState(val ready: Boolean = false,val engines: List<SpeechEngineInfo> = emptyList(),val voices: List<SpeechVoiceInfo> = emptyList(),
-    val options: SpeechOptions = SpeechOptions(),val playing: Boolean = false,val sentence: Int = 0,val sentences: Int = 0,val error: String? = null,val finished: Boolean = false)
+    val options: SpeechOptions = SpeechOptions(),val playing: Boolean = false,val sentence: Int = 0,val sentences: Int = 0,val error: String? = null,val finished: Boolean = false,val testing: Boolean = false,val estimatedRemainingSeconds: Int = 0)
 
 internal enum class PageAdvance { MOVED,FINISHED,NOT_READY }
 
@@ -33,6 +33,7 @@ internal class SpeechController(context: Context,private val factory: (String?,S
     private var generation = 0
     private var utterance = 0
     private var activeId: String? = null
+    private var voiceTestTimeout: Runnable? = null
     private var original = ""
     private var documentKey: String? = null
     private var sentences = emptyList<SpeechSentence>()
@@ -65,8 +66,8 @@ internal class SpeechController(context: Context,private val factory: (String?,S
                     rebuild()
                 }
             } }
-            override fun done(id: String) { if (!closed && version == generation && id == activeId) completed() }
-            override fun range(id: String,start: Int) { if (version == generation && id == activeId) offset = (spokenOffset+start).coerceIn(0,chunks.getOrNull(piece)?.length ?: 0) }
+            override fun done(id: String) { if (!closed && version == generation && id == activeId) { if (mutable.value.testing) pause() else completed() } }
+            override fun range(id: String,start: Int) { if (!mutable.value.testing && version == generation && id == activeId) offset = (spokenOffset+start).coerceIn(0,chunks.getOrNull(piece)?.length ?: 0) }
             override fun error(id: String,message: String) { if (!closed && version == generation && (id == activeId || id == "init")) fail(message) }
         }) } catch (_: Exception) { main.removeCallbacks(timeout);fail("The speech engine could not start. Select another installed engine in speech settings.");null }
     }
@@ -82,11 +83,21 @@ internal class SpeechController(context: Context,private val factory: (String?,S
     private fun rebuild() {
         sentences = speechSentences(original,Locale.forLanguageTag(mutable.value.options.language ?: Locale.getDefault().toLanguageTag()))
         val index = mutable.value.sentence.coerceIn(0,(sentences.size-1).coerceAtLeast(0))
-        update { it.copy(sentence = index,sentences = sentences.size) }
+        update { it.copy(sentence = index,sentences = sentences.size,estimatedRemainingSeconds = kotlin.math.ceil(sentences.drop(index).sumOf { sentence -> sentence.text.length } / (14.0 * it.options.rate)).toInt()) }
         chunks = sentences.getOrNull(index)?.let { speechChunks(it.text,minOf(backend?.inputLimit ?: 2000,2000)) }.orEmpty()
         piece = piece.coerceIn(0,(chunks.size-1).coerceAtLeast(0));offset = offset.coerceIn(0,chunks.getOrNull(piece)?.length ?: 0)
     }
+    fun testVoice() {
+        pause()
+        if (!mutable.value.ready) { fail("Choose a ready voice before testing.");return }
+        val id = "$generation:test:${++utterance}"
+        activeId = id
+        voiceTestTimeout = Runnable { if (activeId == id && mutable.value.testing) fail("The voice did not finish the sample. Check its speech data or test another voice.") }.also { main.postDelayed(it,30_000) }
+        update { it.copy(testing = true,playing = true,error = null) }
+        if (backend?.speak(speechTestText(mutable.value.options.language),id) != true) fail("The engine could not play the voice sample. Check its speech data and retry.")
+    }
     fun play() {
+        if (mutable.value.testing) pause()
         if (!mutable.value.ready) { fail("Select an available speech engine and language in speech settings.");return }
         if (sentences.isEmpty()) { fail("There is no readable text on this page.");return }
         if (mutable.value.finished) { seek(0);update { it.copy(finished = false) } }
@@ -116,7 +127,7 @@ internal class SpeechController(context: Context,private val factory: (String?,S
             }
         }
     }
-    fun pause() { activeId = null;audio.abandonAudioFocusRequest(focus);backend?.stop();update { it.copy(playing = false) } }
+    fun pause() { voiceTestTimeout?.let(main::removeCallbacks);voiceTestTimeout = null;activeId = null;audio.abandonAudioFocusRequest(focus);backend?.stop();update { it.copy(playing = false,testing = false) } }
     fun seek(index: Int) {
         val resume = mutable.value.playing;pause();piece = 0;offset = 0
         update { it.copy(sentence = index.coerceIn(0,(sentences.size-1).coerceAtLeast(0)),finished = false,error = null) };rebuild()
@@ -132,7 +143,7 @@ internal class SpeechController(context: Context,private val factory: (String?,S
     fun rate(value: Float) { val resume = mutable.value.playing;pause();val next = value.coerceIn(0.25f,3f);if (backend?.configure(mutable.value.voices.find { it.id == mutable.value.options.voice },next) == true) { saveOptions(mutable.value.options.copy(rate = next));if (resume) play() } else fail("Couldn't apply speech speed. Choose a ready voice first.") }
     fun autoPage(value: Boolean) { saveOptions(mutable.value.options.copy(autoPage = value)) }
     private fun saveOptions(value: SpeechOptions) { try { preferences.save(value);lastStored = value;update { it.copy(options = value,error = null) } } catch (_: Exception) { fail("Couldn't save speech settings. Check storage and retry.") } }
-    private fun fail(message: String) { activeId = null;audio.abandonAudioFocusRequest(focus);backend?.stop();update { it.copy(playing = false,error = message) } }
+    private fun fail(message: String) { voiceTestTimeout?.let(main::removeCallbacks);voiceTestTimeout = null;activeId = null;audio.abandonAudioFocusRequest(focus);backend?.stop();update { it.copy(playing = false,testing = false,error = message) } }
     fun activate() { if (!closed && backend == null) initialize() }
     fun deactivate() { pause();main.removeCallbacksAndMessages(null);generation++;backend?.close();backend = null;update { it.copy(ready = false) } }
     override fun close() { pause();main.removeCallbacksAndMessages(null);closed = true;generation++;backend?.close();backend = null }

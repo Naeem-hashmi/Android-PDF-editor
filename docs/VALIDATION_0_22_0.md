@@ -1,6 +1,6 @@
 # Pagewell 0.22.0 validation
 
-Status: full central and six-device native CI verification passed. Independent native visual review passed; the Play audience/provider eligibility decision remains pending. Version 0.22.0 / code 23 is not yet published. Public v0.21.0 is the preceding release, not this feature set.
+Status: full central and six-device native CI verification passed. Independent native visual review passed; the Play audience/provider eligibility decision remains pending. Version 0.22.0 / code 23 was published on 13 December 2026; the final publication check below supersedes preparation checkpoints.
 
 ## Scope and evidence
 
@@ -93,3 +93,8 @@ The intervening branch run 49054450958 failed two native jobs: API35's capture s
 `prepare_release` passes. Four unsigned APKs pass actual packaged English/Urdu model hashes, native/model DEFLATE and ARM64 16KB ELF checks. All four have package `com.naeemhashmi.pdfeditor`, version0.22.0/code23, minimum SDK29 and the direct-install updater permission. Release notes match the checked source. Prepared sizes: arm64 27,187,936 bytes; armv7 25,984,516; x86_64 27,523,964; universal 50,407,574.
 
 At this checkpoint, `release` is waiting for the existing `pagewell-release` required reviewer, Naeem-hashmi. The agent has not approved deployment or changed protection. These unsigned preparation artifacts are not the final install/download deliverable. Signing, public assets, updater hashes and certificate continuity must be checked after owner approval. Play submission remains separate; no Play publication or provider-eligibility certification is claimed.
+
+
+## Final publication check
+
+v0.22.0 was published at 2026-12-13T02:41:34Z after owner approval; release run 49056304069 succeeded. The actual public ARM64 APK is 27,245,999 bytes, has version 0.22.0/code23, and matches its public updater JSON SHA-256. Its signing-certificate SHA-256 is `2ef6c097b7147eef4449816b160602b336f4101efd209e103c8ab4ce85b37963`, matching the actual public 0.21 APK. This verifies artifact continuity; physical in-place installation was not performed. Earlier waiting-for-approval text records a historical checkpoint.

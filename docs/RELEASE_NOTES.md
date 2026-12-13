@@ -1,7 +1,5 @@
-• Read aloud with installed Android speech engines, actual languages and voices, sentence controls, speed and optional next-page playback. Export available text as WAV audio.
-• Create searchable notes while reading; keep document/page links and access notes from the bottom navigation. Settings moves to main-screen headers.
-• Choose OCR method and a tested AI model per document without changing the app default. AI processes scanned pages with digital footers; saved recognition and user edits are retained on resume.
-• Simpler OCR setup: provider, current model discovery, image test and Apply. Batch/image options and provider usage have their own pages; model refresh is in the model-list header.
-• Swipe pages and file/task tabs across the full content area, including blank space. Accessible next/previous controls remain available.
-• Compact header search and aligned settings rows. Save as and PDF tools move to More; task-data deletion is separate from removing history.
-• What's new appears as readable points. Verified update downloads open Android’s installer automatically once; Android still asks you to confirm installation.
+• Delete selected tasks from the first selection, including OCR results without output files. Recent files also offer Delete; original imported documents and notes are kept when task data is removed.
+• A compact reading player puts the position slider above centered page and sentence controls, with a larger Play/Pause button. Voice settings, speed and Go to page are in More.
+• Documents remember your reading location. DOCX tables display cells and merged spans with accessible coordinates, without adding row or column labels to the document text.
+• Speech settings show clear language/voice names and a Test voice action. Audio export uses shorter requests, bounded recovery and Retry from completed audio in the open export screen, with readable progress and errors.
+• Pagewell’s website and README provide direct APK downloads. The public site shows real release notes for the last five versions and refreshes download metadata after publication.

@@ -21,6 +21,8 @@ internal fun SpeechExportDialog(title: String,currentText: String,wholeDocument:
     val scope = rememberCoroutineScope()
     var entire by remember { mutableStateOf(!paged) }
     var progress by remember { mutableStateOf(0 to 0) }
+    var checkpoint by remember { mutableStateOf<SpeechExportCheckpoint?>(null) }
+    var status by remember { mutableStateOf("Starting voice…") }
     var busy by remember { mutableStateOf(false) }
     var error by remember { mutableStateOf<String?>(null) }
     var output by remember { mutableStateOf<File?>(null) }
@@ -52,17 +54,19 @@ internal fun SpeechExportDialog(title: String,currentText: String,wholeDocument:
         try { save.launch(com.naeemhashmi.pdfeditor.core.storage.FileStore.sanitize(title.substringBeforeLast('.').take(80))+".wav") }
         catch (_: Exception) { error = "Android couldn't open the save picker. Your exported audio is ready; retry Save audio." }
     }
-    DisposableEffect(Unit) { onDispose { job?.cancel();output?.delete() } }
+    DisposableEffect(Unit) { onDispose { job?.cancel();output?.delete();checkpoint?.close() } }
     fun cancel() { job?.cancel();onClose() }
     AlertDialog(onDismissRequest = ::cancel,title = { Text("Export as audio") },text = {
         Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
             if (paged && !busy && output == null) SettingSelect("Export text",entire,if (wholeReady) listOf(false,true) else listOf(false),{ entire = it }) { if (it) "Whole document" else "Current page" }
             if (!wholeReady && paged) Text("Whole-document export is available after every page is recognized.",style = MaterialTheme.typography.bodySmall)
-            Text("WAV · ${speechRateLabel(options.rate)} · ${options.language.orEmpty()}",style = MaterialTheme.typography.bodySmall)
+            Text("Audio file (WAV)",style = MaterialTheme.typography.bodySmall)
+            Text("Voice language: ${speechLanguageLabel(options.language)}",style = MaterialTheme.typography.bodySmall)
             if (busy) {
                 val (done,total) = progress
-                if (total > 0) { LinearProgressIndicator(progress = { done.toFloat()/total },modifier = Modifier.fillMaxWidth());Text("$done / $total speech parts",Modifier.semantics { liveRegion = LiveRegionMode.Polite }) }
+                if (total > 0) { LinearProgressIndicator(progress = { done.toFloat()/total },modifier = Modifier.fillMaxWidth());Text("${done*100/total}% complete",Modifier.semantics { contentDescription = "Audio export ${done*100/total} percent complete";liveRegion = LiveRegionMode.Polite }) }
                 else LinearProgressIndicator(Modifier.fillMaxWidth())
+                Text(status,Modifier.semantics { liveRegion = LiveRegionMode.Polite },style = MaterialTheme.typography.bodySmall)
             }
             error?.let { Text(it,Modifier.semantics { liveRegion = LiveRegionMode.Polite },color = MaterialTheme.colorScheme.error) }
             if (output != null) Text("Audio is ready to save",Modifier.semantics { liveRegion = LiveRegionMode.Polite })
@@ -78,14 +82,15 @@ internal fun SpeechExportDialog(title: String,currentText: String,wholeDocument:
                     val target = File.createTempFile("pagewell-audio-",".wav",context.cacheDir)
                     temporary = target
                     val text = if (entire) withContext(Dispatchers.IO) { wholeDocument() } else currentText
-                    exportSpeech(context,text,options,target,onProgress = { done,total -> progress = done to total })
+                    val session = checkpoint?.takeIf { it.text == text && it.options == options } ?: SpeechExportCheckpoint(context,text,options).also { checkpoint?.close();checkpoint = it }
+                    exportSpeech(context,text,options,target,onProgress = { done,total -> progress = done to total },checkpoint = session,onStatus = { status = it })
                     output = target;busy = false
                     chooseSave()
-                } catch (_: TimeoutCancellationException) { temporary?.delete();error = "The speech engine timed out. Try another voice." }
+                } catch (_: TimeoutCancellationException) { temporary?.delete();error = "The voice did not respond. Retry export to continue from completed audio, or test another voice in Voice settings." }
                 catch (cancelled: CancellationException) { temporary?.delete();throw cancelled }
-                catch (failure: Exception) { temporary?.delete();error = if (failure is java.io.IOException) "Couldn’t create audio. Check available storage and retry." else failure.message ?: "Audio export failed. Try another voice." }
+                catch (failure: Exception) { temporary?.delete();error = if (failure is java.io.IOException) "Couldn’t create audio. Check available storage, then retry to continue from completed audio." else failure.message ?: "Audio export failed. Try another voice." }
                 finally { busy = false }
             }
         }
-    }) { Text(if (output == null) "Export WAV" else "Save audio") } },dismissButton = { TextButton(onClick = ::cancel) { Text(if (busy) "Cancel export" else "Close") } })
+    }) { Text(if (output != null) "Save audio" else if (checkpoint != null && error != null) "Retry export" else "Export WAV") } },dismissButton = { TextButton(onClick = ::cancel) { Text(if (busy) "Cancel export" else "Close") } })
 }

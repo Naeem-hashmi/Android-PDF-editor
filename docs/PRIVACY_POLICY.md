@@ -54,6 +54,10 @@ Pagewell uses Android sandboxing, Keystore protection for provider keys and HTTP
 
 If you believe a child has provided personal information through support, contact naeemuldeen99@gmail.com.
 
+## Public website
+
+The public Pagewell website provides help and release downloads without an account or support form. Its download pages may request public release information from GitHub; GitHub receives normal connection/request information under its policies. Website hosting providers also handle request metadata under their own policies. No Pagewell advertising or analytics script is embedded. Email links open your email application and send only what you choose to write.
+
 ## Changes and contact
 
 This policy may change when features or service practices change. The effective date identifies the current version. Developer: Naeem Hashmi. Support and privacy contact: naeemuldeen99@gmail.com.

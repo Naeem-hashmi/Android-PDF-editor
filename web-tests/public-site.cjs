@@ -4,20 +4,24 @@ const fs=require('node:fs');
 const path=require('node:path');
 const base=process.env.PAGEWELL_SITE_URL||'http://127.0.0.1:3000';
 const captures=process.env.PAGEWELL_SITE_CAPTURES||'/tmp/pagewell-public-site-review';
-const routes=['/','/privacy/','/terms/','/support/','/faq/','/help/'];
+const routes=['/','/privacy/','/terms/','/support/','/faq/','/help/','/download/','/changelog/'];
+const snapshot=JSON.parse(fs.readFileSync(path.join(__dirname,'../website/releases.json'),'utf8'));
+const releaseFixture=snapshot.releases.map(r=>({tag_name:r.tag,published_at:r.published,body:r.notes.join('\n'),assets:Object.entries(r.assets).map(([abi,a])=>({name:`pagewell-${abi}.apk`,browser_download_url:a.url,size:a.bytes}))}));
 (async()=>{
  fs.mkdirSync(captures,{recursive:true});
  const browser=await chromium.launch({executablePath:'/usr/bin/chromium',headless:true,args:['--no-sandbox']});
- let checks=0;
+ let checks=0;const checkedLinks=new Set();
  for(const [name,width,height,scheme] of [['desktop',1440,1000,'light'],['mobile',390,844,'dark'],['narrow',320,780,'light'],['tablet',768,1024,'dark']]){
   const page=await browser.newPage({viewport:{width,height},colorScheme:scheme});
+  await page.route('https://api.github.com/**',r=>r.fulfill({json:releaseFixture}));
   for(const route of routes){
    const response=await page.goto(base+route);assert.equal(response.status(),200);
    assert.equal(await page.locator('h1').count(),1);
    assert.equal(await page.locator('main').count(),1);
    assert.equal(await page.locator('[aria-current="page"]').count(),1);
    assert.equal(await page.locator('html').getAttribute('lang'),'en');
-   assert.equal(await page.locator('script,form,input').count(),0);
+   assert.equal(await page.locator('form,input,script:not([src="/releases.js"])').count(),0);
+   if(route==='/'||route==='/download/'){await page.waitForFunction(()=>document.querySelector('[data-abi]'));assert.equal(await page.locator('[data-abi="arm64-v8a"]').getAttribute('href'),snapshot.releases[0].assets['arm64-v8a'].url);}
    if(route==='/privacy/'||route==='/terms/'){
     const file=route==='/privacy/'?'PRIVACY_POLICY.md':'TERMS_OF_USE.md';
     const visible=(await page.locator('main').innerText()).replace(/\s+/g,' ');
@@ -33,6 +37,7 @@ const routes=['/','/privacy/','/terms/','/support/','/faq/','/help/'];
    for(const href of links){
     if(href.startsWith('mailto:')||href.startsWith('https://'))continue;
     const url=new URL(href,base+route);assert.equal(url.origin,new URL(base).origin);
+    if(checkedLinks.has(url.href))continue;checkedLinks.add(url.href);
     const linked=await page.request.get(url.href);assert.equal(linked.status(),200,'Broken '+href);
     if(url.hash){assert.equal(await page.evaluate(async u=>{const d=new DOMParser().parseFromString(await(await fetch(u.pathname)).text(),'text/html');return !!d.getElementById(u.hash.slice(1));},{pathname:url.pathname,hash:url.hash}),true,'Missing anchor '+href);}
    }
@@ -47,5 +52,7 @@ const routes=['/','/privacy/','/terms/','/support/','/faq/','/help/'];
   }
   await page.close();
  }
+ const offline=await browser.newPage({javaScriptEnabled:false});await offline.goto(base+'/download/');assert.equal(await offline.locator('[data-abi="arm64-v8a"]').getAttribute('href'),snapshot.releases[0].assets['arm64-v8a'].url);await offline.close();
+ const malicious=await browser.newPage();await malicious.route('https://api.github.com/**',r=>r.fulfill({json:[{...releaseFixture[0],body:'<img src=x onerror="window.injected=true">'}]}));await malicious.goto(base+'/');await malicious.waitForFunction(()=>document.querySelector('[data-latest-notes]').textContent.includes('<img'));assert.equal(await malicious.locator('img').count(),1);assert.equal(await malicious.evaluate(()=>window.injected),undefined);await malicious.close();
  await browser.close();console.log(`${checks} page/viewport checks passed; navigation, anchors, keyboard skip, FAQ, 200% text and local assets verified.`);
 })().catch(e=>{console.error(e);process.exit(1)});

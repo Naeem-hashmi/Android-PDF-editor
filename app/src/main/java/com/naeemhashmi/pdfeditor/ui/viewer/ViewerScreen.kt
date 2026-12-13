@@ -1,5 +1,6 @@
 package com.naeemhashmi.pdfeditor.ui.viewer
 
+import androidx.compose.ui.platform.testTag
 import android.app.Application
 import android.graphics.Bitmap
 import android.net.Uri
@@ -225,6 +226,19 @@ fun ViewerScreen(
     val pdfSettings = remember { (context.applicationContext as com.naeemhashmi.pdfeditor.PdfEditorApp).settings }
     var singlePage by rememberSaveable(uri.toString()) { mutableStateOf(pdfSettings.pdfSinglePage.value) }
     val pager = rememberPagerState { vm.sizes.size }
+    val positions = remember { com.naeemhashmi.pdfeditor.core.storage.ReadingPositions(context) }
+    var positionRestored by remember(uri.toString()) { mutableStateOf(false) }
+    LaunchedEffect(uri,vm.sizes.size,singlePage) {
+        if (!positionRestored && vm.sizes.isNotEmpty()) {
+            val saved = positions.read("pdf:$uri",vm.sizes.size)
+            if (singlePage) pager.scrollToPage(saved.index) else listState.scrollToItem(saved.index,saved.offset)
+            positionRestored = true
+        }
+    }
+    LaunchedEffect(positionRestored,singlePage) {
+        if (positionRestored) snapshotFlow { if (singlePage) com.naeemhashmi.pdfeditor.core.storage.ReadingLocation(pager.settledPage) else com.naeemhashmi.pdfeditor.core.storage.ReadingLocation(listState.firstVisibleItemIndex,listState.firstVisibleItemScrollOffset) }
+            .distinctUntilChanged().collect { positions.save("pdf:$uri",it.index,it.offset) }
+    }
     var selectedRecognition by remember(uri.toString()) { mutableStateOf(com.naeemhashmi.pdfeditor.core.ai.AiPreferences(context).activeConfig()) }
     var recognitionMenu by remember { mutableStateOf(false) }
     var note by remember { mutableStateOf<com.naeemhashmi.pdfeditor.core.notes.DocumentNote?>(null) }
@@ -344,7 +358,7 @@ fun ViewerScreen(
                         state = listState,
                         contentPadding = PaddingValues(12.dp),
                         verticalArrangement = Arrangement.spacedBy(12.dp),
-                        modifier = Modifier.fillMaxSize()
+                        modifier = Modifier.fillMaxSize().then(Modifier.testTag("pdf_page_list"))
                             .pointerInput(Unit) {
                                 // Two fingers zoom and pan sideways; one finger keeps scrolling the pages.
                                 awaitEachGesture {

@@ -39,7 +39,7 @@ internal enum class DocumentFormat(val label: String, val mime: String, vararg v
 
 internal enum class DocumentRole { HEADING, BODY, LINK }
 
-internal data class DocumentCell(val table: Int, val row: Int, val column: Int, val rows: Int, val columns: Int)
+internal data class DocumentCell(val table: Int, val row: Int, val column: Int, val rows: Int, val columns: Int,val rowSpan: Int = 1,val columnSpan: Int = 1,val header: Boolean = false,val rtl: Boolean = false)
 
 internal data class DocumentBlock(
     val text: String,
@@ -55,9 +55,10 @@ internal class DocumentBlocks {
     private var characters = 0
 
     fun add(text: String, role: DocumentRole = DocumentRole.BODY, link: String? = null, cell: DocumentCell? = null) {
-        if (text.isBlank()) return
+        if (text.isBlank() && cell == null) return
         characters += text.length
         if (characters > TEXT_LIMIT || blocks.size >= 50_000) throw DocumentLimitException()
+        if (text.isEmpty() && cell != null) { blocks += DocumentBlock(text,role,link,cell);return }
         // Bound text layout per item. Prefer a word boundary for very long paragraphs.
         var start = 0
         while (start < text.length) {
@@ -159,6 +160,28 @@ private fun htmlBlocks(body: Element, checkCancelled: () -> Unit): List<Document
     val output = DocumentBlocks()
     val pending = StringBuilder()
     val tables = body.select("table").toList()
+    val coordinates = java.util.IdentityHashMap<Element,DocumentCell>()
+    tables.forEachIndexed { tableIndex,table ->
+        checkCancelled()
+        val rows = table.select("tr").filter { row -> row.parents().firstOrNull { it.normalName() == "table" } === table }
+        val occupiedUntil = IntArray(512)
+        val cells = mutableListOf<Pair<Element,DocumentCell>>()
+        var columns = 0
+        val rtl = (listOf(table)+table.parents()).firstOrNull { it.hasAttr("dir") }?.attr("dir").equals("rtl",true)
+        rows.forEachIndexed { rowIndex,row ->
+            var column = 0
+            row.children().filter { it.normalName() in setOf("td","th") }.forEach { cell ->
+                val width = cell.attr("colspan").toIntOrNull()?.coerceIn(1,128) ?: 1
+                val height = cell.attr("rowspan").toIntOrNull()?.coerceIn(1,(rows.size-rowIndex).coerceAtLeast(1)) ?: 1
+                while (column < 512 && (column until (column+width).coerceAtMost(512)).any { occupiedUntil[it] > rowIndex }) column++
+                if (column+width > 512) throw DocumentLimitException()
+                repeat(width) { occupiedUntil[column+it] = rowIndex+height }
+                cells += cell to DocumentCell(tableIndex,rowIndex,column,rows.size,0,height,width,cell.normalName() == "th",rtl)
+                column += width;columns = maxOf(columns,column)
+            }
+        }
+        cells.forEach { (element,cell) -> coordinates[element] = cell.copy(columns = columns) }
+    }
     fun flush(role: DocumentRole = DocumentRole.BODY) {
         output.add(pending.toString().trim(), role)
         pending.clear()
@@ -191,15 +214,8 @@ private fun htmlBlocks(body: Element, checkCancelled: () -> Unit): List<Document
             }
             "tr" -> {
                 flush()
-                element.children().forEachIndexed { index, cell ->
-                    if (cell.normalName() in setOf("th", "td")) {
-                        val table = element.parents().firstOrNull { it.normalName() == "table" }
-                        val rows = table?.select("tr")?.toList().orEmpty()
-                        output.add("Column ${index + 1}: ${cell.text()}", cell = table?.let {
-                            DocumentCell(tables.indexOf(it), rows.indexOf(element), index, rows.size,
-                                rows.maxOfOrNull { row -> row.children().count { node -> node.normalName() in setOf("th", "td") } } ?: 0)
-                        })
-                    }
+                element.children().forEach { cell ->
+                    if (cell.normalName() in setOf("th", "td")) output.add(cell.text(),cell = coordinates[cell])
                 }
             }
             else -> {

@@ -1,5 +1,10 @@
 package com.naeemhashmi.pdfeditor
 
+import androidx.compose.foundation.layout.windowInsetsPadding
+import androidx.compose.foundation.layout.safeDrawing
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.padding
+import androidx.compose.ui.unit.dp
 import android.content.Context
 import android.graphics.Bitmap
 import android.graphics.Canvas
@@ -74,6 +79,19 @@ class NativeDocumentSmokeTest {
         compose.setContent {
             com.naeemhashmi.pdfeditor.ui.theme.PdfEditorTheme(dynamicColor = false) {
                 when (surface.value) {
+                    "table" -> androidx.compose.foundation.layout.Column(androidx.compose.ui.Modifier.fillMaxSize().windowInsetsPadding(androidx.compose.foundation.layout.WindowInsets.safeDrawing).padding(16.dp)) {
+                        androidx.compose.material3.Text("Document table sample")
+                        com.naeemhashmi.pdfeditor.ui.document.DocumentContent(listOf(
+                            com.naeemhashmi.pdfeditor.core.document.DocumentBlock("Student",cell = com.naeemhashmi.pdfeditor.core.document.DocumentCell(0,0,0,3,3,header = true)),
+                            com.naeemhashmi.pdfeditor.core.document.DocumentBlock("Language",cell = com.naeemhashmi.pdfeditor.core.document.DocumentCell(0,0,1,3,3,header = true)),
+                            com.naeemhashmi.pdfeditor.core.document.DocumentBlock("Status",cell = com.naeemhashmi.pdfeditor.core.document.DocumentCell(0,0,2,3,3,header = true)),
+                            com.naeemhashmi.pdfeditor.core.document.DocumentBlock("Ada",cell = com.naeemhashmi.pdfeditor.core.document.DocumentCell(0,1,0,3,3,rowSpan = 2)),
+                            com.naeemhashmi.pdfeditor.core.document.DocumentBlock("Urdu",cell = com.naeemhashmi.pdfeditor.core.document.DocumentCell(0,1,1,3,3)),
+                            com.naeemhashmi.pdfeditor.core.document.DocumentBlock("Saved",cell = com.naeemhashmi.pdfeditor.core.document.DocumentCell(0,1,2,3,3)),
+                            com.naeemhashmi.pdfeditor.core.document.DocumentBlock("English",cell = com.naeemhashmi.pdfeditor.core.document.DocumentCell(0,2,1,3,3)),
+                            com.naeemhashmi.pdfeditor.core.document.DocumentBlock("Reviewed",cell = com.naeemhashmi.pdfeditor.core.document.DocumentCell(0,2,2,3,3))
+                        ),androidx.compose.ui.Modifier.weight(1f),showControls = false)
+                    }
                     "reader" -> com.naeemhashmi.pdfeditor.ui.reader.ReaderScreen(model,id) {}
                     "tasks" -> com.naeemhashmi.pdfeditor.ui.tasks.TasksScreen(model,{})
                     "files" -> com.naeemhashmi.pdfeditor.ui.files.FilesScreen(model,{}, { _,_ -> })
@@ -106,7 +124,7 @@ class NativeDocumentSmokeTest {
             compose.onNodeWithText("Sample heading").assertExists()
             compose.onNodeWithContentDescription("Editing mode").assertDoesNotExist()
             compose.onNodeWithTag("reader_content").performTouchInput { swipe(androidx.compose.ui.geometry.Offset(width*0.8f,height*0.85f),androidx.compose.ui.geometry.Offset(width*0.2f,height*0.85f),400) }
-            compose.onNodeWithContentDescription("Go to page").assert(androidx.compose.ui.test.SemanticsMatcher.expectValue(androidx.compose.ui.semantics.SemanticsProperties.StateDescription,"Page 2 of 4"))
+            compose.onNodeWithContentDescription("Next page").assert(androidx.compose.ui.test.SemanticsMatcher.expectValue(androidx.compose.ui.semantics.SemanticsProperties.StateDescription,"Page 2 of 4"))
             compose.onNodeWithTag("reader_content").performTouchInput { swipe(androidx.compose.ui.geometry.Offset(width*0.2f,height*0.85f),androidx.compose.ui.geometry.Offset(width*0.8f,height*0.85f),400) }
             compose.onNodeWithText("Sample heading").assertExists()
             capture("01-reader")
@@ -151,13 +169,13 @@ class NativeDocumentSmokeTest {
             compose.onNodeWithText("Page 1: Saved").assertDoesNotExist()
             capture("14-failed-pages")
             compose.onNodeWithContentDescription("Close menu").performClick()
-            compose.onNodeWithText("Next").performClick()
-            compose.onNodeWithText("Next").performClick()
+            compose.onNodeWithContentDescription("Next page").performClick()
+            compose.onNodeWithContentDescription("Next page").performClick()
             compose.waitUntil(15000) { compose.onAllNodesWithText("Retry page 3").fetchSemanticsNodes().isNotEmpty() }
             compose.onNodeWithText("Retry page 3").assertIsEnabled()
             capture("15-page-retry")
-            compose.onNodeWithText("Previous").performClick()
-            compose.onNodeWithText("Previous").performClick()
+            compose.onNodeWithContentDescription("Previous page").performClick()
+            compose.onNodeWithContentDescription("Previous page").performClick()
             compose.waitUntil(15000) { compose.onAllNodesWithText("Sample heading").fetchSemanticsNodes().isNotEmpty() }
             compose.onNodeWithContentDescription("Edit file").performClick()
             compose.onNodeWithContentDescription("Editing mode").assertExists()
@@ -248,6 +266,8 @@ class NativeDocumentSmokeTest {
             compose.onNodeWithText("Read aloud").performScrollTo().performClick()
             compose.waitUntil(30000) { compose.onAllNodesWithText("English (United States)",substring = true).fetchSemanticsNodes().isNotEmpty() }
             capture("25-speech-settings")
+            compose.onNodeWithText("Test voice").performScrollTo().assertIsDisplayed()
+            capture("30-voice-test")
             compose.onNodeWithContentDescription("Back to settings").performClick()
             compose.onNodeWithContentDescription("Back").performClick()
             compose.onNodeWithText("Tools").performClick()
@@ -284,6 +304,21 @@ class NativeDocumentSmokeTest {
             compose.onNodeWithText("Recent").assertIsSelected()
             compose.onNodeWithTag("files_content").performTouchInput { swipeRight() }
             compose.onNodeWithText("Saved").assertIsSelected()
+            compose.runOnIdle {
+                app.tasks.repo.add(com.naeemhashmi.pdfeditor.core.tasks.TaskRecord(id+"-unselected",(app.tasks.repo.get(id)!!.spec as com.naeemhashmi.pdfeditor.core.tasks.ExtractTextSpec).copy(title = "Unselected task"),com.naeemhashmi.pdfeditor.core.tasks.TaskStatus.DONE))
+                surface.value = "tasks"
+            }
+            compose.onNodeWithText("Sample OCR result").performSemanticsAction(androidx.compose.ui.semantics.SemanticsActions.OnLongClick) { it() }
+            compose.onNodeWithContentDescription("Delete selected tasks").assertExists()
+            compose.onNodeWithContentDescription("Select all 2").assertExists()
+            capture("29-task-selection")
+            compose.onNodeWithContentDescription("Cancel selection").performClick()
+            compose.runOnIdle { surface.value = "table" }
+            compose.onNodeWithText("Ada").assert(androidx.compose.ui.test.SemanticsMatcher.keyIsDefined(androidx.compose.ui.semantics.SemanticsProperties.CollectionItemInfo))
+            capture("28-document-table")
+            val remembered = com.naeemhashmi.pdfeditor.core.storage.ReadingPositions(context).read("ocr:$id").index
+            compose.runOnIdle { surface.value = "reader" }
+            compose.onNodeWithContentDescription("Next page").assert(androidx.compose.ui.test.SemanticsMatcher.expectValue(androidx.compose.ui.semantics.SemanticsProperties.StateDescription,"Page ${remembered+1} of 4"))
         } finally {
             com.naeemhashmi.pdfeditor.core.ai.ProviderKeyVault(context).remove(com.naeemhashmi.pdfeditor.core.ai.AiProvider.GEMINI)
             context.getSharedPreferences("ai-ocr",android.content.Context.MODE_PRIVATE).edit().clear().commit()
@@ -291,6 +326,7 @@ class NativeDocumentSmokeTest {
             createdNoteId?.let { app.notes.delete(it) }
             com.naeemhashmi.pdfeditor.core.speech.SpeechPreferences(context).save(previousSpeech)
             app.tasks.repo.remove(id)
+            app.tasks.repo.remove(id+"-unselected")
         }
     }
 
@@ -459,7 +495,7 @@ class NativeDocumentSmokeTest {
                     override fun error(id: String,message: String) = callback.error(id,message)
                 }) })
             assertTrue(languages.containsAll(setOf("en-US","ur-PK")))
-            assertEquals(44L+3*1600,output.length())
+            assertEquals(44L+12*1600,output.length())
             assertEquals("RIFF",output.inputStream().use { String(ByteArray(4).also { bytes -> assertEquals(4,it.read(bytes)) }) })
         } finally { output.delete() }
     }

@@ -36,8 +36,29 @@ class TaskSharingTest {
         })
         row.performSemanticsAction(SemanticsActions.OnLongClick) { it() }
         compose.onNodeWithContentDescription("Share files").assertDoesNotExist()
+        compose.onNodeWithContentDescription("Delete selected tasks").assertExists()
         compose.onNodeWithContentDescription("Remove from list (keep files)").assertExists()
     }
+    @Test fun partialSelectionDeletesOnlyTheSelectedTaskWithoutOutputFiles() {
+        val application = ApplicationProvider.getApplicationContext<PdfEditorApp>()
+        val model = AppViewModel(application)
+        val spec = CompressSpec("COMPRESS","Selected task","","RECOMMENDED","")
+        application.tasks.repo.add(TaskRecord("selected-delete",spec,TaskStatus.FAILED))
+        application.tasks.repo.add(TaskRecord("keep-task",spec.copy(title = "Keep task"),TaskStatus.DONE))
+        val directory = application.tasks.repo.dir("selected-delete")
+        java.io.File(directory,"private-result.txt").writeText("Recognized text")
+        try {
+            compose.setContent { TasksScreen(model,{}) }
+            compose.onNodeWithText("Selected task").performSemanticsAction(SemanticsActions.OnLongClick) { it() }
+            compose.onNodeWithContentDescription("Select all 2").assertExists()
+            compose.onNodeWithContentDescription("Delete selected tasks").performClick()
+            compose.onNodeWithText("Delete").performClick()
+            compose.waitUntil(5000) { application.tasks.repo.get("selected-delete") == null }
+            org.junit.Assert.assertNotNull(application.tasks.repo.get("keep-task"))
+            org.junit.Assert.assertFalse(directory.exists())
+        } finally { application.tasks.repo.remove("selected-delete");application.tasks.repo.remove("keep-task") }
+    }
+
     @OptIn(androidx.compose.ui.test.ExperimentalTestApi::class)
     @Test fun recognitionDataDeletionRequiresConfirmationAndKeepsTheOriginalAndNotes() {
         val application = ApplicationProvider.getApplicationContext<PdfEditorApp>()

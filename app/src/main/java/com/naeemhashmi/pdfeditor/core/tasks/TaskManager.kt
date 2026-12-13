@@ -103,9 +103,31 @@ class TaskManager(private val context: Context, val repo: TaskRepository) {
         enqueue(id)
     }
 
+    /** Cancel our own work before deleting its private files; never deletes the imported source. */
+    suspend fun stopForDeletion(id: String) = withContext(Dispatchers.IO) {
+        try { workManager.cancelUniqueWork(workName(id)).result.get(30,java.util.concurrent.TimeUnit.SECONDS) }
+        catch (failure: Exception) { throw java.io.IOException("Could not stop this task. Wait a moment and retry deletion.",failure) }
+        repo.updateNow(id) { if (it.status.isActive) it.copy(status = TaskStatus.CANCELLED) else it }
+        try { kotlinx.coroutines.withTimeout(30_000) { TaskExecutionGuard.withTask(id) {} } }
+        catch (timeout: kotlinx.coroutines.TimeoutCancellationException) { throw java.io.IOException("The task is still stopping. Wait a moment and retry deletion.",timeout) }
+    }
+
+    suspend fun deleteCompletely(id: String): Boolean = withContext(Dispatchers.IO) {
+        stopForDeletion(id)
+        val directory = repo.dir(id)
+        if (directory.exists() && !directory.deleteRecursively()) return@withContext false
+        val record = repo.get(id)
+        repo.remove(id)
+        if (repo.persistenceError.value != null) {
+            record?.let { repo.add(it.copy(outputs = emptyList(),status = TaskStatus.CANCELLED,message = "Task data removed. Retry deletion to save the task list.")) }
+            false
+        } else { com.naeemhashmi.pdfeditor.core.storage.ReadingPositions(context).remove("ocr:$id");true }
+    }
+
     fun delete(id: String) {
         workManager.cancelUniqueWork(workName(id))
         repo.remove(id)
+        com.naeemhashmi.pdfeditor.core.storage.ReadingPositions(context).remove("ocr:$id")
     }
 
     /** After a restart, marks tasks whose work vanished (e.g. force-stop) as interrupted. */
@@ -154,7 +176,9 @@ class TaskWorker(context: Context, params: WorkerParameters) : CoroutineWorker(c
     override suspend fun getForegroundInfo(): ForegroundInfo =
         TaskNotifications.foreground(applicationContext, taskId, app.tasks.repo.get(taskId), id)
 
-    override suspend fun doWork(): Result {
+    override suspend fun doWork(): Result = TaskExecutionGuard.withTask(taskId) { executeTask() }
+
+    private suspend fun executeTask(): Result {
         val repo = app.tasks.repo
         val record = repo.get(taskId) ?: return Result.success()
         if (!record.status.isActive || record.activeWorkId != null && record.activeWorkId != id.toString()) return Result.success()

@@ -37,7 +37,7 @@ internal fun NotesScreen(onBack: () -> Unit = {},onSettings: () -> Unit = {},onO
     LaunchedEffect(notes,query) { shown = withContext(Dispatchers.IO) { if (query.isBlank()) notes else app.notes.search(query) } }
     LaunchedEffect(error) { error?.let { snackbar.showSnackbar(it);error = null } }
     Scaffold(snackbarHost = { SnackbarHost(snackbar) },topBar = {
-        SearchHeader("Notes",query,{ query = it },"Search notes") {
+        SearchHeader("Notes",query,{ query = it },"Search notes",searchActions = { IconButton(onClick = onSettings) { Icon(Icons.Outlined.Settings,"Settings") } }) {
             IconButton(onClick = { editing = DocumentNote(title = "",body = "") }) { Icon(Icons.Outlined.NoteAdd,"Create note") }
             IconButton(onClick = onSettings) { Icon(Icons.Outlined.Settings,"Settings") }
         }

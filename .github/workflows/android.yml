@@ -43,6 +43,8 @@ jobs:
       - uses: gradle/actions/setup-gradle@v4
       - run: bash scripts/tests/verify_native_runner.sh
       - run: python3 scripts/tests/verify_play_submission.py
+      - name: Verify public release metadata
+        run: python3 web-tests/test_release_metadata.py
       - run: ./gradlew --continue assembleDebug testDebugUnitTest lintDebug
       - name: Save verification reports and UI screenshots
         if: always()
@@ -282,3 +284,26 @@ jobs:
           gh release create "$GITHUB_REF_NAME" --repo "$GITHUB_REPOSITORY" --verify-tag \
             --title "Pagewell ${GITHUB_REF_NAME#v}" --notes-file release-input/release-notes.md \
             release-assets/*.apk release-assets/pagewell-update*.json
+
+  update_public_site:
+    needs: release
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          ref: ${{ github.event.repository.default_branch }}
+      - name: Refresh published downloads and release history
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: python3 web-tests/update_releases.py
+      - name: Save Pagewell public release metadata
+        run: |
+          git config user.name 'github-actions[bot]'
+          git config user.email '41898282+github-actions[bot]@users.noreply.github.com'
+          git add README.md website/index.html website/download/index.html website/changelog/index.html website/releases.json
+          if ! git diff --cached --quiet; then
+            git commit -m 'Update Pagewell public downloads and release history'
+            git push
+          fi

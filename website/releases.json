@@ -1,0 +1,177 @@
+{
+  "repository": "Naeem-hashmi/Android-PDF-editor",
+  "releases": [
+    {
+      "version": "0.22.0",
+      "tag": "v0.22.0",
+      "published": "2026-12-13",
+      "url": "https://github.com/Naeem-hashmi/Android-PDF-editor/releases/tag/v0.22.0",
+      "assets": {
+        "arm64-v8a": {
+          "url": "https://github.com/Naeem-hashmi/Android-PDF-editor/releases/download/v0.22.0/pagewell-arm64-v8a.apk",
+          "bytes": 27245999
+        },
+        "armeabi-v7a": {
+          "url": "https://github.com/Naeem-hashmi/Android-PDF-editor/releases/download/v0.22.0/pagewell-armeabi-v7a.apk",
+          "bytes": 26041791
+        },
+        "universal": {
+          "url": "https://github.com/Naeem-hashmi/Android-PDF-editor/releases/download/v0.22.0/pagewell-universal.apk",
+          "bytes": 50468093
+        },
+        "x86_64": {
+          "url": "https://github.com/Naeem-hashmi/Android-PDF-editor/releases/download/v0.22.0/pagewell-x86_64.apk",
+          "bytes": 27581847
+        }
+      },
+      "notes": [
+        "Read aloud with installed Android speech engines, actual languages and voices, sentence controls, speed and optional next-page playback. Export available text as WAV audio.",
+        "Create searchable notes while reading; keep document/page links and access notes from the bottom navigation. Settings moves to main-screen headers.",
+        "Choose OCR method and a tested AI model per document without changing the app default. AI processes scanned pages with digital footers; saved recognition and user edits are retained on resume.",
+        "Simpler OCR setup: provider, current model discovery, image test and Apply. Batch/image options and provider usage have their own pages; model refresh is in the model-list header.",
+        "Swipe pages and file/task tabs across the full content area, including blank space. Accessible next/previous controls remain available.",
+        "Compact header search and aligned settings rows. Save as and PDF tools move to More; task-data deletion is separate from removing history.",
+        "What's new appears as readable points. Verified update downloads open Android’s installer automatically once; Android still asks you to confirm installation."
+      ]
+    },
+    {
+      "version": "0.21.0",
+      "tag": "v0.21.0",
+      "published": "2026-12-12",
+      "url": "https://github.com/Naeem-hashmi/Android-PDF-editor/releases/tag/v0.21.0",
+      "assets": {
+        "arm64-v8a": {
+          "url": "https://github.com/Naeem-hashmi/Android-PDF-editor/releases/download/v0.21.0/pagewell-arm64-v8a.apk",
+          "bytes": 27135407
+        },
+        "armeabi-v7a": {
+          "url": "https://github.com/Naeem-hashmi/Android-PDF-editor/releases/download/v0.21.0/pagewell-armeabi-v7a.apk",
+          "bytes": 25931199
+        },
+        "universal": {
+          "url": "https://github.com/Naeem-hashmi/Android-PDF-editor/releases/download/v0.21.0/pagewell-universal.apk",
+          "bytes": 50357501
+        },
+        "x86_64": {
+          "url": "https://github.com/Naeem-hashmi/Android-PDF-editor/releases/download/v0.21.0/pagewell-x86_64.apk",
+          "bytes": 27471255
+        }
+      },
+      "notes": [
+        "Direct Edit action in document/PDF headers. Editing menus offer Text view instead of another Edit action; Office edits can be previewed from a temporary copy while the original and draft are retained.",
+        "Separate AI overview, model discovery and model test/apply screens, with Back returning one level and a visible Applied confirmation at the action. Selected-size sample batch tests, provider-reported output budgets and current compatible candidates; known retired/non-OCR models are filtered.",
+        "Request-local attachment IDs prevent document-page offsets and gaps from confusing response mapping. Optional failed-batch recovery retries only that group individually, preserves recovery progress across pause/resume, then returns to the selected batch size. Key, quota, connection and server errors pause without individual fan-out. Extra recovery requests may be charged.",
+        "Opt-in local OCR diagnostics with Copy/Clear. Keys and request images are omitted; sensitive provider response text requires a separate opt-in. Logs are bounded and excluded from backup.",
+        "Swipe between Tasks/Files tabs, with screen-reader next/previous-tab actions. Folder entry stays in its source tab, and each tab restores its own directory stack.",
+        "Darker cards and tool surfaces, brighter readable text/icons, differentiated action icons and narrower accessible menus.",
+        "A new ivory/cyan document-cursor launcher mark on midnight indigo. Bundled English/Urdu OCR, protected signing, compact update progress and in-app updates remain included."
+      ]
+    },
+    {
+      "version": "0.20.0",
+      "tag": "v0.20.0",
+      "published": "2026-12-09",
+      "url": "https://github.com/Naeem-hashmi/Android-PDF-editor/releases/tag/v0.20.0",
+      "assets": {
+        "arm64-v8a": {
+          "url": "https://github.com/Naeem-hashmi/Android-PDF-editor/releases/download/v0.20.0/pagewell-arm64-v8a.apk",
+          "bytes": 27016510
+        },
+        "armeabi-v7a": {
+          "url": "https://github.com/Naeem-hashmi/Android-PDF-editor/releases/download/v0.20.0/pagewell-armeabi-v7a.apk",
+          "bytes": 25812302
+        },
+        "universal": {
+          "url": "https://github.com/Naeem-hashmi/Android-PDF-editor/releases/download/v0.20.0/pagewell-universal.apk",
+          "bytes": 50238604
+        },
+        "x86_64": {
+          "url": "https://github.com/Naeem-hashmi/Android-PDF-editor/releases/download/v0.20.0/pagewell-x86_64.apk",
+          "bytes": 27352358
+        }
+      },
+      "notes": [
+        "Compact accessible action menus with icons, an X at the activating control and an outside-close target. Screen-reader focus stays in the menu window.",
+        "Near-black dark backgrounds, readable foreground colors and a new Pagewell book/document launcher mark.",
+        "Full-width settings selectors for provider, model and document defaults; separate offline Tesseract settings. Tested AI models can be enabled directly, and active batch/image preferences save automatically.",
+        "Continuous configured-size AI OCR batches, image-size budgeting and checkpointed resume. Invalid batches pause with an actionable error instead of silently falling back to one-page requests.",
+        "Saved, failed, pending and no-text filters in OCR page results. Compact status tabs in Tasks and file-source tabs in Files.",
+        "Folder normalization and in-app opening for raw/provider folders, including recent entries. No external app chooser for recognized directories.",
+        "PDF header actions for OCR, tools, contrast and More; saved page-mode/color preferences and a page-mode switch in More. Pinch zoom remains available.",
+        "Direct HTML web-preview action, icon-led reading/editing menus, one-line font controls and reduced document/table spacing. Word print preview respects asymmetric page margins and explicit paragraph spacing; advanced Office layout can still differ.",
+        "Compact update download amount/total and ETA with complete screen-reader downloaded/remaining/time labels. Protected signing, in-app updates and bundled English/Urdu offline OCR remain enabled for GitHub releases."
+      ]
+    },
+    {
+      "version": "0.19.0",
+      "tag": "v0.19.0",
+      "published": "2026-12-08",
+      "url": "https://github.com/Naeem-hashmi/Android-PDF-editor/releases/tag/v0.19.0",
+      "assets": {
+        "arm64-v8a": {
+          "url": "https://github.com/Naeem-hashmi/Android-PDF-editor/releases/download/v0.19.0/pagewell-arm64-v8a.apk",
+          "bytes": 26959109
+        },
+        "armeabi-v7a": {
+          "url": "https://github.com/Naeem-hashmi/Android-PDF-editor/releases/download/v0.19.0/pagewell-armeabi-v7a.apk",
+          "bytes": 25758997
+        },
+        "universal": {
+          "url": "https://github.com/Naeem-hashmi/Android-PDF-editor/releases/download/v0.19.0/pagewell-universal.apk",
+          "bytes": 50181203
+        },
+        "x86_64": {
+          "url": "https://github.com/Naeem-hashmi/Android-PDF-editor/releases/download/v0.19.0/pagewell-x86_64.apk",
+          "bytes": 27299053
+        }
+      },
+      "notes": [
+        "Open with → Pagewell opens a supported file directly. Multiple files use one accessible file chooser; unsupported formats have a clear explanation and Close action.",
+        "A quieter reading header: Edit file and Reading options are in More. Editing shows labelled controls for editing mode, Save and Save as.",
+        "Save default reading granularity, editing granularity and document-text opening mode in Settings → Documents.",
+        "OCR tasks open their reader directly from Tasks, Home and notifications. Pause/resume, page results and processing actions are available in Reader options. Unfinished pages offer Retry on the page itself.",
+        "One Recognize text (OCR) tool uses your saved engine and defaults. AI recognizes the document language automatically. Export choices are optional; offline searchable-PDF output remains available under Export options.",
+        "AI setup is grouped under Settings → Text recognition (OCR). Key management, advanced batching and usage controls are collapsed when not needed.",
+        "The model picker opens with OCR-tested models. OpenRouter candidates require image input/text output and are filtered using reported expiration dates. Gemini/OpenAI do not expose full OCR capability metadata, so candidates require a user-triggered sample-image test before a new AI model can be enabled.",
+        "Test OCR sends a generated sample image, shows actual provider/response errors and records a successful test for that provider, model and key. Provider charges may apply; no document is uploaded by this test, and models are not automatically probed in bulk.",
+        "Existing validated pages, encrypted keys, offline English/Urdu OCR, compact processor-specific APKs and protected update signing are retained."
+      ]
+    },
+    {
+      "version": "0.18.0",
+      "tag": "v0.18.0",
+      "published": "2026-12-08",
+      "url": "https://github.com/Naeem-hashmi/Android-PDF-editor/releases/tag/v0.18.0",
+      "assets": {
+        "arm64-v8a": {
+          "url": "https://github.com/Naeem-hashmi/Android-PDF-editor/releases/download/v0.18.0/pagewell-arm64-v8a.apk",
+          "bytes": 26926341
+        },
+        "armeabi-v7a": {
+          "url": "https://github.com/Naeem-hashmi/Android-PDF-editor/releases/download/v0.18.0/pagewell-armeabi-v7a.apk",
+          "bytes": 25726229
+        },
+        "universal": {
+          "url": "https://github.com/Naeem-hashmi/Android-PDF-editor/releases/download/v0.18.0/pagewell-universal.apk",
+          "bytes": 50148435
+        },
+        "x86_64": {
+          "url": "https://github.com/Naeem-hashmi/Android-PDF-editor/releases/download/v0.18.0/pagewell-x86_64.apk",
+          "bytes": 27262189
+        }
+      },
+      "notes": [
+        "Optional AI OCR with Gemini, OpenRouter or OpenAI: save an encrypted API key, fetch available models and choose the default method in Settings. Page images are sent only when cloud OCR is enabled; provider charges and privacy policies apply.",
+        "Send up to 20 page images per request, with saved page results, progress, pause/resume and individual failed-page retries. Incomplete batches fall back to individual pages. Offline English and Urdu OCR remain bundled.",
+        "View actual OpenRouter key-budget/usage values. Other providers link to their usage dashboards when their API does not expose a remaining balance.",
+        "Browse folders inside Pagewell, including primary-storage folders with granted access. Folder errors offer a way to choose access again.",
+        "Reader and source-document view/edit controls are in the header. Editing hides reading/font controls; Office editing units use the editor header. Text-size changes are announced.",
+        "Share the current document from Document options. Markdown uses its text reader and editor without a Web view option.",
+        "HTML previews support inline images, an explicitly selected local asset folder, and optional HTTPS resources. Online access starts disabled.",
+        "Better support for custom Office style/shared-string parts and PowerPoint slide paths containing percent signs. Office print preview is a generated approximation of complex layouts.",
+        "APK downloads continue in background work, with MB, remaining size and estimated time in notifications. Return to Pagewell to install the verified update. Optional update alerts check periodically when Android permits.",
+        "Updated privacy information explains optional cloud OCR and online previews. Keys remain encrypted and excluded from backups. Existing release-signing and update-integrity checks remain in place."
+      ]
+    }
+  ]
+}

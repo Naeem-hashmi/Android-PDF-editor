@@ -78,11 +78,11 @@ class ReaderAccessibilityTest {
     @Test fun navigationEnablesOnlyValidPages() {
         val page = mutableStateOf(0)
         compose.setContent { ReaderPageNavigation(page.value, 2) { page.value = it } }
-        compose.onNodeWithText("Previous").assertIsNotEnabled()
-        compose.onNodeWithText("Next").assertIsEnabled().performClick()
+        compose.onNodeWithContentDescription("Previous page").assertIsNotEnabled()
+        compose.onNodeWithContentDescription("Next page").assertIsEnabled().performClick()
         compose.onNodeWithText("2 / 2").assertExists()
-        compose.onNodeWithText("Next").assertIsNotEnabled()
-        compose.onNodeWithText("Previous").assertIsEnabled().performClick()
+        compose.onNodeWithContentDescription("Next page").assertIsNotEnabled()
+        compose.onNodeWithContentDescription("Previous page").assertIsEnabled().performClick()
         compose.onNodeWithText("1 / 2").assertExists()
     }
 
@@ -93,7 +93,7 @@ class ReaderAccessibilityTest {
             }
         }
         val bottom = compose.onNodeWithTag("reader-window").fetchSemanticsNode().boundsInRoot.bottom
-        val buttonBottom = compose.onNodeWithText("Next").fetchSemanticsNode().boundsInRoot.bottom
+        val buttonBottom = compose.onNodeWithContentDescription("Next page").fetchSemanticsNode().boundsInRoot.bottom
         assertTrue("The Next button must clear the system navigation area", bottom - buttonBottom >= 72)
     }
 

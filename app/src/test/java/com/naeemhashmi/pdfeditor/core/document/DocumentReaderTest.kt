@@ -73,7 +73,7 @@ class DocumentReaderTest {
         assertTrue(blocks.any { it.text == "• First item" })
         assertTrue(blocks.any { it.text == "Illustration" })
         assertEquals(listOf(DocumentBlock("Reference", DocumentRole.LINK, "https://example.com")), blocks.filter { it.link != null })
-        assertTrue(blocks.any { it.text == "Column 1: Value" })
+        assertTrue(blocks.any { it.text == "Value" })
         assertFalse(blocks.any { "Secret" in it.text || "hiddenScript" in it.text })
     }
 
@@ -85,7 +85,7 @@ class DocumentReaderTest {
         assertEquals(DocumentBlock("Chapter", DocumentRole.HEADING), blocks[0])
         assertEquals("Paragraph.", blocks[1].text)
         assertEquals(DocumentRole.LINK, blocks[2].role)
-        assertTrue(blocks.any { it.text == "Column 2: 4" })
+        assertTrue(blocks.any { it.text == "4" })
     }
 
     @Test fun loadingChecksCancellationAndRejectsOversizedInput() {

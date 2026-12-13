@@ -93,13 +93,41 @@ private fun DocumentBlocks.word(source: OfficeParts, mainPart: String) {
             "p" -> paragraph(child)
             "tbl" -> {
                 val rows = child.all("tr")
-                val columns = rows.maxOfOrNull { it.all("tc").size } ?: 0
+                data class Cell(val row: Int,val column: Int,var text: String,var width: Int,var span: Int = 1,val header: Boolean = false)
+                val cells = mutableListOf<Cell>()
+                var above = emptyMap<Int,Cell>()
+                var columns = child.child("tblGrid")?.all("gridCol")?.size ?: 0
+                val rtl = child.path("tblPr","bidiVisual")?.let { it.attr("val") !in setOf("0","false","off") } == true
                 rows.forEachIndexed { row, tableRow ->
-                    tableRow.all("tc").forEachIndexed { column, cell ->
-                        val text = cell.all("p").map(::wordText).filter(String::isNotBlank).joinToString("\n")
-                        add("Row ${row + 1}, column ${column + 1}: $text", cell = DocumentCell(tableIndex, row, column, rows.size, columns))
+                    var column = tableRow.path("trPr","gridBefore")?.attr("val")?.toIntOrNull()?.coerceIn(0,255) ?: 0
+                    val next = mutableMapOf<Int,Cell>()
+                    var horizontal: Cell? = null
+                    val header = tableRow.path("trPr","tblHeader")?.let { it.attr("val") !in setOf("0","false","off") } == true
+                    tableRow.all("tc").forEach { node ->
+                        val width = node.path("tcPr","gridSpan")?.attr("val")?.toIntOrNull()?.coerceIn(1,256) ?: 1
+                        val text = node.find("p").map(::wordText).filter(String::isNotBlank).joinToString("\n")
+                        val merge = node.path("tcPr","vMerge")
+                        val previous = above[column]
+                        val hMerge = node.path("tcPr","hMerge")
+                        if (hMerge != null && hMerge.attr("val") != "restart" && horizontal != null) {
+                            horizontal!!.width += width
+                            if (text.isNotBlank()) horizontal!!.text = listOf(horizontal!!.text,text).filter(String::isNotBlank).joinToString("\n")
+                        } else if (merge != null && merge.attr("val") != "restart" && previous != null && previous.width == width) {
+                            previous.span = row-previous.row+1
+                            if (text.isNotBlank()) previous.text = listOf(previous.text,text).filter(String::isNotBlank).joinToString("\n")
+                            repeat(width) { next[column+it] = previous }
+                        } else {
+                            val value = Cell(row,column,text,width,header = header)
+                            cells += value
+                            horizontal = value.takeIf { hMerge?.attr("val") == "restart" }
+                            if (merge != null) repeat(width) { next[column+it] = value }
+                        }
+                        column += width
+                        if (column > 512) throw DocumentLimitException()
                     }
+                    columns = maxOf(columns,column);above = next
                 }
+                cells.forEach { cell -> add(cell.text,cell = DocumentCell(tableIndex,cell.row,cell.column,rows.size,columns,cell.span,cell.width,cell.header,rtl)) }
                 tableIndex++
             }
             "sdt" -> child.find("p").forEach { paragraph(it) }

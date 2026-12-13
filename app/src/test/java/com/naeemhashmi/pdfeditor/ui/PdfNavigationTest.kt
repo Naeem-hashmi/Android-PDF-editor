@@ -18,6 +18,37 @@ class PdfNavigationTest {
     @get:Rule val compose = createAndroidComposeRule<ComponentActivity>()
     @get:Rule val folder = TemporaryFolder()
 
+    @Test fun savedPdfPageRestoresAndUpdatesWithoutWaitingForAnInactiveLayout() {
+        val app = androidx.test.core.app.ApplicationProvider.getApplicationContext<com.naeemhashmi.pdfeditor.PdfEditorApp>()
+        app.settings.setPdfSinglePage(true)
+        val file = TestPdfs.textPdf(folder.newFile("remember-page.pdf"),2)
+        val uri = Uri.fromFile(file)
+        val positions = com.naeemhashmi.pdfeditor.core.storage.ReadingPositions(app)
+        positions.save("pdf:$uri",1)
+        compose.setContent { ViewerScreen(uri,file.name,{}, { _,_ -> },{ _,_ -> },{ _,_ -> }) }
+        compose.waitUntil(10000) { compose.onAllNodesWithText("2 / 2").fetchSemanticsNodes().isNotEmpty() }
+        compose.onNodeWithContentDescription("Previous page").performClick()
+        compose.waitUntil(5000) { positions.read("pdf:$uri").index == 0 }
+        compose.onNodeWithText("1 / 2").assertExists()
+    }
+
+    @Test fun continuousPdfRestoresAndTracksTheVisiblePage() {
+        val app = androidx.test.core.app.ApplicationProvider.getApplicationContext<com.naeemhashmi.pdfeditor.PdfEditorApp>()
+        app.settings.setPdfSinglePage(false)
+        val file = TestPdfs.textPdf(folder.newFile("remember-continuous.pdf"),2)
+        val uri = Uri.fromFile(file)
+        val positions = com.naeemhashmi.pdfeditor.core.storage.ReadingPositions(app)
+        positions.save("pdf:$uri",1)
+        compose.setContent { ViewerScreen(uri,file.name,{}, { _,_ -> },{ _,_ -> },{ _,_ -> }) }
+        compose.waitUntil(10000) {
+            compose.onAllNodesWithTag("pdf_page_list").fetchSemanticsNodes().firstOrNull()?.let {
+                it.config[androidx.compose.ui.semantics.SemanticsProperties.VerticalScrollAxisRange].value() > 0.5f
+            } == true
+        }
+        compose.onNodeWithTag("pdf_page_list").performScrollToIndex(0)
+        compose.waitUntil(5000) { positions.read("pdf:$uri").index == 0 }
+    }
+
     @OptIn(androidx.compose.ui.test.ExperimentalTestApi::class)
     @Test fun zoomRemainsAvailableThroughAccessibilityActionsWithoutToolbarButtons() {
         val file = TestPdfs.textPdf(folder.newFile("accessible-zoom.pdf"),2)
@@ -64,21 +95,21 @@ class PdfNavigationTest {
         } catch (failure: ComposeTimeoutException) {
             throw AssertionError(compose.onRoot().printToString(), failure)
         }
-        compose.onNodeWithText("Next").assertDoesNotExist()
-        compose.onNodeWithText("Previous").assertDoesNotExist()
+        compose.onNodeWithContentDescription("Next page").assertDoesNotExist()
+        compose.onNodeWithContentDescription("Previous page").assertDoesNotExist()
         compose.onNodeWithContentDescription("More options").performClick()
         compose.onNodeWithText("One page at a time").performScrollTo().performClick()
         compose.onNodeWithContentDescription("Close menu").performClick()
         compose.onAllNodesWithText("1 / 2").assertCountEquals(1)
-        compose.onNodeWithText("Previous").assertIsNotEnabled()
-        compose.onNodeWithText("Next").performClick()
+        compose.onNodeWithContentDescription("Previous page").assertIsNotEnabled()
+        compose.onNodeWithContentDescription("Next page").performClick()
         compose.onNodeWithText("2 / 2").assertExists()
-        compose.onNodeWithText("Next").assertIsNotEnabled()
+        compose.onNodeWithContentDescription("Next page").assertIsNotEnabled()
         compose.onNodeWithContentDescription("More options").performClick()
         compose.onNodeWithText("One page at a time").performScrollTo().performClick()
         compose.onNodeWithContentDescription("Close menu").performClick()
-        compose.onNodeWithText("Next").assertDoesNotExist()
-        compose.onNodeWithText("Previous").assertDoesNotExist()
+        compose.onNodeWithContentDescription("Next page").assertDoesNotExist()
+        compose.onNodeWithContentDescription("Previous page").assertDoesNotExist()
     }
 }
 

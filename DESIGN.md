@@ -217,9 +217,13 @@ Document and extracted-text reader headers expose Edit file and Create note dire
 ### Notes and speech
 Notes uses the shared search header and a native list with a two-line preview, plus Create note and Settings actions. Its full-screen editor uses labeled native title and body fields with Save note, Delete note and, for saved linked notes, Open source document actions. Source metadata can include a page. Unsaved changes trigger a native discard confirmation; source navigation asks the user to save first. Notes retain local source links to a file or recognition task.
 
-`SpeechPlayer` is a compact bottom tonal surface (1dp) with a control row of at least (56dp): Previous sentence, Play/Pause reading, Next sentence, a weighted position slider, a labeled speed action and Speech settings. The slider describes the current sentence and total; unavailable actions are disabled. Errors use a polite live region. Keep sentence position separate from engine transport chunks. Speech settings are a full-screen scrolling native dialog and also a Settings branch, with engine, language, available voice, speed (0.25–3×), Continue to next page and Android speech settings. Voice choices identify Online or On-device where shown; do not imply that every installed engine is offline.
+The reading player places a sentence slider and remaining time estimate above centered transport controls. Page or slide actions flank sentence actions and a circular Play/Pause button. Continuous documents omit page actions. More contains Voice settings, playback speed and page navigation where applicable. Test voice uses the current rate and retains the reading position.
 
-Export as audio is in More and opens a native confirmation/form dialog. Paged text offers Current page and, only when ready, Whole document. The dialog states WAV, speed and language; progress reports speech parts with cancellation and accessible status, then Android's save picker handles the destination. This pattern describes source behavior, not verified voice quality or provider capability.
+Export as audio offers a page or the whole document when ready. Show the language name, percent complete and accessible status. Retry preserves completed audio while the dialog stays open. Android's save picker handles the destination.
+
+Tables use native collection and cell semantics for coordinates and spans. Keep these labels out of copied and spoken document text. Use contrasting outlines, header fills and alternating rows. Wide tables scroll horizontally and large tables virtualize rows.
+
+Keep Settings last in workspace headers. Show Delete from the first task selection, distinguish it from removing history and confirm the scope before deletion.
 
 ### Tabs and reading controls
 `CompactTabs` uses a native scrollable tab row on the surface color with zero edge padding, preserving selected semantics. `FontStepper` exposes Smaller text and Larger text actions, current-size descriptions and enabled limits; its reading-text range is (12–36), changed in steps of (2). Preserve readable labels and the native control targets.

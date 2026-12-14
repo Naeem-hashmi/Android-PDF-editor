@@ -2,6 +2,36 @@
   "repository": "Naeem-hashmi/Android-PDF-editor",
   "releases": [
     {
+      "version": "0.24.3",
+      "tag": "v0.24.3",
+      "published": "2026-12-14",
+      "url": "https://github.com/Naeem-hashmi/Android-PDF-editor/releases/tag/v0.24.3",
+      "assets": {
+        "arm64-v8a": {
+          "url": "https://github.com/Naeem-hashmi/Android-PDF-editor/releases/download/v0.24.3/pagewell-arm64-v8a.apk",
+          "bytes": 27450799
+        },
+        "armeabi-v7a": {
+          "url": "https://github.com/Naeem-hashmi/Android-PDF-editor/releases/download/v0.24.3/pagewell-armeabi-v7a.apk",
+          "bytes": 26246591
+        },
+        "universal": {
+          "url": "https://github.com/Naeem-hashmi/Android-PDF-editor/releases/download/v0.24.3/pagewell-universal.apk",
+          "bytes": 50672893
+        },
+        "x86_64": {
+          "url": "https://github.com/Naeem-hashmi/Android-PDF-editor/releases/download/v0.24.3/pagewell-x86_64.apk",
+          "bytes": 27786647
+        }
+      },
+      "notes": [
+        "Tap a Library book to open the full reader. Resume reading, listen, take notes or edit your copy without running OCR again.",
+        "Choose a scanned PDF in Library → Publish book. Recognize text on your device and review it before publishing.",
+        "Follow page checks, upload progress and confirmation. Get recovery steps and optional diagnostic logs.",
+        "Generate a summary and book details from the first ten pages only using your configured AI provider."
+      ]
+    },
+    {
       "version": "0.24.2",
       "tag": "v0.24.2",
       "published": "2026-12-13",
@@ -120,39 +150,6 @@
         "Documents remember your reading location. DOCX tables display cells and merged spans with accessible coordinates, without adding row or column labels to the document text.",
         "Speech settings show clear language/voice names and a Test voice action. Audio export uses shorter requests, bounded recovery and Retry from completed audio in the open export screen, with readable progress and errors.",
         "Pagewell’s website and README provide direct APK downloads. The public site shows real release notes for the last five versions and refreshes download metadata after publication."
-      ]
-    },
-    {
-      "version": "0.22.0",
-      "tag": "v0.22.0",
-      "published": "2026-12-13",
-      "url": "https://github.com/Naeem-hashmi/Android-PDF-editor/releases/tag/v0.22.0",
-      "assets": {
-        "arm64-v8a": {
-          "url": "https://github.com/Naeem-hashmi/Android-PDF-editor/releases/download/v0.22.0/pagewell-arm64-v8a.apk",
-          "bytes": 27245999
-        },
-        "armeabi-v7a": {
-          "url": "https://github.com/Naeem-hashmi/Android-PDF-editor/releases/download/v0.22.0/pagewell-armeabi-v7a.apk",
-          "bytes": 26041791
-        },
-        "universal": {
-          "url": "https://github.com/Naeem-hashmi/Android-PDF-editor/releases/download/v0.22.0/pagewell-universal.apk",
-          "bytes": 50468093
-        },
-        "x86_64": {
-          "url": "https://github.com/Naeem-hashmi/Android-PDF-editor/releases/download/v0.22.0/pagewell-x86_64.apk",
-          "bytes": 27581847
-        }
-      },
-      "notes": [
-        "Read aloud with installed Android speech engines, actual languages and voices, sentence controls, speed and optional next-page playback. Export available text as WAV audio.",
-        "Create searchable notes while reading; keep document/page links and access notes from the bottom navigation. Settings moves to main-screen headers.",
-        "Choose OCR method and a tested AI model per document without changing the app default. AI processes scanned pages with digital footers; saved recognition and user edits are retained on resume.",
-        "Simpler OCR setup: provider, current model discovery, image test and Apply. Batch/image options and provider usage have their own pages; model refresh is in the model-list header.",
-        "Swipe pages and file/task tabs across the full content area, including blank space. Accessible next/previous controls remain available.",
-        "Compact header search and aligned settings rows. Save as and PDF tools move to More; task-data deletion is separate from removing history.",
-        "What's new appears as readable points. Verified update downloads open Android’s installer automatically once; Android still asks you to confirm installation."
       ]
     }
   ]

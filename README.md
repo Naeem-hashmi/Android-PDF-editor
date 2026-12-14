@@ -19,12 +19,12 @@ The 0.23 refinement includes deletion from partial selections, compact page/audi
 <!-- PAGEWELL_LATEST_START -->
 ### Latest published update
 
-**Version 0.24.2** · 2026-12-13
+**Version 0.24.3** · 2026-12-14
 
-- Sign in once after updating. Pagewell saves your encrypted Library session and renews it when needed.
-- Browse public books, read Downloads offline and track your submissions in My uploads. Find Publish book and Blocked publishers in Library options.
-- Tap a book for its full description and reading options.
-- Optionally check author credits and draft an introduction with your configured AI provider. Verify suggestions before publishing.
+- Tap a Library book to open the full reader. Resume reading, listen, take notes or edit your copy without running OCR again.
+- Choose a scanned PDF in Library → Publish book. Recognize text on your device and review it before publishing.
+- Follow page checks, upload progress and confirmation. Get recovery steps and optional diagnostic logs.
+- Generate a summary and book details from the first ten pages only using your configured AI provider.
 <!-- PAGEWELL_LATEST_END -->
 
 ## App structure
